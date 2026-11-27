@@ -662,6 +662,12 @@
                                     <span>Pengaturan Sistem</span>
                                 </a>
                             </li>
+                            <li class="{{ Request::is('settings/rekon-kendaraan*') ? 'active' : '' }}">
+                                <a href="{{ route('settings.rekon-kendaraan.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Rekonsiliasi Kendaraan 3-Arah (e-BMD - Real Fisik - BPKB)">
+                                    <i class="bi bi-intersect text-info"></i>
+                                    <span>Rekon Kendaraan (3-Arah)</span>
+                                </a>
+                            </li>
                             @if(auth()->user()->role?->value === 'superadmin' || auth()->user()->role === 'superadmin' || (method_exists(auth()->user(), 'isSuperAdmin') && auth()->user()->isSuperAdmin()))
                             <li class="{{ Request::is('settings/ai*') ? 'active' : '' }}">
                                 <a href="{{ route('settings.ai.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Pengaturan Mesin AI Assistant & Gateway">

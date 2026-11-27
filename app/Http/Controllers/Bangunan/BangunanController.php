@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Bangunan;
 use App\Enums\BangunanKondisi;
 use App\Enums\JenisBangunan;
 use App\Enums\TipeRumahDinas;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Bangunan\StoreBangunanRequest;
 use App\Http\Requests\Bangunan\UpdateBangunanRequest;
+use App\Models\Activity;
 use App\Models\AsetTanah;
 use App\Models\Bangunan;
 use App\Models\Kecamatan;
@@ -17,6 +19,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -186,5 +190,77 @@ class BangunanController extends Controller implements HasMiddleware
 
         return redirect()->route('bangunan.index')
             ->with('success', "Data bangunan \"{$nama}\" berhasil dihapus.");
+    }
+
+    /**
+     * Mengosongkan seluruh data gedung dan bangunan (KIB C).
+     * Digunakan untuk reset data selama tahap uji coba fitur.
+     */
+    public function truncate(Request $request): RedirectResponse
+    {
+        $user = auth()->user();
+
+        // Jika user adalah OPD/KPB, hapus hanya data milik instansinya
+        if ($user->role === UserRole::OPD || $user->role === UserRole::KPB) {
+            if (!$user->opd_id) {
+                return redirect()->route('bangunan.index')->with('error', 'Akses ditolak: Akun Anda tidak terikat dengan OPD manapun.');
+            }
+
+            $bangunans = Bangunan::where('opd_id', $user->opd_id)->get();
+            $count = $bangunans->count();
+
+            foreach ($bangunans as $b) {
+                if ($b->foto_utama && Storage::disk('public')->exists($b->foto_utama)) {
+                    Storage::disk('public')->delete($b->foto_utama);
+                }
+                if ($b->dokumen_pdf && Storage::disk('public')->exists($b->dokumen_pdf)) {
+                    Storage::disk('public')->delete($b->dokumen_pdf);
+                }
+            }
+
+            Bangunan::where('opd_id', $user->opd_id)->delete();
+
+            Cache::forget("bangunan.stats.opd.{$user->opd_id}");
+            Cache::forget('bangunan.stats.global');
+
+            Activity::log(
+                description: "Menghapus seluruh data gedung dan bangunan ({$count} unit) untuk OPD {$user->opd?->nama}",
+                type: 'delete',
+                moduleId: 4,
+                moduleKey: 'bangunan'
+            );
+
+            return redirect()->route('bangunan.index')
+                ->with('success', "Seluruh data bangunan instansi Anda ({$count} unit) berhasil dikosongkan.");
+        }
+
+        // Untuk Superadmin & Admin: Kosongkan seluruh data bangunan KIB C
+        $count = Bangunan::count();
+
+        // Hapus seluruh file foto dan dokumen fisik dari disk public
+        Storage::disk('public')->deleteDirectory('bangunan/foto');
+        Storage::disk('public')->deleteDirectory('bangunan/dokumen');
+
+        // Truncate tabel aset_bangunan
+        Schema::disableForeignKeyConstraints();
+        Bangunan::truncate();
+        Schema::enableForeignKeyConstraints();
+
+        // Bersihkan seluruh cache statistik bangunan
+        Cache::forget('bangunan.stats.global');
+        $opdIds = Opd::pluck('id');
+        foreach ($opdIds as $id) {
+            Cache::forget("bangunan.stats.opd.{$id}");
+        }
+
+        Activity::log(
+            description: "Mengosongkan seluruh data gedung dan bangunan KIB C ({$count} unit)",
+            type: 'delete',
+            moduleId: 4,
+            moduleKey: 'bangunan'
+        );
+
+        return redirect()->route('bangunan.index')
+            ->with('success', "Seluruh data gedung dan bangunan KIB C ({$count} unit) berhasil dikosongkan.");
     }
 }

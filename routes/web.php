@@ -16,6 +16,7 @@ use App\Http\Controllers\HealthCheckController;
 use App\Http\Controllers\LandingPageController;
 use App\Http\Controllers\EbmdReconciliationController;
 use App\Http\Controllers\Admin\AiSettingController;
+use App\Http\Controllers\Admin\VehicleReconciliationSettingController;
 
 /*
 |--------------------------------------------------------------------------
@@ -80,6 +81,14 @@ Route::get('vehicles/rekon-ebmd', [EbmdReconciliationController::class, 'index']
 Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
 Route::post('settings', [SettingController::class, 'update'])->name('settings.update');
 Route::post('settings/admin-template', [\App\Http\Controllers\AdminTemplateController::class, 'update'])->name('settings.admin-template');
+
+// Pengaturan Rekonsiliasi Kendaraan 3-Arah (e-BMD <-> Real Fisik <-> BPKB)
+Route::prefix('settings/rekon-kendaraan')->name('settings.rekon-kendaraan.')->group(function () {
+    Route::get('/', [VehicleReconciliationSettingController::class, 'index'])->name('index');
+    Route::post('/initialize', [VehicleReconciliationSettingController::class, 'initialize'])->name('initialize');
+    Route::post('/batch-initialize', [VehicleReconciliationSettingController::class, 'batchInitialize'])->name('batch-initialize');
+    Route::get('/export', [VehicleReconciliationSettingController::class, 'export'])->name('export');
+});
 
 // Pengaturan AI Assistant (Super Admin Only)
 Route::get('settings/ai', [AiSettingController::class, 'index'])->name('settings.ai.index');

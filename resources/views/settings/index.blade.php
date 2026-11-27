@@ -15,6 +15,9 @@
                 <i class="bi bi-robot text-primary"></i> Pengaturan AI Assistant
             </a>
             @endif
+            <a href="{{ route('settings.rekon-kendaraan.index') }}" class="btn btn-outline-info fw-semibold rounded-3 shadow-sm d-flex align-items-center gap-2">
+                <i class="bi bi-intersect text-info"></i> Rekon Kendaraan 3-Arah
+            </a>
             <a href="{{ route('settings.reports.index') }}" class="btn btn-outline-primary fw-semibold rounded-3 shadow-sm d-flex align-items-center gap-2">
                 <i class="bi bi-printer-fill"></i> Pengaturan Dokumen Cetak (KOP & TTD)
             </a>

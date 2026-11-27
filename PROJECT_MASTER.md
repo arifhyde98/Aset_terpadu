@@ -242,6 +242,7 @@ Seluruh fitur berikut telah selesai diimplementasikan (**DONE**) dan beroperasi 
 | **Diagnosis & Resolusi Duplikasi** | `DONE` | Algoritma deteksi duplikasi komprehensif pada Data Real & e-BMD (suffix `(2)`, plat identik, nomor rangka identik, dan nomor mesin identik) dengan aksi konsolidasi/merge data aman. |
 | **Sanitasi Identifier & Tukar Posisi** | `DONE` | Fitur 'Generate' pembersihan massal karakter khusus nomor rangka/mesin dan perbaikan posisi tertukar dengan isolasi target tabel (`real` dan `ebmd`). |
 | **Rekonsiliasi BPKB Kendaraan** | `DONE` | Fitur verifikasi silang kepemilikan berkas fisik BPKB di eLABEL dengan data inventaris fisik kendaraan di E-RANDIS (`/vehicles/rekon-bpkb`). |
+| **Rekonsiliasi Kendaraan 3-Arah (e-BMD ↔ Fisik ↔ BPKB)** | `DONE` | Rekonsiliasi segitiga terpadu di menu Pengaturan (`/settings/rekon-kendaraan`) dengan pembersihan & normalisasi karakter khusus (`*`, `-`, `.`, `/`, spasi), pencocokan berbasis No. Rangka, No. Mesin, No. Polisi, ekspor CSV UTF-8 BOM, serta inisialisasi NIBAR individual maupun batch ke master e-BMD, Real Fisik, dan BPKB e-Label secara aman & transaksional (`DB::transaction`). |
 | **Modul Laporan Modular** | `DONE` | Format laporan fleksibel berbasis Strategy Pattern (Status, Distribusi OPD, STNK, Duplikasi), kolom jenis kendaraan terpadu, pratinjau AJAX, cetak browser, dan PDF mPDF ber-chunking. |
 
 ### 8.2 Modul SIPAT (Administrasi Pertanahan)
@@ -275,7 +276,16 @@ Seluruh fitur berikut telah selesai diimplementasikan (**DONE**) dan beroperasi 
 | **Alur Peminjaman (Scan Request)** | `DONE` | Pengajuan peminjaman fisik atau request scan dokumen BPKB/Sertifikat oleh operator OPD dengan alur persetujuan admin BPKAD. |
 | **Universal Dynamic Archive Engine** | `DONE` | Mesin e-Arsip dinamis multi-kategori dengan form builder kustom berbasis skema JSON, manajemen box universal barcode (`BOX-{KODE}-{NUM}`), viewer scan PDF, multi-lampiran, layanan peminjaman berkas, integrasi menu otomatis sidebar & mobile nav dengan caching terversi tanpa beban database, serta proteksi menu dan form builder terpusat khusus untuk role **Superadmin**. |
 
-### 8.4 Portal Terpadu, Asisten AI & Fitur Lintas Modul
+### 8.4 Modul Gedung & Bangunan (KIB C)
+| Fitur | Status | Deskripsi & Implementasi |
+|---|:---:|---|
+| **Katalog Inventaris Bangunan (KIB C)** | `DONE` | Pengelolaan data inventaris gedung pemerintah daerah sesuai Permendagri No. 19/2016 jo. Permendagri No. 7/2024, relasi KIB A, foto fisik, dokumen PBG/IMB, dan filter multi-tenancy. |
+| **Hapus Semua Data Bangunan (Truncate)** | `DONE` | Fitur pengosongan data massal di `/bangunan/truncate` dengan modal konfirmasi SweetAlert2 ganda dan loading state. Menghapus berkas fisik lampiran (`storage/bangunan/foto` & `storage/bangunan/dokumen`), mengosongkan tabel `aset_bangunan`, mereset cache statistik, dan mencatat jejak audit `activities`. Mendukung isolasi multi-tenancy OPD. |
+| **AI Smart Semantic Import** | `DONE` | Impor fleksibel berkas Excel multi-sheet Simda/SIPD ke tabel `aset_bangunan` dengan analisis pencocokan sinonim semantik KIB C (`similar_text >= 65%`). |
+| **Peta Spasial GIS Gedung** | `DONE` | Visualisasi interaktif sebaran gedung & bangunan se-Kabupaten Donggala dengan 4 basemap layer, marker clusters, drawer detail, dan filter wilayah/kondisi. |
+| **Pusat Pelaporan KIB C (18 Kolom)** | `DONE` | Format cetak dokumen resmi KIB C standar Permendagri 18 kolom dengan ekspor PDF via mPDF dan tanda tangan ganda KOP surat pemda. |
+
+### 8.5 Portal Terpadu, Asisten AI & Fitur Lintas Modul
 | Fitur | Status | Deskripsi & Implementasi |
 | **Asisten Pintar AI & Gateway Hub** | `DONE` | Floating widget interaktif di seluruh halaman internal untuk Q&A regulasi BMD dan analisis data aset via `UnifiedAiService` & `AiContextRetrieverService` (RAG read-only terisolasi). Menyuntikkan statistik riil (kendaraan, tanah, BPKB, OPD) & posisi halaman dengan batasan mutlak STRICT READ-ONLY (kebal manipulasi/penghapusan data). Mendukung multi-provider OpenAI-Compatible (9Router, OpenRouter, DeepSeek, Groq, OpenAI resmi) dan Google Gemini Cloud dengan auto-detection & graceful fallback. |
 | **Antarmuka Pengaturan AI Terpusat (`/settings/ai`)** | `DONE` | Dedicated UI khusus Superadmin untuk konfigurasi engine AI, pilihan provider aktif, Base URL, API Key masking, nama model, timeout, kustomisasi system prompt persona, preset 1-klik (9Router, OpenRouter, DeepSeek, Groq, OpenAI), proteksi anti-SSRF, rate-limiting, dan fitur AJAX Live Test Connection langsung dari browser. |
@@ -285,7 +295,7 @@ Seluruh fitur berikut telah selesai diimplementasikan (**DONE**) dan beroperasi 
 | **Navigasi Sidebar & Pengaturan Terpadu** | `DONE` | Penataan ulang struktur navigasi sidebar & mobile drawer menjadi arsitektur satu pintu: modul aset murni untuk operasional, grup **Master Data Terpadu** (OPD, Sub-OPD, Wilayah, Klasifikasi, Import) dan **Pengaturan Sistem** (User, Konfigurasi, Cetak, KOP, Backup, Log) khusus Admin/Superadmin tanpa duplikasi menu. |
 | **Audit Trail / Log Aktivitas Terpadu** | `DONE` | Konsolidasi rekaman aktivitas 3 modul ke `activities` dengan penyimpanan diff sebelum vs sesudah (`old_data` & `new_data`), sanitasi kredensial, dan modal diff dual-mode. |
 
-### 8.5 Modul Administrasi Sistem & Keamanan
+### 8.6 Modul Administrasi Sistem & Keamanan
 | Fitur | Status | Deskripsi & Implementasi |
 |---|:---:|---|
 | **Replikasi Staging Real-Time (SSE)** | `DONE` | Utilitas sinkronisasi basis data dari `db_sipat_terpadu` ke `db_sipat_staging` berbasis Server-Sent Events (SSE) streaming per-tabel yang bebas dari batas timeout HTTP. |

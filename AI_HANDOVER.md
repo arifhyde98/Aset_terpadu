@@ -182,6 +182,7 @@ Modul KIB C mengelola gedung dan bangunan pemerintah daerah sesuai Permendagri N
 - **AI Smart Semantic Import:** Mengadopsi arsitektur `BangunanImportService` dan `BangunanMultiSheetImport` dengan kamus sinonim semantik teks (`similar_text >= 65%`) untuk impor fleksibel dari file Excel Simda/SIPD/Dinas ke tabel `aset_bangunan`.
 - **Pusat Laporan mPDF:** Render laporan 18 kolom KIB C standar Permendagri dalam format A4-Landscape dengan KOP surat resmi dan lembar pengesahan tanda tangan ganda.
 - **Observer & Audit Log:** `BangunanObserver` mencatat aktivitas perubahan snapshot ke tabel `activities` (`module_id = 4, module_key = 'bangunan'`) serta menginvalidasi cache `bangunan.stats.*`.
+- **Fitur Hapus Semua Data (Truncate):** Endpoint `DELETE /bangunan/truncate` (`BangunanController@truncate`) dengan konfirmasi SweetAlert2 ganda. Menghapus berkas lampiran `storage/bangunan/foto` & `storage/bangunan/dokumen`, mengosongkan tabel `aset_bangunan` (atau scoped OPD bila dipicu role OPD), mereset cache statistik `bangunan.stats.*`, serta mencatat jejak audit `activities` (`module_id = 4, module_key = 'bangunan'`).
 
 ### 3.4 Proteksi Dependensi Data Master & Guard Cascade Delete
 Mencegah terjadinya *cascade delete* database yang dapat melenyapkan data historis secara tidak sengaja:
@@ -605,6 +606,7 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 - **AI Smart Import Excel (`/vehicles/import`):** Impor kendaraan massal dengan analisis header semantik otomatis, pemilihan sheet pertama yang valid, visualisasi sampel 3 baris pratinjau, dan eksekusi berbasis `import_token` yang aman.
 - **Diagnosis & Resolusi Duplikasi Kendaraan & OPD:** Algoritma deteksi duplikasi komprehensif pada Data Real maupun Data e-BMD (suffix impor `(2)`, plat nomor identik, nomor rangka identik, dan nomor mesin identik) dilengkapi aksi penggabungan data (merge) tanpa kehilangan kolom penting serta konsolidasi OPD terintegrasi.
 - **Rekonsiliasi BPKB Kendaraan (`/vehicles/rekon-bpkb`):** Fitur verifikasi silang kepemilikan berkas fisik BPKB di eLABEL dengan data inventaris fisik kendaraan di E-RANDIS.
+- **Rekonsiliasi Kendaraan 3-Arah Terpadu (`/settings/rekon-kendaraan`):** Fitur rekonsiliasi segitiga (3-Way Reconciliation) antara master e-BMD (KIB B), unit Real Fisik (eRANDIS), dan dokumen arsip BPKB (e-Label). Dilengkapi pipa pembersihan & normalisasi karakter khusus (`*`, `-`, `.`, `/`, spasi), pencocokan bertingkat (No. Rangka, No. Mesin, No. Polisi), matriks klasifikasi (Triple Match, Dual Match, Discrepancy, Unmatched), ekspor CSV/Excel berstandar UTF-8 BOM, serta inisialisasi NIBAR individual maupun batch secara transaksional (`DB::transaction`).
 - **Sanitasi Identifier Kendaraan (`/vehicles/sanitize-identifiers` & `/vehicles/sanitize-swapped-identifiers`):** Pembersihan massal karakter khusus nomor rangka & mesin (kapitalisasi standar) serta perbaikan posisi nomor mesin/rangka yang tertukar, mendukung isolasi target tabel (`real` maupun `ebmd`).
 - **Laporan Komprehensif Kendaraan (`/reports`):** Laporan status kendaraan, sebaran per OPD, validitas STNK/dokumen, dan analisis duplikasi dengan ekspor Excel, PDF mPDF (chunked), dan pengaturan kop/penanda tangan dinamis.
 
@@ -817,6 +819,23 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 | **System** | GET | `/settings/ai` | `Admin\AiSettingController@index` | Superadmin | Antarmuka Manajemen & Konfigurasi Mesin AI Assistant |
 | **System** | POST | `/settings/ai` | `Admin\AiSettingController@update` | Superadmin | Simpan Konfigurasi AI (SSRF Guard & Credential Masking) |
 | **System** | POST | `/settings/ai/test` | `Admin\AiSettingController@testConnection` | Superadmin | Uji Koneksi Langsung (AJAX Live Test & Latency) |
+| **System** | GET | `/settings/rekon-kendaraan` | `Admin\VehicleReconciliationSettingController@index` | Superadmin, Admin | Rekonsiliasi Kendaraan 3-Arah (e-BMD ↔ Real Fisik ↔ BPKB) |
+| **System** | POST | `/settings/rekon-kendaraan/initialize` | `Admin\VehicleReconciliationSettingController@initialize` | Superadmin, Admin | Inisialisasi NIBAR Single Item Terpadu |
+| **System** | POST | `/settings/rekon-kendaraan/batch-initialize` | `Admin\VehicleReconciliationSettingController@batchInitialize` | Superadmin, Admin | Inisialisasi NIBAR Massal (Batch Sync) |
+| **System** | GET | `/settings/rekon-kendaraan/export` | `Admin\VehicleReconciliationSettingController@export` | Superadmin, Admin | Ekspor Hasil Analisis Rekonsiliasi ke CSV/Excel UTF-8 |
+| **Bangunan** | GET | `/bangunan` | `Bangunan\BangunanController@index` | Auth | Katalog Data Gedung & Bangunan (KIB C) |
+| **Bangunan** | POST | `/bangunan` | `Bangunan\BangunanController@store` | Auth | Tambah Data Gedung & Bangunan Baru |
+| **Bangunan** | GET | `/bangunan/create` | `Bangunan\BangunanController@create` | Auth | Form Tambah Bangunan Baru |
+| **Bangunan** | GET | `/bangunan/{bangunan}` | `Bangunan\BangunanController@show` | Auth | Detail Profil Gedung & Bangunan KIB C |
+| **Bangunan** | PUT/PATCH | `/bangunan/{bangunan}` | `Bangunan\BangunanController@update` | Auth | Perbarui Data Gedung & Bangunan |
+| **Bangunan** | DELETE | `/bangunan/{bangunan}` | `Bangunan\BangunanController@destroy` | Superadmin, Admin | Hapus Satu Data Bangunan |
+| **Bangunan** | DELETE | `/bangunan/truncate` | `Bangunan\BangunanController@truncate` | Auth | Hapus / Kosongkan Semua Data Bangunan (Uji Coba Fitur) |
+| **Bangunan** | GET | `/bangunan/peta` | `Bangunan\BangunanPetaController@index` | Auth | Peta Spasial GIS Sebaran Gedung & Bangunan |
+| **Bangunan** | GET | `/bangunan/peta/geojson` | `Bangunan\BangunanPetaController@geojson` | Auth | API GeoJSON Spasial Gedung & Bangunan |
+| **Bangunan** | GET | `/bangunan/laporan` | `Bangunan\BangunanLaporanController@index` | Auth | Pusat Pelaporan Dokumen KIB C (18 Kolom) |
+| **Bangunan** | GET | `/bangunan/laporan/pdf` | `Bangunan\BangunanLaporanController@exportPdf` | Auth | Unduh Berkas PDF Resmi Laporan KIB C (mPDF A4-L) |
+| **Bangunan** | POST | `/bangunan/import/preview` | `Bangunan\BangunanImportController@preview` | Auth | AI Smart Semantic Import: Pratinjau & Pemetaan Kolom Excel |
+| **Bangunan** | POST | `/bangunan/import/execute` | `Bangunan\BangunanImportController@execute` | Auth | AI Smart Semantic Import: Eksekusi Impor Data ke Database |
 
 ---
 

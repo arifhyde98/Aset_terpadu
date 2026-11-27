@@ -19,6 +19,9 @@ Route::middleware('web')->prefix('bangunan')->name('bangunan.')->group(function 
     Route::post('import/preview', [BangunanImportController::class, 'preview'])->name('import.preview');
     Route::post('import/execute', [BangunanImportController::class, 'execute'])->name('import.execute');
 
+    // Truncate / Kosongkan Data Bangunan
+    Route::delete('truncate', [BangunanController::class, 'truncate'])->name('truncate');
+
     // CRUD Katalog Bangunan
     Route::resource('/', BangunanController::class)->parameters(['' => 'bangunan']);
 });

@@ -18,6 +18,13 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
+            <form id="formTruncateBangunan" action="{{ route('bangunan.truncate') }}" method="POST" class="d-inline">
+                @csrf
+                @method('DELETE')
+                <button type="button" class="btn btn-outline-danger rounded-pill px-3 shadow-sm" id="btnTruncateBangunan" title="Kosongkan seluruh data gedung dan bangunan">
+                    <i class="bi bi-trash3 me-1"></i> Hapus Semua Data
+                </button>
+            </form>
             <a href="{{ route('bangunan.peta.index') }}" class="btn btn-outline-primary rounded-pill px-3 shadow-sm">
                 <i class="bi bi-geo-alt me-1"></i> Peta GIS
             </a>
@@ -287,7 +294,46 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Handler Hapus SweetAlert2
+    // Handler Hapus Semua Data Bangunan (Truncate)
+    const btnTruncate = document.getElementById('btnTruncateBangunan');
+    if (btnTruncate) {
+        btnTruncate.addEventListener('click', function(e) {
+            e.preventDefault();
+            @if(auth()->user()->role === \App\Enums\UserRole::OPD)
+                const confirmTitle = 'Hapus Semua Data Bangunan OPD?';
+                const confirmText = 'Seluruh data gedung dan bangunan milik instansi Anda beserta berkas lampirannya akan dihapus permanen. Aksi ini tidak dapat dibatalkan.';
+            @else
+                const confirmTitle = 'Kosongkan Semua Data Bangunan?';
+                const confirmText = 'PERINGATAN: Seluruh data gedung dan bangunan (KIB C) beserta foto dan dokumen lampiran akan dihapus permanen. Aksi ini tidak dapat dibatalkan.';
+            @endif
+
+            Swal.fire({
+                title: confirmTitle,
+                text: confirmText,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#EF4444',
+                cancelButtonColor: '#6B7280',
+                confirmButtonText: '<i class="bi bi-trash3 me-1"></i> Ya, Hapus Semua Data',
+                cancelButtonText: 'Batal',
+                reverseButtons: true
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({
+                        title: 'Sedang Mengosongkan Data...',
+                        text: 'Mohon tunggu beberapa saat.',
+                        allowOutsideClick: false,
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
+                    });
+                    document.getElementById('formTruncateBangunan').submit();
+                }
+            });
+        });
+    }
+
+    // Handler Hapus Satuan SweetAlert2
     document.querySelectorAll('.btn-delete').forEach(btn => {
         btn.addEventListener('click', function() {
             const id = this.getAttribute('data-id');
