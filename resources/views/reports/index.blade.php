@@ -238,7 +238,7 @@
         } else {
             const formData = new FormData(form);
             const params = new URLSearchParams(formData);
-            targetUrl = "{{ route('reports.preview', [], false) }}?" + params.toString();
+            targetUrl = "{{ parse_url(route('reports.preview'), PHP_URL_PATH) }}?" + params.toString();
         }
 
         // Tampilkan visual loading spinner yang premium
