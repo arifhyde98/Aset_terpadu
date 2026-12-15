@@ -55,7 +55,7 @@ class ElabelDashboardController extends Controller implements HasMiddleware
             })->count();
 
         $bpkbAvailableCount = ElabelBpkb::where('status', 'Tersedia')->count();
-        $bpkbDeletedCount = ElabelBpkbDelete::count();
+        $bpkbDeletedCount = ElabelBpkbDelete::whereNull('restored_at')->count();
 
         $filledBoxCount = DB::table('elabel_boxes')
             ->join('elabel_bpkb', function ($join) {

@@ -226,6 +226,9 @@
                             <a href="{{ route('elabel.bpkb.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb') || (Request::is('elabel/bpkb/*') && !Request::is('elabel/bpkb-deleted*')) ? 'active-sub-elabel' : '' }}">
                                 <i class="bi bi-card-checklist me-2 text-primary"></i> Katalog BPKB
                             </a>
+                            <a href="{{ route('elabel.peminjaman.index', ['loan_type' => 'pinjam_fisik']) }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/peminjaman*') && request('loan_type') === 'pinjam_fisik' ? 'active-sub-elabel' : '' }}">
+                                <i class="bi bi-arrow-left-right me-2 text-warning"></i> BPKB Dipinjamkan
+                            </a>
                             <a href="{{ route('elabel.bpkb-deleted.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb-deleted*') ? 'active-sub-elabel' : '' }}">
                                 <i class="bi bi-box-arrow-right me-2 text-danger"></i> BPKB Keluar
                             </a>

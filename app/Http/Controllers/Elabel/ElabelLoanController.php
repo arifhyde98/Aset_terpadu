@@ -34,13 +34,39 @@ class ElabelLoanController extends Controller implements HasMiddleware
             $documentType = 'bpkb';
         }
 
-        $items = [];
-        $availableBpkb = [];
+        $loanTypeFilter = (string) $request->get('loan_type', '');
+        $statusFilter = (string) $request->get('status', '');
+        $searchQuery = trim((string) $request->get('q', ''));
+
+        $items = collect();
+        $availableBpkb = collect();
 
         if ($documentType === 'bpkb') {
-            $items = ElabelLoan::with(['bpkb.box', 'requester', 'approver'])
+            $builder = ElabelLoan::with(['bpkb.box', 'requester', 'approver', 'returnedBy', 'opdSipat'])
                 ->orderBy('requested_at', 'desc')
-                ->get();
+                ->orderBy('id', 'desc');
+
+            if (in_array($loanTypeFilter, ['scan_digital', 'pinjam_fisik'], true)) {
+                $builder->where('loan_type', $loanTypeFilter);
+            }
+
+            if ($statusFilter !== '') {
+                $builder->where('status', $statusFilter);
+            }
+
+            if ($searchQuery !== '') {
+                $builder->where(function ($q) use ($searchQuery) {
+                    $q->where('requester_name', 'LIKE', "%{$searchQuery}%")
+                        ->orWhere('requester_org', 'LIKE', "%{$searchQuery}%")
+                        ->orWhere('note', 'LIKE', "%{$searchQuery}%")
+                        ->orWhereHas('bpkb', function ($bq) use ($searchQuery) {
+                            $bq->where('plate_number', 'LIKE', "%{$searchQuery}%")
+                                ->orWhere('no_bpkb', 'LIKE', "%{$searchQuery}%");
+                        });
+                });
+            }
+
+            $items = $builder->get();
 
             $availableBpkb = ElabelBpkb::with('box')
                 ->where('status', 'Tersedia')
@@ -51,99 +77,272 @@ class ElabelLoanController extends Controller implements HasMiddleware
         $opds = \App\Models\Opd::where('aktif', 1)->orderBy('nama', 'asc')->get();
 
         return view('elabel.loans.index', [
-            'items'         => $items,
-            'availableBpkb' => $availableBpkb,
-            'opds'          => $opds,
-            'documentType'  => $documentType,
-            'documentLabel' => $documentType === 'sertifikat' ? 'Sertipikat Tanah' : 'BPKB',
-            'activeMenu'    => 'peminjaman',
+            'items'          => $items,
+            'availableBpkb'  => $availableBpkb,
+            'opds'           => $opds,
+            'documentType'   => $documentType,
+            'documentLabel'  => $documentType === 'sertifikat' ? 'Sertipikat Tanah' : 'BPKB',
+            'loanTypeFilter' => $loanTypeFilter,
+            'statusFilter'   => $statusFilter,
+            'searchQuery'    => $searchQuery,
+            'activeMenu'     => 'peminjaman',
         ]);
     }
 
     public function storeManual(Request $request): RedirectResponse
     {
         $request->validate([
-            'bpkb_id'         => ['required', 'integer', 'exists:elabel_bpkb,id'],
-            'requester_name'  => ['required', 'string', 'min:3', 'max:100'],
-            'requester_phone' => ['nullable', 'string', 'max:30'],
-            'requester_email' => ['nullable', 'email', 'max:150'],
-            'requester_org'   => ['nullable', 'string', 'max:150'],
-            'requester_note'  => ['nullable', 'string', 'max:255'],
-            'note'            => ['nullable', 'string', 'max:255'],
-            'sipat_opd_id'    => ['nullable', 'integer', 'exists:opds,id'],
+            'bpkb_id'                 => ['required', 'integer', 'exists:elabel_bpkb,id'],
+            'loan_type'               => ['nullable', 'in:scan_digital,pinjam_fisik'],
+            'requester_name'          => ['required', 'string', 'min:3', 'max:100'],
+            'requester_phone'         => ['nullable', 'string', 'max:30'],
+            'requester_email'         => ['nullable', 'email', 'max:150'],
+            'requester_org'           => ['nullable', 'string', 'max:150'],
+            'requester_note'          => ['nullable', 'string', 'max:255'],
+            'note'                    => ['nullable', 'string', 'max:255'],
+            'sipat_opd_id'            => ['nullable', 'integer', 'exists:opds,id'],
+            'tanggal_pinjam'          => ['nullable', 'date'],
+            'tanggal_rencana_kembali' => array_filter([
+                'nullable',
+                'date',
+                $request->filled('tanggal_pinjam') ? 'after_or_equal:tanggal_pinjam' : null,
+            ]),
+            'ba_pinjam'               => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ]);
 
+        $loanType = (string) ($request->get('loan_type') ?: 'scan_digital');
+        $isPhysical = $loanType === 'pinjam_fisik';
         $bpkbId = (int) $request->get('bpkb_id');
         $item = ElabelBpkb::find($bpkbId);
 
         if (!$item || $item->status !== 'Tersedia') {
-            return redirect()->back()->withInput()->with('error', 'BPKB tidak tersedia untuk diminta scan.');
+            return redirect()->back()->withInput()->with('error', $isPhysical
+                ? 'BPKB tidak tersedia untuk dipinjam fisik (sedang dipinjam atau tidak aktif).'
+                : 'BPKB tidak tersedia untuk diminta scan.');
         }
+
+        $baPinjamPath = null;
+        if ($isPhysical && $request->hasFile('ba_pinjam') && $request->file('ba_pinjam')->isValid()) {
+            $baPinjamPath = $request->file('ba_pinjam')->store('elabel/loans/ba_pinjam', 'local');
+        }
+
+        $initialStatus = $isPhysical ? 'Dipinjam' : 'Disetujui';
+        $defaultNote = $isPhysical
+            ? 'Peminjaman fisik BPKB dicatat oleh admin.'
+            : 'Permintaan scan manual oleh admin.';
 
         DB::beginTransaction();
         try {
             $loan = ElabelLoan::create([
-                'bpkb_id'          => $bpkbId,
-                'requester_id'     => null,
-                'requester_name'   => (string) $request->get('requester_name'),
-                'requester_phone'  => (string) $request->get('requester_phone') ?: null,
-                'requester_email'  => (string) $request->get('requester_email') ?: null,
-                'requester_org'    => (string) $request->get('requester_org') ?: null,
-                'requester_note'   => (string) $request->get('requester_note') ?: null,
-                'sipat_opd_id'     => $request->get('sipat_opd_id'),
-                'requested_at'     => now(),
-                'approved_by'      => Auth::id() ?: 1,
-                'approved_at'      => now(),
-                'status'           => 'Disetujui',
-                'note'             => (string) $request->get('note') ?: 'Permintaan scan manual oleh admin.',
+                'bpkb_id'                 => $bpkbId,
+                'loan_type'               => $loanType,
+                'requester_id'            => null,
+                'requester_name'          => (string) $request->get('requester_name'),
+                'requester_phone'         => (string) $request->get('requester_phone') ?: null,
+                'requester_email'         => (string) $request->get('requester_email') ?: null,
+                'requester_org'           => (string) $request->get('requester_org') ?: null,
+                'requester_note'          => (string) $request->get('requester_note') ?: null,
+                'sipat_opd_id'            => $request->get('sipat_opd_id'),
+                'requested_at'            => now(),
+                'tanggal_pinjam'          => $isPhysical ? ($request->get('tanggal_pinjam') ?: now()->toDateString()) : null,
+                'tanggal_rencana_kembali' => $isPhysical ? ($request->get('tanggal_rencana_kembali') ?: null) : null,
+                'approved_by'             => Auth::id() ?: 1,
+                'approved_at'             => now(),
+                'status'                  => $initialStatus,
+                'note'                    => (string) $request->get('note') ?: $defaultNote,
+                'ba_pinjam_path'          => $baPinjamPath,
             ]);
+
+            if ($isPhysical) {
+                $item->update(['status' => 'Dipinjam']);
+            }
 
             ElabelLoanHistory::create([
                 'loan_id'    => $loan->id,
-                'status'     => 'Disetujui',
+                'status'     => $initialStatus,
                 'changed_by' => Auth::id() ?: 1,
                 'changed_at' => now(),
-                'note'       => 'Permintaan scan manual oleh admin.',
+                'note'       => $defaultNote,
             ]);
 
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
-            return redirect()->back()->withInput()->with('error', 'Permintaan scan manual gagal disimpan: ' . $e->getMessage());
+            if ($baPinjamPath && Storage::disk('local')->exists($baPinjamPath)) {
+                Storage::disk('local')->delete($baPinjamPath);
+            }
+            return redirect()->back()->withInput()->with('error', 'Permintaan gagal disimpan: ' . $e->getMessage());
         }
 
-        $this->logActivity('create', 'Permintaan Scan', 'Menambahkan permintaan scan manual untuk BPKB ' . ($item->plate_number ?? '-') . '.', 'elabel_loans', $loan->id);
+        $moduleLabel = $isPhysical ? 'Peminjaman Fisik BPKB' : 'Permintaan Scan';
+        $desc = $isPhysical
+            ? 'Mencatat peminjaman fisik BPKB ' . ($item->plate_number ?? '-') . ' oleh ' . $loan->requester_name . '.'
+            : 'Menambahkan permintaan scan manual untuk BPKB ' . ($item->plate_number ?? '-') . '.';
 
-        return redirect()->route('elabel.peminjaman.index')->with('success', 'Permintaan scan manual berhasil ditambahkan.');
+        $this->logActivity('create', $moduleLabel, $desc, 'elabel_loans', $loan->id);
+
+        $successMsg = $isPhysical
+            ? 'Peminjaman fisik BPKB berhasil dicatat. Status BPKB kini Dipinjam.'
+            : 'Permintaan scan manual berhasil ditambahkan.';
+
+        if ($request->boolean('redirect_back')) {
+            return redirect()->back()->with('success', $successMsg);
+        }
+
+        return redirect()->route('elabel.peminjaman.index')->with('success', $successMsg);
     }
 
     public function approve(int $id): RedirectResponse
     {
-        $loan = ElabelLoan::find($id);
+        $loan = ElabelLoan::with('bpkb')->find($id);
         if (!$loan) {
-            return redirect()->route('elabel.peminjaman.index')->with('error', 'Data permintaan scan tidak ditemukan.');
+            return redirect()->route('elabel.peminjaman.index')->with('error', 'Data permintaan tidak ditemukan.');
         }
 
         if ($loan->status !== 'Menunggu') {
-            return redirect()->route('elabel.peminjaman.index')->with('error', 'Status permintaan scan sudah diproses.');
+            return redirect()->route('elabel.peminjaman.index')->with('error', 'Status permintaan sudah diproses.');
         }
 
-        $loan->update([
-            'status'      => 'Disetujui',
-            'approved_by' => Auth::id() ?: 1,
-            'approved_at' => now(),
+        $isPhysical = $loan->isPhysicalLoan();
+        if ($isPhysical && (!$loan->bpkb || $loan->bpkb->status !== 'Tersedia')) {
+            return redirect()->route('elabel.peminjaman.index')->with('error', 'BPKB tidak tersedia untuk dipinjam fisik.');
+        }
+
+        $targetStatus = $isPhysical ? 'Dipinjam' : 'Disetujui';
+
+        DB::transaction(function () use ($loan, $isPhysical, $targetStatus, $id) {
+            $loan->update([
+                'status'         => $targetStatus,
+                'tanggal_pinjam' => $isPhysical ? ($loan->tanggal_pinjam ?: now()->toDateString()) : $loan->tanggal_pinjam,
+                'approved_by'    => Auth::id() ?: 1,
+                'approved_at'    => now(),
+            ]);
+
+            if ($isPhysical && $loan->bpkb) {
+                $loan->bpkb->update(['status' => 'Dipinjam']);
+            }
+
+            ElabelLoanHistory::create([
+                'loan_id'    => $id,
+                'status'     => $targetStatus,
+                'changed_by' => Auth::id() ?: 1,
+                'changed_at' => now(),
+            ]);
+        });
+
+        $this->logActivity(
+            'approve',
+            $isPhysical ? 'Peminjaman Fisik BPKB' : 'Permintaan Scan',
+            'Menyetujui ' . ($isPhysical ? 'peminjaman fisik' : 'permintaan scan') . ' BPKB ID ' . $loan->bpkb_id . '.',
+            'elabel_loans',
+            $id
+        );
+
+        return redirect()->route('elabel.peminjaman.index')->with('success', $isPhysical
+            ? 'Peminjaman fisik BPKB disetujui. Status BPKB kini Dipinjam.'
+            : 'Permintaan Scan disetujui.');
+    }
+
+    public function markReturned(Request $request, int $id): RedirectResponse
+    {
+        $request->validate([
+            'return_note' => ['nullable', 'string', 'max:255'],
+            'ba_kembali'  => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
         ]);
 
-        ElabelLoanHistory::create([
-            'loan_id'    => $id,
-            'status'     => 'Disetujui',
-            'changed_by' => Auth::id() ?: 1,
-            'changed_at' => now(),
+        $loan = ElabelLoan::with('bpkb')->find($id);
+        if (!$loan) {
+            return redirect()->route('elabel.peminjaman.index')->with('error', 'Data peminjaman tidak ditemukan.');
+        }
+
+        if (!$loan->isPhysicalLoan() || $loan->status !== 'Dipinjam') {
+            return redirect()->route('elabel.peminjaman.index')->with('error', 'Hanya peminjaman fisik berstatus Dipinjam yang dapat dikembalikan.');
+        }
+
+        $baKembaliPath = null;
+        if ($request->hasFile('ba_kembali') && $request->file('ba_kembali')->isValid()) {
+            $baKembaliPath = $request->file('ba_kembali')->store('elabel/loans/ba_kembali', 'local');
+        }
+
+        $returnNote = trim((string) $request->get('return_note')) ?: 'BPKB fisik dikembalikan ke rak arsip.';
+
+        DB::beginTransaction();
+        try {
+            $loan->update([
+                'status'                 => 'Dikembalikan',
+                'tanggal_kembali_aktual' => now(),
+                'returned_by'            => Auth::id() ?: 1,
+                'return_note'            => $returnNote,
+                'ba_kembali_path'        => $baKembaliPath ?: $loan->ba_kembali_path,
+            ]);
+
+            if ($loan->bpkb) {
+                $loan->bpkb->update(['status' => 'Tersedia']);
+            }
+
+            ElabelLoanHistory::create([
+                'loan_id'    => $loan->id,
+                'status'     => 'Dikembalikan',
+                'changed_by' => Auth::id() ?: 1,
+                'changed_at' => now(),
+                'note'       => $returnNote,
+            ]);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            if ($baKembaliPath && Storage::disk('local')->exists($baKembaliPath)) {
+                Storage::disk('local')->delete($baKembaliPath);
+            }
+            return redirect()->back()->with('error', 'Pengembalian BPKB gagal diproses: ' . $e->getMessage());
+        }
+
+        $this->logActivity(
+            'return',
+            'Peminjaman Fisik BPKB',
+            'Mengembalikan BPKB fisik ' . ($loan->bpkb->plate_number ?? ('ID ' . $loan->bpkb_id)) . ' dari ' . ($loan->requester_name ?? '-') . '.',
+            'elabel_loans',
+            $loan->id
+        );
+
+        return redirect()->route('elabel.peminjaman.index')->with('success', 'BPKB fisik berhasil ditandai dikembalikan. Status BPKB kembali Tersedia.');
+    }
+
+    public function viewBa(int $id, string $type)
+    {
+        $loan = ElabelLoan::find($id);
+        if (!$loan || !in_array($type, ['pinjam', 'kembali'], true)) {
+            return redirect()->back()->with('error', 'Dokumen tanda terima tidak ditemukan.');
+        }
+
+        $path = $type === 'pinjam' ? $loan->ba_pinjam_path : $loan->ba_kembali_path;
+        if (!$path) {
+            return redirect()->back()->with('error', 'Dokumen tanda terima belum diunggah.');
+        }
+
+        $fullPath = null;
+        if (Storage::disk('local')->exists($path)) {
+            $fullPath = Storage::disk('local')->path($path);
+        } elseif (Storage::disk('public')->exists($path)) {
+            $fullPath = Storage::disk('public')->path($path);
+        }
+
+        if (!$fullPath) {
+            return redirect()->back()->with('error', 'Berkas tanda terima tidak ditemukan di penyimpanan.');
+        }
+
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'pdf' => 'application/pdf',
+            'png' => 'image/png',
+            'jpg', 'jpeg' => 'image/jpeg',
+            default => 'application/octet-stream',
+        };
+
+        return response()->file($fullPath, [
+            'Content-Type'        => $mime,
+            'Content-Disposition' => 'inline; filename="ba-' . $type . '-bpkb-' . $id . '.' . $ext . '"',
         ]);
-
-        $this->logActivity('approve', 'Permintaan Scan', 'Menyetujui permintaan scan BPKB ID ' . $loan->bpkb_id . '.', 'elabel_loans', $id);
-
-        return redirect()->route('elabel.peminjaman.index')->with('success', 'Permintaan Scan disetujui.');
     }
 
     public function reject(Request $request, int $id): RedirectResponse
@@ -184,6 +383,10 @@ class ElabelLoanController extends Controller implements HasMiddleware
         $loan = ElabelLoan::find($id);
         if (!$loan) {
             return redirect()->back()->with('error', 'Data permintaan scan tidak ditemukan.');
+        }
+
+        if ($loan->isPhysicalLoan() && $loan->status === 'Dipinjam') {
+            return redirect()->back()->with('error', 'Peminjaman fisik yang masih berstatus Dipinjam tidak dapat dihapus. Proses pengembalian terlebih dahulu.');
         }
 
         if ($loan->requested_at && $loan->requested_at->gt(now()->subDays(7))) {

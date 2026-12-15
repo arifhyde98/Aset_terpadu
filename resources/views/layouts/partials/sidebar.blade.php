@@ -298,21 +298,31 @@
                 <div id="moduleElabel" class="collapse {{ Request::is('elabel*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
                     
                     <!-- Nested Submenu 1: Dokumen BPKB -->
+                    @php
+                        $isBpkbPinjamFisikActive = Request::is('elabel/peminjaman*') && request('loan_type') === 'pinjam_fisik';
+                        $isBpkbGroupOpen = Request::is('elabel/bpkb*', 'elabel/boxes*') || $isBpkbPinjamFisikActive;
+                    @endphp
                     <div class="nested-group">
-                        <a class="nested-header {{ Request::is('elabel/bpkb*', 'elabel/boxes*') ? '' : 'collapsed' }}"
+                        <a class="nested-header {{ $isBpkbGroupOpen ? '' : 'collapsed' }}"
                            data-bs-toggle="collapse"
                            href="#elabelSubBpkb"
                            role="button"
-                           aria-expanded="{{ Request::is('elabel/bpkb*', 'elabel/boxes*') ? 'true' : 'false' }}">
+                           aria-expanded="{{ $isBpkbGroupOpen ? 'true' : 'false' }}">
                             <span><i class="bi bi-card-heading me-1 text-primary"></i> DOKUMEN BPKB</span>
                             <i class="bi bi-chevron-down nested-chevron"></i>
                         </a>
-                        <div id="elabelSubBpkb" class="collapse {{ Request::is('elabel/bpkb*', 'elabel/boxes*') ? 'show' : '' }}">
+                        <div id="elabelSubBpkb" class="collapse {{ $isBpkbGroupOpen ? 'show' : '' }}">
                             <ul class="submenu-list">
                                 <li class="{{ Request::is('elabel/bpkb') || Request::is('elabel/bpkb/*') && !Request::is('elabel/bpkb-deleted*') ? 'active' : '' }}">
                                     <a href="{{ route('elabel.bpkb.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Katalog BPKB Kendaraan">
                                         <i class="bi bi-card-checklist"></i>
                                         <span>Katalog BPKB</span>
+                                    </a>
+                                </li>
+                                <li class="{{ $isBpkbPinjamFisikActive ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.peminjaman.index', ['loan_type' => 'pinjam_fisik']) }}" data-bs-toggle="tooltip" data-bs-placement="right" title="BPKB Sedang Dipinjamkan (Fisik)">
+                                        <i class="bi bi-arrow-left-right"></i>
+                                        <span>BPKB Dipinjamkan</span>
                                     </a>
                                 </li>
                                 <li class="{{ Request::is('elabel/bpkb-deleted*') ? 'active' : '' }}">
@@ -366,16 +376,19 @@
                     </div>
 
                     <!-- Nested Submenu 3: Surat Penyerahan & Layanan -->
+                    @php
+                        $isSuratGroupOpen = Request::is('elabel/surat-penyerahan*') || (Request::is('elabel/peminjaman*') && request('loan_type') !== 'pinjam_fisik');
+                    @endphp
                     <div class="nested-group">
-                        <a class="nested-header {{ Request::is('elabel/surat-penyerahan*', 'elabel/peminjaman*') ? '' : 'collapsed' }}"
+                        <a class="nested-header {{ $isSuratGroupOpen ? '' : 'collapsed' }}"
                            data-bs-toggle="collapse"
                            href="#elabelSubSurat"
                            role="button"
-                           aria-expanded="{{ Request::is('elabel/surat-penyerahan*', 'elabel/peminjaman*') ? 'true' : 'false' }}">
+                           aria-expanded="{{ $isSuratGroupOpen ? 'true' : 'false' }}">
                             <span><i class="bi bi-folder-symlink me-1 text-warning"></i> SURAT PENYERAHAN</span>
                             <i class="bi bi-chevron-down nested-chevron"></i>
                         </a>
-                        <div id="elabelSubSurat" class="collapse {{ Request::is('elabel/surat-penyerahan*', 'elabel/peminjaman*') ? 'show' : '' }}">
+                        <div id="elabelSubSurat" class="collapse {{ $isSuratGroupOpen ? 'show' : '' }}">
                             <ul class="submenu-list">
                                 <li class="{{ Request::is('elabel/surat-penyerahan') || Request::is('elabel/surat-penyerahan/*') && !Request::is('elabel/surat-penyerahan-boxes*') ? 'active' : '' }}">
                                     <a href="{{ route('elabel.surat-penyerahan.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Surat Penyerahan Arsip">
@@ -389,7 +402,7 @@
                                         <span>Box Surat Penyerahan</span>
                                     </a>
                                 </li>
-                                <li class="{{ Request::is('elabel/peminjaman*') ? 'active' : '' }}">
+                                <li class="{{ Request::is('elabel/peminjaman*') && request('loan_type') !== 'pinjam_fisik' ? 'active' : '' }}">
                                     <a href="{{ route('elabel.peminjaman.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Peminjaman & Riwayat">
                                         <i class="bi bi-clock-history"></i>
                                         <span>Request Scan & Pinjam</span>

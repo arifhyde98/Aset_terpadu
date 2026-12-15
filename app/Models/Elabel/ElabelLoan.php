@@ -35,12 +35,16 @@ class ElabelLoan extends Model
     protected $table = 'elabel_loans';
 
     protected $casts = [
-        'requested_at' => 'datetime',
-        'approved_at' => 'datetime',
+        'requested_at'            => 'datetime',
+        'approved_at'             => 'datetime',
+        'tanggal_pinjam'          => 'date',
+        'tanggal_rencana_kembali' => 'date',
+        'tanggal_kembali_aktual'  => 'datetime',
     ];
 
     protected $fillable = [
         'bpkb_id',
+        'loan_type',
         'requester_id',
         'requester_name',
         'requester_phone',
@@ -49,10 +53,17 @@ class ElabelLoan extends Model
         'requester_address',
         'requester_note',
         'requested_at',
+        'tanggal_pinjam',
+        'tanggal_rencana_kembali',
+        'tanggal_kembali_aktual',
         'approved_by',
         'approved_at',
+        'returned_by',
         'status',
         'note',
+        'return_note',
+        'ba_pinjam_path',
+        'ba_kembali_path',
         'sipat_opd_id',
     ];
 
@@ -81,8 +92,26 @@ class ElabelLoan extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
+    public function returnedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'returned_by');
+    }
+
     public function histories(): HasMany
     {
         return $this->hasMany(ElabelLoanHistory::class, 'loan_id');
+    }
+
+    public function isPhysicalLoan(): bool
+    {
+        return ($this->loan_type ?? 'scan_digital') === 'pinjam_fisik';
+    }
+
+    public function isOverdue(): bool
+    {
+        return $this->isPhysicalLoan()
+            && $this->status === 'Dipinjam'
+            && $this->tanggal_rencana_kembali !== null
+            && $this->tanggal_rencana_kembali->lt(now()->startOfDay());
     }
 }

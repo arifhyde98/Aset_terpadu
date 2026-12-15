@@ -11,20 +11,52 @@
                 <ol class="breadcrumb mb-1 small">
                     <li class="breadcrumb-item"><a href="{{ route('home') }}" class="text-decoration-none text-secondary">Dashboard</a></li>
                     <li class="breadcrumb-item"><a href="{{ route('elabel.dashboard') }}" class="text-decoration-none text-secondary">eLABEL</a></li>
-                    <li class="breadcrumb-item active text-navy fw-medium" aria-current="page">Peminjaman Scan</li>
+                    <li class="breadcrumb-item active text-navy fw-medium" aria-current="page">Peminjaman & Request Scan</li>
                 </ol>
             </nav>
-            <h4 class="fw-bold text-navy mb-0">Permintaan Scan & Peminjaman Arsip</h4>
+            <h4 class="fw-bold text-navy mb-0">Permintaan Scan & Peminjaman Fisik BPKB</h4>
         </div>
-        <div>
-            <button type="button" class="btn btn-primary shadow-sm fw-medium d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#manualRequestModal">
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="button" class="btn btn-warning text-dark shadow-sm fw-semibold d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#manualRequestModal" data-default-loan-type="pinjam_fisik">
+                <i class="bi bi-box-arrow-right"></i> Catat Pinjam Fisik
+            </button>
+            <button type="button" class="btn btn-primary shadow-sm fw-medium d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#manualRequestModal" data-default-loan-type="scan_digital">
                 <i class="bi bi-plus-lg"></i> Permintaan Scan Manual
             </button>
         </div>
     </div>
+
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-header bg-white border-0 py-3 px-4">
-            <h6 class="fw-bold text-navy mb-0"><i class="bi bi-clock-history text-primary me-2"></i> Riwayat Permintaan Scan</h6>
+            <form action="{{ route('elabel.peminjaman.index') }}" method="GET" class="row g-2 align-items-center">
+                <div class="col-md-5">
+                    <div class="input-group">
+                        <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-secondary"></i></span>
+                        <input type="text" name="q" value="{{ $searchQuery ?? '' }}" class="form-control border-start-0 shadow-none" placeholder="Cari pemohon, instansi, no. polisi, no. BPKB...">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select name="loan_type" class="form-select">
+                        <option value="">-- Semua Jenis Layanan --</option>
+                        <option value="scan_digital" {{ ($loanTypeFilter ?? '') === 'scan_digital' ? 'selected' : '' }}>Request Scan PDF</option>
+                        <option value="pinjam_fisik" {{ ($loanTypeFilter ?? '') === 'pinjam_fisik' ? 'selected' : '' }}>Pinjam Fisik BPKB</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <select name="status" class="form-select">
+                        <option value="">-- Semua Status --</option>
+                        <option value="Menunggu" {{ ($statusFilter ?? '') === 'Menunggu' ? 'selected' : '' }}>Menunggu</option>
+                        <option value="Disetujui" {{ ($statusFilter ?? '') === 'Disetujui' ? 'selected' : '' }}>Disetujui (Scan)</option>
+                        <option value="Dipinjam" {{ ($statusFilter ?? '') === 'Dipinjam' ? 'selected' : '' }}>Dipinjam (Fisik)</option>
+                        <option value="Dikembalikan" {{ ($statusFilter ?? '') === 'Dikembalikan' ? 'selected' : '' }}>Dikembalikan</option>
+                        <option value="Ditolak" {{ ($statusFilter ?? '') === 'Ditolak' ? 'selected' : '' }}>Ditolak</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary w-100 fw-medium">Filter</button>
+                    <a href="{{ route('elabel.peminjaman.index') }}" class="btn btn-light border bg-white" title="Reset Filter"><i class="bi bi-arrow-clockwise"></i></a>
+                </div>
+            </form>
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
@@ -32,10 +64,10 @@
                     <tr>
                         <th class="py-3 px-4 text-center" style="width: 50px;">No.</th>
                         <th class="py-3">Pemohon</th>
-                        <th class="py-3">Dokumen Dipesan</th>
-                        <th class="py-3">Waktu Pengajuan</th>
+                        <th class="py-3">Dokumen BPKB</th>
+                        <th class="py-3">Jenis & Jadwal</th>
                         <th class="py-3 text-center">Status</th>
-                        <th class="py-3 px-4 text-center" style="width: 160px;">Aksi</th>
+                        <th class="py-3 px-4 text-center" style="width: 190px;">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -45,6 +77,9 @@
                             <td>
                                 <div class="fw-bold text-navy">{{ $loan->requester_name ?: ($loan->requester->name ?? 'Pemohon External') }}</div>
                                 <div class="small text-secondary">{{ $loan->opdSipat ? $loan->opdSipat->nama : ($loan->requester_org ?: '-') }} · {{ $loan->requester_phone ?: '-' }}</div>
+                                @if($loan->note)
+                                    <div class="small text-muted mt-1">{{ Str::limit($loan->note, 50) }}</div>
+                                @endif
                             </td>
                             <td>
                                 @if($loan->bpkb)
@@ -55,19 +90,48 @@
                                 @endif
                             </td>
                             <td>
-                                <div class="fw-medium text-dark">{{ $loan->requested_at ? $loan->requested_at->format('d M Y H:i') : '-' }}</div>
+                                @if($loan->isPhysicalLoan())
+                                    <span class="badge bg-warning bg-opacity-25 text-dark border border-warning px-2 py-1 mb-1">
+                                        <i class="bi bi-box-arrow-right me-1"></i> Pinjam Fisik
+                                    </span>
+                                    <div class="small text-dark">
+                                        Pinjam: {{ $loan->tanggal_pinjam ? $loan->tanggal_pinjam->format('d M Y') : ($loan->requested_at ? $loan->requested_at->format('d M Y') : '-') }}
+                                    </div>
+                                    @if($loan->tanggal_rencana_kembali)
+                                        <div class="small {{ $loan->isOverdue() ? 'text-danger fw-bold' : 'text-secondary' }}">
+                                            Target: {{ $loan->tanggal_rencana_kembali->format('d M Y') }}
+                                            @if($loan->isOverdue())
+                                                <span class="badge bg-danger ms-1">Terlambat</span>
+                                            @endif
+                                        </div>
+                                    @endif
+                                    @if($loan->tanggal_kembali_aktual)
+                                        <div class="small text-success">
+                                            Kembali: {{ $loan->tanggal_kembali_aktual->format('d M Y H:i') }}
+                                        </div>
+                                    @endif
+                                @else
+                                    <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2 py-1 mb-1">
+                                        <i class="bi bi-file-earmark-pdf me-1"></i> Scan Digital
+                                    </span>
+                                    <div class="small text-secondary">{{ $loan->requested_at ? $loan->requested_at->format('d M Y H:i') : '-' }}</div>
+                                @endif
                             </td>
                             <td class="text-center">
                                 @if($loan->status === 'Disetujui')
                                     <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-1 rounded-pill fw-medium">Disetujui</span>
+                                @elseif($loan->status === 'Dipinjam')
+                                    <span class="badge bg-warning bg-opacity-25 text-dark border border-warning px-3 py-1 rounded-pill fw-semibold">Dipinjam</span>
+                                @elseif($loan->status === 'Dikembalikan')
+                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-1 rounded-pill fw-medium">Dikembalikan</span>
                                 @elseif($loan->status === 'Ditolak')
                                     <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-3 py-1 rounded-pill fw-medium">Ditolak</span>
                                 @else
-                                    <span class="badge bg-warning bg-opacity-10 text-warning text-dark border border-warning border-opacity-25 px-3 py-1 rounded-pill fw-medium">Menunggu</span>
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 px-3 py-1 rounded-pill fw-medium">Menunggu</span>
                                 @endif
                             </td>
                             <td class="px-4 text-center">
-                                <div class="d-flex justify-content-center gap-1">
+                                <div class="d-flex justify-content-center gap-1 flex-wrap">
                                     @if($loan->status === 'Menunggu')
                                         <form action="{{ route('elabel.peminjaman.approve', $loan->id) }}" method="POST" class="d-inline">
                                             @csrf
@@ -81,19 +145,39 @@
                                         </button>
                                     @endif
 
-                                    @if($loan->status === 'Disetujui')
+                                    @if($loan->status === 'Disetujui' && !$loan->isPhysicalLoan())
                                         <a href="{{ route('elabel.peminjaman.download', $loan->id) }}" class="btn btn-sm btn-primary fw-medium px-2" title="Download Scan Watermark">
                                             <i class="bi bi-download"></i> PDF
                                         </a>
                                     @endif
 
-                                    <form action="{{ route('elabel.peminjaman.destroy', $loan->id) }}" method="POST" class="d-inline delete-confirm">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-light border text-danger" title="Hapus">
-                                            <i class="bi bi-trash"></i>
+                                    @if($loan->isPhysicalLoan() && $loan->status === 'Dipinjam')
+                                        <button type="button" class="btn btn-sm btn-success fw-medium px-2" data-bs-toggle="modal" data-bs-target="#returnModal{{ $loan->id }}" title="Proses Pengembalian BPKB">
+                                            <i class="bi bi-arrow-return-left"></i> Kembalikan
                                         </button>
-                                    </form>
+                                    @endif
+
+                                    @if($loan->ba_pinjam_path)
+                                        <a href="{{ route('elabel.peminjaman.view-ba', ['id' => $loan->id, 'type' => 'pinjam']) }}" target="_blank" class="btn btn-sm btn-light border text-info" title="Lihat Bukti Pinjam">
+                                            <i class="bi bi-paperclip"></i>
+                                        </a>
+                                    @endif
+
+                                    @if($loan->ba_kembali_path)
+                                        <a href="{{ route('elabel.peminjaman.view-ba', ['id' => $loan->id, 'type' => 'kembali']) }}" target="_blank" class="btn btn-sm btn-light border text-success" title="Lihat Bukti Pengembalian">
+                                            <i class="bi bi-file-earmark-check"></i>
+                                        </a>
+                                    @endif
+
+                                    @if(!($loan->isPhysicalLoan() && $loan->status === 'Dipinjam'))
+                                        <form action="{{ route('elabel.peminjaman.destroy', $loan->id) }}" method="POST" class="d-inline delete-confirm">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-light border text-danger" title="Hapus">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    @endif
                                 </div>
 
                                 <!-- REJECT MODAL -->
@@ -104,7 +188,7 @@
                                                 <form action="{{ route('elabel.peminjaman.reject', $loan->id) }}" method="POST">
                                                     @csrf
                                                     <div class="modal-header border-bottom px-4 py-3">
-                                                        <h5 class="modal-title fw-bold text-navy"><i class="bi bi-x-circle text-danger me-2"></i> Tolak Permintaan Scan</h5>
+                                                        <h5 class="modal-title fw-bold text-navy"><i class="bi bi-x-circle text-danger me-2"></i> Tolak Permintaan</h5>
                                                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                                     </div>
                                                     <div class="modal-body p-4 text-start">
@@ -122,12 +206,46 @@
                                         </div>
                                     </div>
                                 @endif
+
+                                <!-- RETURN MODAL (PINJAM FISIK) -->
+                                @if($loan->isPhysicalLoan() && $loan->status === 'Dipinjam')
+                                    <div class="modal fade" id="returnModal{{ $loan->id }}" tabindex="-1" aria-hidden="true">
+                                        <div class="modal-dialog modal-dialog-centered">
+                                            <div class="modal-content rounded-4 border-0 shadow">
+                                                <form action="{{ route('elabel.peminjaman.return', $loan->id) }}" method="POST" enctype="multipart/form-data">
+                                                    @csrf
+                                                    <div class="modal-header border-bottom px-4 py-3">
+                                                        <h5 class="modal-title fw-bold text-navy"><i class="bi bi-arrow-return-left text-success me-2"></i> Pengembalian BPKB Fisik</h5>
+                                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                    </div>
+                                                    <div class="modal-body p-4 text-start">
+                                                        <div class="alert alert-success border-0 bg-success bg-opacity-10 text-dark small mb-3">
+                                                            BPKB <strong>{{ $loan->bpkb->plate_number ?? '-' }}</strong> yang dipinjam oleh <strong>{{ $loan->requester_name }}</strong> akan dikembalikan ke status <strong>Tersedia</strong>.
+                                                        </div>
+                                                        <div class="mb-3">
+                                                            <label class="form-label fw-semibold small">Catatan Pengembalian</label>
+                                                            <textarea name="return_note" class="form-control" rows="2" placeholder="Kondisi berkas saat dikembalikan..."></textarea>
+                                                        </div>
+                                                        <div class="mb-3">
+                                                            <label class="form-label fw-semibold small">Bukti / Tanda Terima Pengembalian (Opsional, PDF/JPG/PNG Max 5MB)</label>
+                                                            <input type="file" name="ba_kembali" class="form-control" accept=".pdf,.jpg,.jpeg,.png">
+                                                        </div>
+                                                    </div>
+                                                    <div class="modal-footer border-top px-4 py-3 bg-light rounded-bottom-4">
+                                                        <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
+                                                        <button type="submit" class="btn btn-success fw-semibold">Konfirmasi Pengembalian</button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endif
                             </td>
                         </tr>
                     @empty
                         <tr>
                             <td colspan="6" class="text-center py-5 text-secondary">
-                                <i class="bi bi-inbox fs-2 d-block mb-2"></i> Belum ada riwayat permohonan scan.
+                                <i class="bi bi-inbox fs-2 d-block mb-2"></i> Belum ada riwayat permohonan scan atau peminjaman fisik.
                             </td>
                         </tr>
                     @endforelse
@@ -138,17 +256,25 @@
 
 </div>
 
-<!-- MANUAL REQUEST MODAL -->
+<!-- MANUAL REQUEST / PHYSICAL LOAN MODAL -->
 <div class="modal fade" id="manualRequestModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow">
-            <form action="{{ route('elabel.peminjaman.store-manual') }}" method="POST">
+            <form action="{{ route('elabel.peminjaman.store-manual') }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 <div class="modal-header border-bottom px-4 py-3">
-                    <h5 class="modal-title fw-bold text-navy"><i class="bi bi-plus-lg text-primary me-2"></i> Permintaan Scan Manual (Admin)</h5>
+                    <h5 class="modal-title fw-bold text-navy"><i class="bi bi-plus-lg text-primary me-2"></i> Catat Permintaan Scan / Pinjam Fisik</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Jenis Layanan <span class="text-danger">*</span></label>
+                        <select name="loan_type" id="loanTypeSelect" class="form-select" required>
+                            <option value="scan_digital">Request Scan PDF (Digital ber-Watermark)</option>
+                            <option value="pinjam_fisik">Peminjaman Fisik BPKB (Status berubah menjadi Dipinjam)</option>
+                        </select>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Pilih BPKB <span class="text-danger">*</span></label>
                         <select name="bpkb_id" class="form-select" required>
@@ -160,7 +286,7 @@
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold small">Nama Pemohon <span class="text-danger">*</span></label>
+                        <label class="form-label fw-semibold small">Nama Pemohon / Peminjam <span class="text-danger">*</span></label>
                         <input type="text" name="requester_name" class="form-control" placeholder="Nama Pemohon" required>
                     </div>
 
@@ -184,17 +310,67 @@
                         <input type="text" name="requester_phone" class="form-control" placeholder="08XXXXXXXXXX">
                     </div>
 
+                    <div id="physicalLoanFields" class="d-none border rounded-3 p-3 mb-3 bg-light">
+                        <div class="small fw-bold text-navy mb-2"><i class="bi bi-calendar-event me-1"></i> Detail Peminjaman Fisik</div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold small">Tanggal Pinjam</label>
+                                <input type="date" name="tanggal_pinjam" class="form-control form-control-sm" value="{{ date('Y-m-d') }}">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold small">Target Kembali</label>
+                                <input type="date" name="tanggal_rencana_kembali" class="form-control form-control-sm">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label fw-semibold small">Tanda Terima / BA Peminjaman (PDF/JPG/PNG Max 5MB)</label>
+                            <input type="file" name="ba_pinjam" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                        </div>
+                    </div>
+
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Catatan / Peruntukan</label>
-                        <textarea name="note" class="form-control" rows="2" placeholder="Keperluan pemeriksaan..."></textarea>
+                        <textarea name="note" class="form-control" rows="2" placeholder="Keperluan perpanjangan STNK / pemeriksaan..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer border-top px-4 py-3 bg-light rounded-bottom-4">
                     <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary fw-semibold">Simpan & Setujui</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Simpan & Proses</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const loanTypeSelect = document.getElementById('loanTypeSelect');
+    const physicalFields = document.getElementById('physicalLoanFields');
+    const modalEl = document.getElementById('manualRequestModal');
+
+    function syncPhysicalFields() {
+        if (!loanTypeSelect || !physicalFields) return;
+        if (loanTypeSelect.value === 'pinjam_fisik') {
+            physicalFields.classList.remove('d-none');
+        } else {
+            physicalFields.classList.add('d-none');
+        }
+    }
+
+    if (loanTypeSelect) {
+        loanTypeSelect.addEventListener('change', syncPhysicalFields);
+    }
+
+    if (modalEl) {
+        modalEl.addEventListener('show.bs.modal', function (event) {
+            const trigger = event.relatedTarget;
+            const defaultType = trigger ? trigger.getAttribute('data-default-loan-type') : null;
+            if (defaultType && loanTypeSelect) {
+                loanTypeSelect.value = defaultType;
+            }
+            syncPhysicalFields();
+        });
+    }
+});
+</script>
 @endsection

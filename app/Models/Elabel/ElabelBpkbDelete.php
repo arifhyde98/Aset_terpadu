@@ -44,7 +44,8 @@ class ElabelBpkbDelete extends Model
     public $timestamps = false;
 
     protected $casts = [
-        'deleted_at' => 'datetime',
+        'deleted_at'  => 'datetime',
+        'restored_at' => 'datetime',
     ];
 
     protected $fillable = [
@@ -71,6 +72,9 @@ class ElabelBpkbDelete extends Model
         'reason',
         'reason_detail',
         'support_doc_path',
+        'restored_at',
+        'restored_by',
+        'restore_note',
         'sipat_opd_id',
     ];
 
@@ -92,5 +96,15 @@ class ElabelBpkbDelete extends Model
     public function inputUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'input_by');
+    }
+
+    public function restorer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'restored_by');
+    }
+
+    public function isRestored(): bool
+    {
+        return $this->restored_at !== null;
     }
 }

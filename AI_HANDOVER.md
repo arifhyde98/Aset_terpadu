@@ -390,12 +390,12 @@ Untuk mencegah penurunan performa akibat kueri agregasi berat berulang, data sta
   - `elabel_boxes`: Box penyimpanan fisik berkas BPKB.
   - `elabel_box_years`: Tahun berkas di dalam box BPKB.
   - `elabel_bpkb`: Katalog fisik berkas BPKB (`id`, `box_id`, `plate_number`, `no_bpkb`, `nibar`, `vehicle_type`, `status`, `sipat_opd_id`, `pdf_path`).
-  - `elabel_bpkb_deletes`: Riwayat penyerahan/penghapusan BPKB keluar (*soft deleted*).
+  - `elabel_bpkb_deletes`: Riwayat penyerahan/penghapusan BPKB keluar (*soft deleted*) termasuk pelestarian `sipat_opd_id` dan retensi riwayat restore (`restored_at`, `restored_by`, `restore_note`).
   - `elabel_sertifikat_boxes`: Box penyimpanan fisik berkas sertifikat tanah.
   - `elabel_sertifikat_tanah`: Katalog sertifikat tanah resmi (`id`, `no_sertipikat`, `tanggal_sertifikat`, `nibar`, `status_penggunaan`, `spesifikasi`, `luas`, `tanggal_perolehan`, `nilai_perolehan`, `nama_pemilik`, `cara_perolehan`, `alamat`, `lokasi`, `dinas`, `box_id`, `pdf_path`, `sipat_opd_id`). Model `ElabelSertifikat` memiliki relasi kanonikal `asetTanah()` (`belongsTo(AsetTanah::class, 'nibar', 'kode_aset')`) dan relasi `box()`.
   - `elabel_surat_penyerahan_boxes`: Box fisik penyimpanan berkas surat penyerahan.
   - `elabel_surat_penyerahan`: Berita acara penyerahan berkas fisik aset.
-  - `elabel_loans`: Riwayat peminjaman berkas atau pengajuan scan berkas BPKB legacy.
+  - `elabel_loans`: Riwayat permintaan scan digital ber-watermark (`loan_type = 'scan_digital'`) dan peminjaman fisik BPKB (`loan_type = 'pinjam_fisik'`) lengkap dengan `tanggal_pinjam`, `tanggal_rencana_kembali`, `tanggal_kembali_aktual`, `returned_by`, `return_note`, `ba_pinjam_path`, dan `ba_kembali_path`.
 - **Universal Dynamic Archive Engine (e-Arsip Dinamis Multi-Entitas):**
   - `archive_types`: Master jenis & skema form builder arsip dinamis (`id`, `kode`, `nama`, `deskripsi`, `icon`, `warna_badge`, `schema_fields` [JSON], `is_active`).
   - `archive_boxes`: Manajemen box fisik universal (`id`, `archive_type_id`, `nomor_box`, `barcode_code`, `lokasi_rak`, `tahun`, `kapasitas_maksimal`, `keterangan`, `created_by`).
@@ -677,7 +677,7 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
   - Fitur pemecahan (*split*) dan penggabungan (*merge*) box arsip.
   - Cetak label stiker barcode box fisik (`/elabel/boxes/{id}/label`).
 - **Katalog BPKB Keluar / Soft-Deleted (`/elabel/bpkb-deleted`):**
-  - Pencatatan dokumen BPKB yang diserahkan/dihapus sementara dengan histori penyerahan, upload surat tanda terima/dokumen pendukung, export data, dan fitur pemulihan (*restore*).
+  - Pencatatan dokumen BPKB yang keluar/dihapus permanen (`Penjualan`, `Dihibahkan`, `Kendaraan hilang`, `Kendaraan tidak ditemukan`, `Lainnya` — opsi `Di pinjam` telah ditutup dan diarahkan penuh ke `/elabel/peminjaman`) dengan transaksi DB (`DB::transaction`), pelestarian `sipat_opd_id`, proteksi terhadap BPKB yang sedang berstatus `Dipinjam` atau terikat FK `elabel_loans`, upload dokumen pendukung (`pdf/jpg/png`, max 5MB), halaman detail (`/elabel/bpkb-deleted/{id}`), filter status (`Aktif Keluar` / `Riwayat Sudah Dikembalikan` / `Semua`), export Excel terfilter, dan fitur pemulihan (*restore*) yang mengembalikan file PDF ke `elabel/bpkb/`, memvalidasi keberadaan `box_id`, serta mengarsipkan jejak restore (`restored_at`, `restored_by`, `restore_note`) tanpa menghapus riwayat audit.
 - **Smart BPKB PDF Extractor & OCR (`/elabel/bpkb-smart-extractor`):**
   - Ekstraksi otomatis isi dokumen PDF BPKB dengan pencocokan nopol 100% persis dan proteksi berkas ganda.
   - Pratinjau PDF tab baru dan verifikasi hasil sebelum disimpan.
@@ -690,8 +690,10 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
   - Penyajian indikator statistik ringkas di bagian bawah footer tabel katalog BPKB (`/elabel/bpkb`) dan Sertifikat Tanah (`/elabel/sertifikat`) yang menampilkan statistik realtime total berkas terdaftar, jumlah berkas yang memiliki NIBAR (Kode Aset), serta jumlah berkas yang telah memiliki lampiran digital (file PDF/scan) beserta persentasenya.
 - **Surat Penyerahan & Box Penyerahan (`/elabel/surat-penyerahan`, `/elabel/surat-penyerahan-boxes`):**
   - Administrasi berita acara penyerahan fisik berkas aset dan penataan box fisik surat penyerahan.
-- **Alur Peminjaman Dokumen (`/elabel/peminjaman`):**
-  - Pengajuan pinjam berkas fisik atau request scan dokumen BPKB/Sertifikat oleh operator OPD dengan persetujuan admin.
+- **Alur Peminjaman Fisik & Request Scan BPKB (`/elabel/peminjaman`):**
+  - Mendukung 2 jenis layanan dalam satu antarmuka terfilter (`scan_digital` dan `pinjam_fisik`).
+  - `scan_digital`: Permintaan scan PDF BPKB dengan watermark otomatis Ghostscript (status `Menunggu` → `Disetujui` / `Ditolak`, status BPKB tetap `Tersedia`).
+  - `pinjam_fisik`: Peminjaman fisik BPKB dengan pelacakan `tanggal_pinjam`, `tanggal_rencana_kembali`, indikator keterlambatan (*overdue*), unggah tanda terima serah terima (`ba_pinjam_path`) & pengembalian (`ba_kembali_path`), perubahan otomatis `elabel_bpkb.status` (`Tersedia` → `Dipinjam` → `Tersedia`), tombol pintas **Pinjamkan Fisik** langsung dari Katalog BPKB (`#modalPinjamFisikBpkb`), dan proses pengembalian via `/elabel/peminjaman/{id}/return`. Dilengkapi perintah migrasi data lama idempotent `php artisan elabel:migrate-borrowed-bpkb {--dry-run}` (`MigrateLegacyBorrowedBpkbCommand`) untuk menyalin data BPKB Keluar beralasan `Di pinjam` ke modul peminjaman fisik. Spesifikasi lengkap terdokumentasi di `resources/features/peminjaman-dan-bpkb-keluar/requirements.md`.
 - **Universal Dynamic Archive Engine (e-Arsip Dinamis):**
   - **Visual Form Builder (`/elabel/dynamic/types`):** Pembuatan master jenis arsip kustom berbasis schema JSON (mendukung input teks, angka, tanggal, dropdown, checkbox, dan lampiran).
   - **Manajemen Box Universal (`/elabel/dynamic/boxes`):** Penataan box fisik dengan penomoran otomatis (`BOX-{KODE}-{NUM}`), barcode, rak, dan tahun.
@@ -794,7 +796,9 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 | **SIPAT** | GET | `/master-data/log-aktivitas` | `Admin\AuditLogsController@index` | Auth | Audit Log Riwayat Mutasi Modul SIPAT |
 | **eLABEL** | GET | `/elabel/dashboard` | `Elabel\ElabelDashboardController@index` | Auth | Dashboard Utama eLABEL |
 | **eLABEL** | GET | `/elabel/bpkb` | `Elabel\ElabelBpkbController@index` | Auth | Katalog Fisik BPKB |
-| **eLABEL** | GET | `/elabel/bpkb-deleted` | `Elabel\ElabelBpkbDeletedController@index` | Auth | Arsip BPKB Keluar (*Soft Deleted*) & Restore |
+| **eLABEL** | GET | `/elabel/bpkb-deleted` | `Elabel\ElabelBpkbDeletedController@index` | Auth | Arsip BPKB Keluar (*Soft Deleted*), Filter Riwayat & Restore |
+| **eLABEL** | GET | `/elabel/bpkb-deleted/{id}` | `Elabel\ElabelBpkbDeletedController@show` | Auth | Detail Arsip BPKB Keluar & Status Restore |
+| **eLABEL** | POST | `/elabel/bpkb-deleted/{id}/restore` | `Elabel\ElabelBpkbDeletedController@restore` | Auth | Pemulihan BPKB ke Katalog Aktif (dengan Retensi Audit) |
 | **eLABEL** | GET | `/elabel/bpkb-smart-extractor` | `Elabel\ElabelSmartBpkbExtractorController@index` | Auth | Halaman Smart BPKB PDF Extractor |
 | **eLABEL** | GET | `/elabel/bpkb-smart-extractor/preview` | `Elabel\ElabelSmartBpkbExtractorController@previewPdf` | Auth | Pratinjau PDF lokal di tab baru |
 | **eLABEL** | GET | `/elabel/boxes/{id}/label` | `Elabel\ElabelBoxController@label` | Auth | Cetak Label Barcode Box BPKB |
@@ -803,7 +807,9 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 | **eLABEL** | GET | `/elabel/surat-penyerahan` | `Elabel\ElabelSuratPenyerahanController@index` | Auth | Katalog Berkas Surat Penyerahan Aset |
 | **eLABEL** | GET | `/elabel/surat-penyerahan-boxes` | `Elabel\ElabelSuratPenyerahanBoxController@index` | Auth | Manajemen Box Berkas Surat Penyerahan |
 | **eLABEL** | POST | `/elabel/sertifikat/import` | `Elabel\ElabelSertifikatController@import` | Auth | Impor Excel Berkas Sertifikat Tanah |
-| **eLABEL** | GET | `/elabel/peminjaman` | `Elabel\ElabelLoanController@index` | Auth | Permohonan Peminjaman / Scan Berkas BPKB |
+| **eLABEL** | GET | `/elabel/peminjaman` | `Elabel\ElabelLoanController@index` | Auth | Permohonan Peminjaman Fisik & Request Scan BPKB |
+| **eLABEL** | POST | `/elabel/peminjaman/{id}/return` | `Elabel\ElabelLoanController@markReturned` | Auth | Pengembalian Fisik BPKB (`Dipinjam` → `Tersedia`) |
+| **eLABEL** | GET | `/elabel/peminjaman/{id}/view-ba/{type}` | `Elabel\ElabelLoanController@viewBa` | Auth | Pratinjau Tanda Terima / BA Pinjam & Kembali |
 | **eLABEL** | Resource | `/elabel/dynamic/types` | `Elabel\Dynamic\ArchiveTypeController` | Superadmin | Form Builder & Jenis Arsip Dinamis |
 | **eLABEL** | Resource | `/elabel/dynamic/boxes` | `Elabel\Dynamic\ArchiveBoxController` | Auth | Manajemen Box Fisik Universal & Barcode |
 | **eLABEL** | GET | `/elabel/dynamic/boxes/{id}/label` | `Elabel\Dynamic\ArchiveBoxController@label` | Auth | Cetak Stiker Label Barcode Box Dinamis |

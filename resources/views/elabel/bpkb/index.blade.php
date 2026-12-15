@@ -371,6 +371,23 @@
                                             <i class="bi bi-stars text-primary"></i>
                                         </button>
                                     @endif
+                                    @if($item->status === 'Tersedia')
+                                        <button type="button"
+                                                class="btn btn-sm btn-light border text-warning btn-pinjam-bpkb"
+                                                data-bpkb-id="{{ $item->id }}"
+                                                data-plate="{{ $item->plate_number }}"
+                                                data-opd-id="{{ $item->sipat_opd_id ?? '' }}"
+                                                data-pengguna="{{ $item->pengguna ?? '' }}"
+                                                title="Pinjamkan Fisik BPKB">
+                                            <i class="bi bi-arrow-left-right"></i>
+                                        </button>
+                                    @elseif($item->status === 'Dipinjam')
+                                        <a href="{{ route('elabel.peminjaman.index', ['q' => $item->plate_number, 'loan_type' => 'pinjam_fisik']) }}"
+                                           class="btn btn-sm btn-warning text-dark border fw-medium"
+                                           title="Sedang Dipinjam - Lihat / Proses Pengembalian">
+                                            <i class="bi bi-arrow-return-left"></i>
+                                        </a>
+                                    @endif
                                     <button type="button" class="btn btn-sm btn-light border text-danger" data-bs-toggle="modal" data-bs-target="#deleteModal{{ $item->id }}" title="Keluarkan BPKB">
                                         <i class="bi bi-box-arrow-right"></i>
                                     </button>
@@ -394,13 +411,15 @@
                                                     <div class="mb-3">
                                                         <label class="form-label fw-semibold small">Alasan Penghapusan/Keluar <span class="text-danger">*</span></label>
                                                         <select name="reason" class="form-select" required>
-                                                            <option value="Di pinjam">Di pinjam</option>
                                                             <option value="Penjualan">Penjualan</option>
                                                             <option value="Dihibahkan">Dihibahkan</option>
                                                             <option value="Kendaraan hilang">Kendaraan hilang</option>
                                                             <option value="Kendaraan tidak ditemukan">Kendaraan tidak ditemukan</option>
                                                             <option value="Lainnya">Lainnya</option>
                                                         </select>
+                                                        <div class="form-text small text-muted">
+                                                            <i class="bi bi-info-circle me-1"></i> Untuk peminjaman fisik sementara, gunakan menu <a href="{{ route('elabel.peminjaman.index') }}" class="text-decoration-none fw-semibold">Request Scan &amp; Pinjam</a>.
+                                                        </div>
                                                     </div>
 
                                                     <div class="mb-3">
@@ -869,6 +888,85 @@
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- REUSABLE MODAL: PINJAM FISIK BPKB LANGSUNG DARI KATALOG -->
+<div class="modal fade" id="modalPinjamFisikBpkb" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <form action="{{ route('elabel.peminjaman.store-manual') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <input type="hidden" name="loan_type" value="pinjam_fisik">
+                <input type="hidden" name="redirect_back" value="1">
+                <input type="hidden" name="bpkb_id" id="quickLoanBpkbId" value="">
+
+                <div class="modal-header border-bottom px-4 py-3">
+                    <h5 class="modal-title fw-bold text-navy">
+                        <i class="bi bi-arrow-left-right text-warning me-2"></i> Pinjamkan Fisik BPKB <span id="quickLoanPlateBadge" class="badge bg-warning bg-opacity-25 text-dark border border-warning ms-1"></span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 text-start">
+                    <div class="alert alert-info border-0 bg-info bg-opacity-10 text-dark small mb-3">
+                        <i class="bi bi-info-circle-fill me-1"></i> BPKB tetap berada di katalog aktif dengan status <strong>Dipinjam</strong> sampai dikembalikan melalui menu <strong>Request Scan &amp; Pinjam</strong>.
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Nama Peminjam <span class="text-danger">*</span></label>
+                        <input type="text" name="requester_name" id="quickLoanRequesterName" class="form-control" placeholder="Nama lengkap peminjam" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Dinas / OPD (Internal SIPAT)</label>
+                        <select name="sipat_opd_id" id="quickLoanOpdId" class="form-select">
+                            <option value="">-- Pilih Dinas / OPD (Jika Internal) --</option>
+                            @foreach($opds as $opd)
+                                <option value="{{ $opd->id }}">{{ $opd->nama }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Instansi Eksternal (Opsional)</label>
+                            <input type="text" name="requester_org" class="form-control" placeholder="BPK / Inspektorat / dll">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">No. HP Peminjam</label>
+                            <input type="text" name="requester_phone" class="form-control" placeholder="08XXXXXXXXXX">
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Tanggal Pinjam</label>
+                            <input type="date" name="tanggal_pinjam" class="form-control" value="{{ date('Y-m-d') }}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Target Kembali</label>
+                            <input type="date" name="tanggal_rencana_kembali" class="form-control">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Tanda Terima / BA Peminjaman (PDF/JPG/PNG Max 5MB)</label>
+                        <input type="file" name="ba_pinjam" class="form-control" accept=".pdf,.jpg,.jpeg,.png">
+                    </div>
+
+                    <div class="mb-0">
+                        <label class="form-label fw-semibold small">Catatan / Peruntukan</label>
+                        <textarea name="note" class="form-control" rows="2" placeholder="Mis. perpanjangan STNK, pajak tahunan, cek fisik..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top px-4 py-3 bg-light rounded-bottom-4">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-warning text-dark fw-semibold">
+                        <i class="bi bi-check-lg me-1"></i> Catat Peminjaman Fisik
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -1669,6 +1767,33 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
+
+    // Quick Physical Loan Modal from Katalog BPKB
+    const quickLoanModalEl = document.getElementById('modalPinjamFisikBpkb');
+    const quickLoanModal = quickLoanModalEl && typeof bootstrap !== 'undefined'
+        ? new bootstrap.Modal(quickLoanModalEl)
+        : null;
+
+    document.querySelectorAll('.btn-pinjam-bpkb').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const bpkbId = this.getAttribute('data-bpkb-id') || '';
+            const plate = this.getAttribute('data-plate') || '';
+            const opdId = this.getAttribute('data-opd-id') || '';
+            const pengguna = (this.getAttribute('data-pengguna') || '').trim();
+
+            const idInput = document.getElementById('quickLoanBpkbId');
+            const plateBadge = document.getElementById('quickLoanPlateBadge');
+            const reqNameInput = document.getElementById('quickLoanRequesterName');
+            const opdSelect = document.getElementById('quickLoanOpdId');
+
+            if (idInput) idInput.value = bpkbId;
+            if (plateBadge) plateBadge.textContent = plate;
+            if (reqNameInput) reqNameInput.value = (pengguna && pengguna !== '-') ? pengguna : '';
+            if (opdSelect) opdSelect.value = opdId;
+
+            if (quickLoanModal) quickLoanModal.show();
+        });
+    });
 });
 </script>
 @endpush

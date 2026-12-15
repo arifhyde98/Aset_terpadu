@@ -104,6 +104,8 @@ Route::prefix('elabel')->name('elabel.')->group(function () {
     Route::post('peminjaman/store-manual', [\App\Http\Controllers\Elabel\ElabelLoanController::class, 'storeManual'])->name('peminjaman.store-manual');
     Route::post('peminjaman/{id}/approve', [\App\Http\Controllers\Elabel\ElabelLoanController::class, 'approve'])->name('peminjaman.approve');
     Route::post('peminjaman/{id}/reject', [\App\Http\Controllers\Elabel\ElabelLoanController::class, 'reject'])->name('peminjaman.reject');
+    Route::post('peminjaman/{id}/return', [\App\Http\Controllers\Elabel\ElabelLoanController::class, 'markReturned'])->name('peminjaman.return');
+    Route::get('peminjaman/{id}/view-ba/{type}', [\App\Http\Controllers\Elabel\ElabelLoanController::class, 'viewBa'])->name('peminjaman.view-ba');
     Route::delete('peminjaman/{id}', [\App\Http\Controllers\Elabel\ElabelLoanController::class, 'destroy'])->name('peminjaman.destroy');
     Route::get('peminjaman/{id}/download', [\App\Http\Controllers\Elabel\ElabelLoanController::class, 'download'])->name('peminjaman.download');
 
