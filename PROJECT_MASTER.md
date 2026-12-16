@@ -243,7 +243,7 @@ Seluruh fitur berikut telah selesai diimplementasikan (**DONE**) dan beroperasi 
 | **Sanitasi Identifier & Tukar Posisi** | `DONE` | Fitur 'Generate' pembersihan massal karakter khusus nomor rangka/mesin dan perbaikan posisi tertukar dengan isolasi target tabel (`real` dan `ebmd`). |
 | **Rekonsiliasi BPKB Kendaraan** | `DONE` | Fitur verifikasi silang kepemilikan berkas fisik BPKB di eLABEL dengan data inventaris fisik kendaraan di E-RANDIS (`/vehicles/rekon-bpkb`). |
 | **Rekonsiliasi Kendaraan 3-Arah (e-BMD ↔ Fisik ↔ BPKB)** | `DONE` | Rekonsiliasi segitiga terpadu di menu Pengaturan (`/settings/rekon-kendaraan`) dengan pembersihan & normalisasi karakter khusus (`*`, `-`, `.`, `/`, spasi), pencocokan berbasis No. Rangka, No. Mesin, No. Polisi, ekspor CSV UTF-8 BOM, serta inisialisasi NIBAR individual maupun batch ke master e-BMD, Real Fisik, dan BPKB e-Label secara aman & transaksional (`DB::transaction`). |
-| **Modul Laporan Modular** | `DONE` | Format laporan fleksibel berbasis Strategy Pattern (Status, Distribusi OPD, STNK, Duplikasi), kolom jenis kendaraan terpadu, pratinjau AJAX, cetak browser, dan PDF mPDF ber-chunking. |
+| **Modul Laporan Modular** | `DONE` | Format laporan fleksibel berbasis Strategy Pattern (Status, Distribusi OPD, STNK, Duplikasi), kolom jenis kendaraan, No. Mesin, dan No. Rangka terpadu, pratinjau AJAX, cetak browser, Excel, dan PDF mPDF ber-chunking. |
 
 ### 8.2 Modul SIPAT (Administrasi Pertanahan)
 | Fitur | Status | Deskripsi & Implementasi |

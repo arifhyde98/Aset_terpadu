@@ -439,7 +439,7 @@ Dibangun secara modular dan fleksibel:
 - `Erandis\ReportController`: Menangani HTTP request halaman laporan, preview AJAX, ekspor Excel, dan cetak browser.
 - `ReportRegistry`: Registry terpusat yang memetakan identifier tipe laporan ke kelas Strategy yang sesuai.
 - `ReportStrategy`: Kontrak *interface/abstract* bersama untuk seluruh strategi laporan kendaraan, mendukung `referenceQuery` lintas tenant dan pemilihan model dinamis (`Vehicle` vs `EbmdVehicle`).
-- **Kelas Strategi Laporan:** `VehicleStatusReport`, `OpdAssetReport`, `DocumentValidityReport`, dan `DuplicateVehicleReport`.
+- **Kelas Strategi Laporan:** `VehicleStatusReport`, `OpdAssetReport`, `DocumentValidityReport`, dan `DuplicateVehicleReport` (seluruh strategi kini menyertakan kolom `no_mesin` / No. Mesin dan `no_rangka` / No. Rangka pada pratinjau, cetak, PDF, dan Excel).
 - `DynamicReportExport`: Kelas induk abstrak ekspor Excel (menyertakan informasi filter dan sumber data pada header).
 - `DynamicQueryReportExport` & `DynamicCollectionReportExport`: Subclass pembeda antara streaming kueri hemat memori (`FromQuery`) untuk laporan standar dan ekspor berbasis koleksi (`FromCollection`) untuk laporan dengan pengayaan data.
 - `Erandis\ReportDocumentSettingService`: Mengelola relasi konfigurasi dokumen cetak (`report_export_settings`, `report_letterheads`, `report_signatories`) dengan fallback terprogram agar ekspor PDF tidak pernah gagal saat konfigurasi database kosong.
