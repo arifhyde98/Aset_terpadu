@@ -3,6 +3,10 @@
 @section('title', 'Detail BPKB Kendaraan - eLABEL')
 
 @section('content')
+@php
+    $pdfVersion = ($item->updated_at?->timestamp ?? 0) . '_' . substr(md5((string) $item->pdf_path), 0, 8);
+    $itemPdfUrl = $item->pdf_path ? route('elabel.bpkb.view-pdf', ['id' => $item->id, 'v' => $pdfVersion]) : '';
+@endphp
 <div class="container-fluid px-0">
 
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-4 gap-3 flex-wrap">
@@ -33,7 +37,7 @@
                 <button type="button" 
                         class="btn btn-outline-danger shadow-sm fw-medium d-inline-flex align-items-center gap-1.5"
                         data-pdf-preview="true"
-                        data-pdf-url="{{ route('elabel.bpkb.view-pdf', $item->id) }}"
+                        data-pdf-url="{{ $itemPdfUrl }}"
                         data-pdf-title="Scan BPKB {{ $item->plate_number }}"
                         data-pdf-subtitle="No. BPKB: {{ $item->no_bpkb ?: '-' }} | Box: {{ $item->box->box_code ?? '-' }}"
                         data-pdf-badge="{{ $item->vehicle_type }}">
@@ -165,21 +169,21 @@
                             <button type="button" 
                                     class="btn btn-sm btn-light border text-danger"
                                     data-pdf-preview="true"
-                                    data-pdf-url="{{ route('elabel.bpkb.view-pdf', $item->id) }}"
+                                    data-pdf-url="{{ $itemPdfUrl }}"
                                     data-pdf-title="Scan BPKB {{ $item->plate_number }}"
                                     data-pdf-subtitle="No. BPKB: {{ $item->no_bpkb ?: '-' }} | Box: {{ $item->box->box_code ?? '-' }}"
                                     data-pdf-badge="{{ $item->vehicle_type }}"
                                     title="Tampilkan di Dialog Layar Penuh">
                                 <i class="bi bi-arrows-fullscreen"></i>
                             </button>
-                            <a href="{{ route('elabel.bpkb.view-pdf', $item->id) }}" target="_blank" class="btn btn-sm btn-outline-danger" title="Buka di Tab Browser Baru">
+                            <a href="{{ $itemPdfUrl }}" target="_blank" class="btn btn-sm btn-outline-danger" title="Buka di Tab Browser Baru">
                                 <i class="bi bi-box-arrow-up-right"></i>
                             </a>
                         </div>
                     </div>
                     <div class="card-body p-2 bg-light">
                         <div class="border rounded-3 overflow-hidden bg-white shadow-inner" style="height: 680px;">
-                            <iframe src="{{ route('elabel.bpkb.view-pdf', $item->id) }}" 
+                            <iframe src="{{ $itemPdfUrl }}" 
                                     class="w-100 h-100 border-0" 
                                     title="Scan PDF BPKB {{ $item->plate_number }}">
                             </iframe>

@@ -24,11 +24,13 @@
             <span>eRANDIS</span>
         </a>
         
+        @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
         <!-- 4. eLABEL (Digital Arsip & Box) -->
         <a href="{{ route('elabel.dashboard') }}" class="bottom-nav-item nav-item-elabel {{ $isElabelActive ? 'active' : '' }}">
             <i class="bi bi-archive{{ $isElabelActive ? '-fill' : '' }}"></i>
             <span>eLABEL</span>
         </a>
+        @endif
         
         <!-- 5. Menu Lengkap (Offcanvas) -->
         <a href="javascript:void(0);" class="bottom-nav-item" id="mobileMenuToggle" data-bs-toggle="offcanvas" data-bs-target="#mobileMenuOffcanvas" aria-controls="mobileMenuOffcanvas">
@@ -117,6 +119,7 @@
                         </div>
                     </a>
                 </div>
+                @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
                 <div class="col-6">
                     <a href="{{ route('elabel.dashboard') }}" class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dashboard') ? 'active-elabel' : '' }}">
                         <div class="dash-icon-box bg-success bg-opacity-10 text-success rounded-2 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
@@ -128,6 +131,7 @@
                         </div>
                     </a>
                 </div>
+                @endif
             </div>
         </div>
 
@@ -205,6 +209,7 @@
                 </div>
             </div>
 
+            @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
             <!-- 4. MODUL ELABEL (Digital Arsip & Box) -->
             <div class="accordion-item border rounded-3 mb-2 overflow-hidden module-item-elabel">
                 <h2 class="accordion-header" id="headingMobileElabel">
@@ -296,6 +301,7 @@
                     </div>
                 </div>
             </div>
+            @endif
 
             <!-- 5. PENGATURAN SISTEM & GLOBAL -->
             <div class="accordion-item border rounded-3 mb-3 overflow-hidden">

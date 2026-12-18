@@ -2,8 +2,8 @@
 
 use Illuminate\Support\Facades\Route;
 
-// ===== MODUL ELABEL =====
-Route::prefix('elabel')->name('elabel.')->group(function () {
+// ===== MODUL ELABEL (Khusus Superadmin & Admin Aset/BMD) =====
+Route::prefix('elabel')->name('elabel.')->middleware(['auth', 'role:superadmin,admin'])->group(function () {
     // Dashboard
     Route::get('dashboard', [\App\Http\Controllers\Elabel\ElabelDashboardController::class, 'index'])->name('dashboard');
     Route::post('dashboard/cleanup-logs', [\App\Http\Controllers\Elabel\ElabelDashboardController::class, 'cleanupActivityLogs'])->name('dashboard.cleanup-logs');

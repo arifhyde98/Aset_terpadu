@@ -243,6 +243,10 @@ class DynamicArchiveService
      */
     public function getActiveTypesForSidebar(?User $user = null): Collection
     {
+        if (!$user || !in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true)) {
+            return collect();
+        }
+
         try {
             $version = Cache::get('sidebar_dynamic_archive_version', 1);
             $cacheKey = "sidebar_dynamic_archive_types_{$version}";

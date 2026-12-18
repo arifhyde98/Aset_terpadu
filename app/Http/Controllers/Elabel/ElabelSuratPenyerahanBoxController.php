@@ -19,6 +19,7 @@ class ElabelSuratPenyerahanBoxController extends Controller implements HasMiddle
     {
         return [
             new Middleware('auth'),
+            new Middleware('role:superadmin,admin'),
         ];
     }
 

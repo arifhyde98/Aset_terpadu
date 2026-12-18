@@ -135,6 +135,17 @@ Sesuai hasil audit keamanan, seluruh controller wajib menggunakan interface `Has
   4. `routes/web.php`: Route `Route::any('storage/elabel/{path?}')` yang langsung mengembalikan `404 Not Found`.
   5. Konfigurasi Nginx: Blokir directive `location ^~ /storage/elabel/ { deny all; return 404; }`.
 
+### 2.8 Penguncian Akses RBAC Modul eLABEL (Khusus Superadmin & Admin Aset/BMD)
+- **Proteksi Berlapis Router & Controller (`routes/elabel.php` & `app/Http/Controllers/Elabel/*`):**
+  - Seluruh grup rute `/elabel/*` (`routes/elabel.php`) kini dibungkus `middleware(['auth', 'role:superadmin,admin'])` sebagai lapisan pertahanan utama.
+  - Seluruh 14 controller operasional eLABEL (`ElabelDashboardController`, `ElabelBoxController`, `ElabelBpkbController`, `ElabelBpkbDeletedController`, `ElabelBpkbOcrStagingController`, `ElabelLoanController`, `ElabelSertifikatBoxController`, `ElabelSertifikatController`, `ElabelSmartBpkbExtractorController`, `ElabelSuratPenyerahanBoxController`, `ElabelSuratPenyerahanController`, `Dynamic/ArchiveBoxController`, `Dynamic/ArchiveItemController`, dan `Dynamic/ArchiveLoanController`) menambahkan `new Middleware('role:superadmin,admin')`, sementara `Dynamic/ArchiveTypeController` tetap eksklusif `role:superadmin`.
+  - Memperbaiki bug perbandingan enum `UserRole` pada `ElabelDashboardController::cleanupActivityLogs()` agar memakai perbandingan enum ketat (`UserRole::SUPERADMIN`, `UserRole::ADMIN`).
+- **Sinkronisasi Navigasi UI & Layanan Internal:**
+  - Menu eLABEL (Dashboard eLABEL, modul Manajemen Arsip, dan tab eLABEL) disembunyikan bagi role `opd` dan `kpb` pada `sidebar.blade.php`, `bottom-nav.blade.php`, dan `horizontal-topbar.blade.php`.
+  - `DynamicArchiveService::getActiveTypesForSidebar()` mengembalikan koleksi kosong bagi pengguna selain `superadmin` dan `admin`.
+  - `AiContextRetrieverService` hanya menyertakan statistik dan penelusuran data `ElabelBpkb` untuk role `superadmin` dan `admin`.
+  - Pengujian akses peran ditambahkan di `tests/Feature/ElabelAccessControlTest.php`.
+
 ---
 
 ## 3. 🛡️ Integritas Data, Transaksi & Relasi Lintas Modul
@@ -872,5 +883,10 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
     - Tombol *Scan Ulang AI* langsung dari Modal Edit BPKB.
     - Audit log otomatis tercatat di `elabel_activity_logs`.
   - **Status:** *Selesai, diuji pada database produksi tanpa mengubah atau mengganggu alur backend/frontend yang sudah ada.*
+
+- **Perbaikan Cache Pratinjau PDF BPKB (`viewPdf`) (17 Des 2026 - Production Safe):**
+  - Menambahkan header anti-cache (`Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `Expires: 0`) pada `ElabelBpkbController@viewPdf` agar browser/proxy tidak menayangkan PDF lama dari cache setelah penggantian atau hapus-upload ulang scan BPKB.
+  - Menambahkan parameter *cache-buster* `?v=<updated_at>_<md5_pdf_path>` pada seluruh pemanggilan route `elabel.bpkb.view-pdf` (`elabel/bpkb/index.blade.php`, `edit.blade.php`, `show.blade.php`, `vehicles/show.blade.php`, dan `ElabelBpkbOcrStagingController@review`).
+
 
 

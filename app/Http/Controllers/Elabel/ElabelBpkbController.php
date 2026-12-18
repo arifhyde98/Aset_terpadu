@@ -37,6 +37,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('auth'),
+            new Middleware('role:superadmin,admin'),
         ];
     }
 
@@ -435,8 +436,11 @@ class ElabelBpkbController extends Controller implements HasMiddleware
         }
 
         return response()->file($fullPath, [
-            'Content-Type' => 'application/pdf',
+            'Content-Type'        => 'application/pdf',
             'Content-Disposition' => 'inline; filename="bpkb-' . $id . '.pdf"',
+            'Cache-Control'       => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'              => 'no-cache',
+            'Expires'             => '0',
         ]);
     }
 

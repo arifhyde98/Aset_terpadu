@@ -21,6 +21,7 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('auth'),
+            new Middleware('role:superadmin,admin'),
         ];
     }
 
@@ -52,7 +53,8 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
         }
 
         $bpkb = $staging->bpkb;
-        $pdfUrl = route('elabel.bpkb.view-pdf', $bpkb->id);
+        $pdfVersion = ($bpkb->updated_at?->timestamp ?? 0) . '_' . substr(md5((string) $bpkb->pdf_path), 0, 8);
+        $pdfUrl = route('elabel.bpkb.view-pdf', ['id' => $bpkb->id, 'v' => $pdfVersion]);
 
         return response()->json([
             'success'    => true,

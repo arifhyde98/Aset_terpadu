@@ -30,7 +30,7 @@ class ElabelDashboardController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('auth'),
-            new Middleware('role:superadmin,admin', only: ['cleanupActivityLogs', 'checkDuplicates', 'resolveDuplicateBpkb', 'resolveDuplicateSertifikat']),
+            new Middleware('role:superadmin,admin'),
         ];
     }
 
@@ -122,7 +122,7 @@ class ElabelDashboardController extends Controller implements HasMiddleware
     public function cleanupActivityLogs(): RedirectResponse
     {
         $user = Auth::user();
-        if (!$user || !in_array($user->role, ['superadmin', 'super_admin', 'admin'])) {
+        if (!$user || !in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true)) {
             return redirect()->route('elabel.dashboard')->with('error', 'Hanya administrator yang dapat membersihkan riwayat aktifitas.');
         }
 

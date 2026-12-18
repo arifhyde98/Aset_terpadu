@@ -31,7 +31,9 @@
                     <ul class="dropdown-menu border-0 shadow-lg rounded-3 py-1.5 mt-2">
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('home') ? 'active fw-bold' : '' }}" href="{{ Route::has('home') ? route('home') : '#' }}"><i class="bi bi-grid-1x2-fill text-primary"></i> Dashboard Utama</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('sipat/dashboard*') ? 'active fw-bold' : '' }}" href="{{ Route::has('sipat.dashboard') ? route('sipat.dashboard') : '#' }}"><i class="bi bi-geo-alt-fill text-info"></i> Dashboard SIPAT</a></li>
+                        @if(Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin']))
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/dashboard*') ? 'active fw-bold' : '' }}" href="{{ Route::has('elabel.dashboard') ? route('elabel.dashboard') : '#' }}"><i class="bi bi-box-seam-fill text-success"></i> Dashboard eLABEL</a></li>
+                        @endif
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('erandis/dashboard*') ? 'active fw-bold' : '' }}" href="{{ Route::has('erandis.dashboard') ? route('erandis.dashboard') : '#' }}"><i class="bi bi-car-front-fill text-warning"></i> Dashboard eRANDIS</a></li>
                     </ul>
                 </div>
@@ -89,6 +91,7 @@
                     </ul>
                 </div>
 
+                @if(Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin']))
                 <!-- 5. MANAJEMEN ARSIP -->
                 <div class="dropdown">
                     <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('elabel*') && !Request::is('elabel/dashboard*') ? 'active-pill bg-success text-white shadow-sm' : 'bg-light hover-light' }}" 
@@ -101,10 +104,13 @@
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/bpkb*') ? 'active fw-bold' : '' }}" href="{{ Route::has('elabel.bpkb.index') ? route('elabel.bpkb.index') : '#' }}"><i class="bi bi-journal-check text-warning"></i> Dokumen BPKB</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/sertifikat*') ? 'active fw-bold' : '' }}" href="{{ Route::has('elabel.sertifikat.index') ? route('elabel.sertifikat.index') : '#' }}"><i class="bi bi-shield-check text-primary"></i> Dokumen Sertifikat</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/surat-penyerahan*') ? 'active fw-bold' : '' }}" href="{{ Route::has('elabel.surat-penyerahan.index') ? route('elabel.surat-penyerahan.index') : '#' }}"><i class="bi bi-file-earmark-text-fill text-info"></i> Surat Penyerahan</a></li>
+                        @if(Auth::user()->role === \App\Enums\UserRole::SUPERADMIN)
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/dynamic/types*') ? 'active fw-bold' : '' }}" href="{{ Route::has('elabel.dynamic.types.index') ? route('elabel.dynamic.types.index') : '#' }}"><i class="bi bi-folder2-open text-danger"></i> Kategori Arsip Dinamis</a></li>
+                        @endif
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/peminjaman*') ? 'active fw-bold' : '' }}" href="{{ Route::has('elabel.peminjaman.index') ? route('elabel.peminjaman.index') : '#' }}"><i class="bi bi-arrow-left-right text-success"></i> Layanan Peminjaman</a></li>
                     </ul>
                 </div>
+                @endif
 
                 <!-- 6. MASTER DATA -->
                 <div class="dropdown">

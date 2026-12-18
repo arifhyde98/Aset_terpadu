@@ -3,6 +3,10 @@
 @section('title', 'Edit BPKB Kendaraan - eLABEL')
 
 @section('content')
+@php
+    $pdfVersion = ($item->updated_at?->timestamp ?? 0) . '_' . substr(md5((string) $item->pdf_path), 0, 8);
+    $itemPdfUrl = $item->pdf_path ? route('elabel.bpkb.view-pdf', ['id' => $item->id, 'v' => $pdfVersion]) : '';
+@endphp
 <div class="container-fluid px-0">
 
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-4 gap-3 flex-wrap">
@@ -22,7 +26,7 @@
                 <button type="button" 
                         class="btn btn-outline-danger shadow-sm fw-medium d-inline-flex align-items-center gap-1.5"
                         data-pdf-preview="true"
-                        data-pdf-url="{{ route('elabel.bpkb.view-pdf', $item->id) }}"
+                        data-pdf-url="{{ $itemPdfUrl }}"
                         data-pdf-title="Scan BPKB {{ $item->plate_number }}"
                         data-pdf-subtitle="No. BPKB: {{ $item->no_bpkb ?: '-' }}"
                         data-pdf-badge="{{ $item->vehicle_type }}">
@@ -145,7 +149,7 @@
                                             class="btn btn-sm btn-outline-danger py-0 px-2 fw-medium d-inline-flex align-items-center gap-1"
                                             style="font-size: 11.5px; height: 26px;"
                                             data-pdf-preview="true"
-                                            data-pdf-url="{{ route('elabel.bpkb.view-pdf', $item->id) }}"
+                                            data-pdf-url="{{ $itemPdfUrl }}"
                                             data-pdf-title="Scan BPKB {{ $item->plate_number }}"
                                             data-pdf-subtitle="No. BPKB: {{ $item->no_bpkb ?: '-' }}"
                                             data-pdf-badge="{{ $item->vehicle_type }}">

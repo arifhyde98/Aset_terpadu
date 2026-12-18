@@ -27,6 +27,7 @@ class ElabelSuratPenyerahanController extends Controller implements HasMiddlewar
     {
         return [
             new Middleware('auth'),
+            new Middleware('role:superadmin,admin'),
         ];
     }
 

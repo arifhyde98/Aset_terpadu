@@ -273,6 +273,8 @@
                 <tbody>
                     @forelse($items as $item)
                         @php
+                            $pdfVersion = ($item->updated_at?->timestamp ?? 0) . '_' . substr(md5((string) $item->pdf_path), 0, 8);
+                            $itemPdfUrl = $item->pdf_path ? route('elabel.bpkb.view-pdf', ['id' => $item->id, 'v' => $pdfVersion]) : '';
                             $bpkbData = [
                                 'id'           => $item->id,
                                 'plate_number' => $item->plate_number,
@@ -293,7 +295,7 @@
                                 'box_location' => $item->box ? ($item->box->location ?: 'Lokasi belum diatur') : '-',
                                 'status'       => $item->status ?: 'Tersedia',
                                 'pdf_path'     => $item->pdf_path ?: '',
-                                'pdf_url'      => $item->pdf_path ? route('elabel.bpkb.view-pdf', $item->id) : '',
+                                'pdf_url'      => $itemPdfUrl,
                                 'created_at'   => $item->created_at ? $item->created_at->format('d M Y H:i') : '-',
                                 'updated_at'   => $item->updated_at ? $item->updated_at->format('d M Y H:i') : '-',
                                 'input_user'   => $item->inputUser ? $item->inputUser->name : ($item->input_by ? 'User #' . $item->input_by : '-'),
@@ -346,9 +348,9 @@
                             <td class="px-3 text-center">
                                 <div class="d-flex justify-content-center gap-1" style="white-space: nowrap;">
                                     @if($item->pdf_path)
-                                        <a href="{{ route('elabel.bpkb.view-pdf', $item->id) }}" 
+                                        <a href="{{ $itemPdfUrl }}" 
                                            data-pdf-preview="true"
-                                           data-pdf-url="{{ route('elabel.bpkb.view-pdf', $item->id) }}"
+                                           data-pdf-url="{{ $itemPdfUrl }}"
                                            data-pdf-title="Scan BPKB {{ $item->plate_number }}"
                                            data-pdf-subtitle="No. BPKB: {{ $item->no_bpkb ?: '-' }} | Box: {{ $item->box->box_code ?? '-' }}"
                                            data-pdf-badge="{{ $item->vehicle_type }}"

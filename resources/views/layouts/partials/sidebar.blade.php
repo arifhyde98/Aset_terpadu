@@ -54,12 +54,14 @@
                             <span>Dashboard SIPAT</span>
                         </a>
                     </li>
+                    @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
                     <li class="{{ Request::is('elabel/dashboard*') ? 'active' : '' }}">
                         <a href="{{ route('elabel.dashboard') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard eLABEL">
                             <i class="bi bi-box-seam-fill text-success"></i>
                             <span>Dashboard eLABEL</span>
                         </a>
                     </li>
+                    @endif
                     <li class="{{ Request::is('erandis/dashboard*') ? 'active' : '' }}">
                         <a href="{{ route('erandis.dashboard') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard eRANDIS">
                             <i class="bi bi-car-front-fill text-warning"></i>
@@ -282,6 +284,7 @@
                 </div>
             </div>
 
+            @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
             <!-- MODUL: ELABEL (Light Blue/Cyan Accent) -->
             <div class="module-group module-elabel">
                 <a class="module-header {{ Request::is('elabel*') ? '' : 'collapsed' }}" 
@@ -502,6 +505,7 @@
 
                 </div>
             </div>
+            @endif
 
             @if(auth()->check() && in_array(auth()->user()->role->value, ['superadmin', 'admin']))
                 <!-- MODUL: MASTER DATA TERPADU (Purple/Indigo Accent) -->

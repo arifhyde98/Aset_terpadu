@@ -94,7 +94,7 @@ Dokumen ini merupakan ringkasan eksekutif dan arsitektur tingkat tinggi (*High-L
    4. **Data Isolation (Tenant Isolation):**
       - E-RANDIS: Implementasi `TenantScope` (Global Scope) pada model `Vehicle` dan `EbmdVehicle`. Jika `opd_id` bernilai null, sistem mengunci akses (*fail-safe*).
       - SIPAT: Mengadopsi arsitektur multi-tenancy ketat sesuai blueprint E-RANDIS via `TenantScope` global pada `AsetTanah`, isolasi mutasi data lewat `checkAsetOwnership()` controller guard, validasi form request terkunci (`StoreAsetTanahRequest`, `UpdateAsetTanahRequest`, `BulkStoreProsesRequest`), pembatasan form input UI Blade berbasis akun instansi, dan isolasi filter laporan/target capaian.
-      - eLABEL: Isolasi data fisik arsip berdasarkan `sipat_opd_id` pada seluruh berkas sertifikat dan BPKB.
+      - eLABEL: Akses penuh modul eLABEL (rute, controller, menu navigasi, dan konteks AI) dikunci eksklusif untuk `superadmin` dan `admin` (Admin Aset/BMD), dengan `Dynamic/ArchiveTypeController` khusus `superadmin`.
   5. **Observer Pattern & Audit Trail Terpadu:**
      - `VehicleObserver`, `UserObserver`, dan `OpdObserver` menangani perekaman snapshot data sebelum (`old_data`) dan sesudah (`new_data`) ke tabel `activities`.
      - Sanitasi otomatis membersihkan data kredensial (`password`, `plain_password`, `remember_token`).
@@ -303,6 +303,7 @@ Seluruh fitur berikut telah selesai diimplementasikan (**DONE**) dan beroperasi 
 | **Master KOP Surat & Pejabat Pemda** | `DONE` | Pengaturan terpusat KOP surat resmi instansi, spesimen nama/NIP dua pejabat penanda tangan, titimangsa, dan logo daerah di `/master-data/kop-surat`. |
 | **Monitoring API & Health Check** | `DONE` | Endpoint pengecekan status server dan kesehatan koneksi basis data di `/api/health-check`. |
 | **Pengerasan Keamanan & Otentikasi** | `DONE` | Penutupan rute registrasi publik (`/register`), pemasangan rate-limiting throttle (5 req/menit) pada login & reset password, pembersihan password default `admin123` dari seeder & migrasi, serta penyediaan CLI command `sipat:reset-superadmin`. |
+| **Penguncian RBAC Modul eLABEL** | `DONE` | Seluruh rute (`/elabel/*`), 15 controller eLABEL, menu navigasi (sidebar, mobile bottom-nav, horizontal topbar), `DynamicArchiveService`, dan konteks AI eLABEL dikunci khusus untuk `superadmin` dan `admin` (BMD); role `opd` dan `kpb` diblokir otomatis. |
 
 ---
 

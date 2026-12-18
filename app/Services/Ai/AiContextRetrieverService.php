@@ -60,10 +60,13 @@ EOT;
 
         // 4. Ringkasan Statistik Global Database (Cached 5 Menit)
         $stats = $this->getGlobalSystemStats();
+        $isElabelAdmin = $user && in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
+        $bpkbStatLine = $isElabelAdmin
+            ? "\n- Total Berkas Arsip BPKB Terdata (eLABEL): {$stats['total_bpkb']} berkas"
+            : '';
         $contextParts[] = <<<EOT
 === DATA REKAPITULASI ASET DAERAH TERKINI (KABUPATEN DONGGALA) ===
-- Total Kendaraan Dinas (E-RANDIS): {$stats['total_vehicles']} unit (Kondisi Baik: {$stats['vehicles_good']}, Rusak Ringan: {$stats['vehicles_light_dmg']}, Rusak Berat: {$stats['vehicles_heavy_dmg']})
-- Total Berkas Arsip BPKB Terdata (eLABEL): {$stats['total_bpkb']} berkas
+- Total Kendaraan Dinas (E-RANDIS): {$stats['total_vehicles']} unit (Kondisi Baik: {$stats['vehicles_good']}, Rusak Ringan: {$stats['vehicles_light_dmg']}, Rusak Berat: {$stats['vehicles_heavy_dmg']}){$bpkbStatLine}
 - Total Bidang Aset Tanah (SIPAT): {$stats['total_lands']} bidang
 - Target Pensertifikatan Tanah Tahun {$stats['current_year']}: {$stats['total_target_certificates']} bidang
 - Total Organisasi Perangkat Daerah (OPD): {$stats['total_opd']} instansi
@@ -83,9 +86,11 @@ EOT;
      */
     protected function getGlobalSystemStats(): array
     {
+        $user = auth()->user();
+        $isElabelAdmin = $user && in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
         $cacheKey = 'ai_stats_summary_' . (auth()->id() ?? 'guest');
 
-        return Cache::remember($cacheKey, 300, function () {
+        return Cache::remember($cacheKey, 300, function () use ($isElabelAdmin) {
             $currentYear = (int) date('Y');
 
             return [
@@ -94,7 +99,7 @@ EOT;
                 'vehicles_good'             => Vehicle::where('kondisi', 'Baik')->count(),
                 'vehicles_light_dmg'        => Vehicle::where('kondisi', 'Rusak Ringan')->count(),
                 'vehicles_heavy_dmg'        => Vehicle::where('kondisi', 'Rusak Berat')->count(),
-                'total_bpkb'                => ElabelBpkb::count(),
+                'total_bpkb'                => $isElabelAdmin ? ElabelBpkb::count() : 0,
                 'total_lands'               => AsetTanah::count(),
                 'total_target_certificates' => SipatTargetSertifikat::where('tahun', $currentYear)->count(),
                 'total_opd'                 => Opd::count(),
@@ -149,8 +154,10 @@ EOT;
                 $output[] = implode("\n", $lines);
             }
 
-            // Cari di eLABEL BPKB jika mencari berkas fisik BPKB
-            if (str_contains($lowerPrompt, 'bpkb') || $nopolQuery) {
+            // Cari di eLABEL BPKB jika mencari berkas fisik BPKB (Khusus Superadmin & Admin Aset/BMD)
+            $user = auth()->user();
+            $isElabelAdmin = $user && in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
+            if ($isElabelAdmin && (str_contains($lowerPrompt, 'bpkb') || $nopolQuery)) {
                 $bpkbRecords = ElabelBpkb::query()
                     ->when($nopolQuery, function ($q) use ($nopolQuery) {
                         $clean = preg_replace('/\s+/', '', $nopolQuery);
