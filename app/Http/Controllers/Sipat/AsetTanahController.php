@@ -294,6 +294,7 @@ class AsetTanahController extends Controller implements HasMiddleware
      */
     public function modal(AsetTanah $aset): View
     {
+        $this->checkAsetOwnership($aset);
         $data = $this->asetTanahService->getAsetDetailsForModal($aset->id_aset);
 
         return view('sipat.aset.modal', [
@@ -303,6 +304,44 @@ class AsetTanahController extends Controller implements HasMiddleware
             'pengamanan'       => $data['pengamanan'],
             'dokumenList'      => $data['dokumenList'],
             'elabelSertifikat' => $data['elabelSertifikat'],
+        ]);
+    }
+
+    /**
+     * Menampilkan pratinjau scan PDF sertifikat tanah (read-only, terisolasi tenant OPD/KPB)
+     * menggunakan relasi kanonikal NIBAR tanpa membuka akses ke modul eLABEL.
+     */
+    public function viewSertifikatPdf(AsetTanah $aset)
+    {
+        $this->checkAsetOwnership($aset);
+
+        $nibar = trim((string) $aset->kode_aset);
+        if ($nibar === '') {
+            abort(404, 'File PDF sertipikat tidak ditemukan.');
+        }
+
+        $sertifikat = \App\Models\Elabel\ElabelSertifikat::where('nibar', $nibar)->first();
+        if (!$sertifikat || !$sertifikat->pdf_path) {
+            abort(404, 'File PDF sertipikat tidak ditemukan.');
+        }
+
+        $fullPath = null;
+        if (\Illuminate\Support\Facades\Storage::disk('local')->exists($sertifikat->pdf_path)) {
+            $fullPath = \Illuminate\Support\Facades\Storage::disk('local')->path($sertifikat->pdf_path);
+        } elseif (\Illuminate\Support\Facades\Storage::disk('public')->exists($sertifikat->pdf_path)) {
+            $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($sertifikat->pdf_path);
+        }
+
+        if (!$fullPath) {
+            abort(404, 'File PDF sertipikat tidak ditemukan.');
+        }
+
+        return response()->file($fullPath, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="sertipikat-' . $sertifikat->id . '.pdf"',
+            'Cache-Control'       => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'              => 'no-cache',
+            'Expires'             => '0',
         ]);
     }
 
@@ -436,10 +475,25 @@ class AsetTanahController extends Controller implements HasMiddleware
             if (!empty($asetIds)) {
                 $hasForbidden = AsetTanah::withoutGlobalScopes()
                     ->whereIn('id_aset', $asetIds)
-                    ->where('opd_id', '!=', $user->opd_id)
+                    ->where(function ($q) use ($user) {
+                        $q->whereNull('opd_id')->orWhere('opd_id', '!=', $user->opd_id);
+                    })
                     ->exists();
                 if ($hasForbidden) {
                     abort(403, 'Akses ditolak: Sebagian atau seluruh aset yang dipilih bukan milik instansi Anda.');
+                }
+            }
+
+            $nibarItems = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) ($validated['nibar_list'] ?? '')))));
+            if (!empty($nibarItems)) {
+                $hasForbiddenNibar = AsetTanah::withoutGlobalScopes()
+                    ->whereIn('kode_aset', $nibarItems)
+                    ->where(function ($q) use ($user) {
+                        $q->whereNull('opd_id')->orWhere('opd_id', '!=', $user->opd_id);
+                    })
+                    ->exists();
+                if ($hasForbiddenNibar) {
+                    abort(403, 'Akses ditolak: Sebagian atau seluruh NIBAR yang dimasukkan bukan milik instansi Anda.');
                 }
             }
         } elseif ($user && $user->role === UserRole::KPB) {
@@ -447,10 +501,25 @@ class AsetTanahController extends Controller implements HasMiddleware
             if (!empty($asetIds)) {
                 $hasForbidden = AsetTanah::withoutGlobalScopes()
                     ->whereIn('id_aset', $asetIds)
-                    ->where('sub_opd_id', '!=', $user->sub_opd_id)
+                    ->where(function ($q) use ($user) {
+                        $q->whereNull('sub_opd_id')->orWhere('sub_opd_id', '!=', $user->sub_opd_id);
+                    })
                     ->exists();
                 if ($hasForbidden) {
                     abort(403, 'Akses ditolak: Sebagian atau seluruh aset yang dipilih bukan milik unit kerja Anda.');
+                }
+            }
+
+            $nibarItems = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', (string) ($validated['nibar_list'] ?? '')))));
+            if (!empty($nibarItems)) {
+                $hasForbiddenNibar = AsetTanah::withoutGlobalScopes()
+                    ->whereIn('kode_aset', $nibarItems)
+                    ->where(function ($q) use ($user) {
+                        $q->whereNull('sub_opd_id')->orWhere('sub_opd_id', '!=', $user->sub_opd_id);
+                    })
+                    ->exists();
+                if ($hasForbiddenNibar) {
+                    abort(403, 'Akses ditolak: Sebagian atau seluruh NIBAR yang dimasukkan bukan milik unit kerja Anda.');
                 }
             }
         }

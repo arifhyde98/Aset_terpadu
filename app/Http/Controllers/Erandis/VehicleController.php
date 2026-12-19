@@ -52,7 +52,7 @@ class VehicleController extends Controller implements HasMiddleware
         return [
             new Middleware('auth', except: ['search', 'searchLandingVehicle']),
             new Middleware('role:superadmin', only: ['truncate', 'sanitizeIdentifiers', 'sanitizeSwappedIdentifiers']),
-            new Middleware('role:superadmin,admin', only: ['checkDuplicates', 'resolveDuplicateVehicle', 'resolveDuplicateOpd']),
+            new Middleware('role:superadmin,admin', only: ['import', 'importLegacy', 'importPreview', 'downloadTemplate', 'checkDuplicates', 'resolveDuplicateVehicle', 'resolveDuplicateOpd']),
         ];
     }
 
@@ -239,6 +239,68 @@ class VehicleController extends Controller implements HasMiddleware
         }
 
         return view('vehicles.show', compact('vehicle', 'bpkb'));
+    }
+
+    /**
+     * Menampilkan pratinjau scan PDF BPKB kendaraan (read-only, terisolasi tenant OPD/KPB)
+     * tanpa membuka akses ke modul eLABEL.
+     */
+    public function viewBpkbPdf(Vehicle $vehicle)
+    {
+        $user = auth()->user();
+        if ($user && $user->role === \App\Enums\UserRole::OPD && (empty($user->opd_id) || (int) $vehicle->opd_id !== (int) $user->opd_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+        if ($user && $user->role === \App\Enums\UserRole::KPB && (empty($user->sub_opd_id) || (int) $vehicle->sub_opd_id !== (int) $user->sub_opd_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $bpkb = null;
+        if ($vehicle->no_mesin && $vehicle->no_rangka) {
+            $clean = fn($val) => preg_replace('/[^A-Z0-9]/', '', strtoupper(trim((string) $val)));
+            $vMesin = $clean($vehicle->no_mesin);
+            $vRangka = $clean($vehicle->no_rangka);
+
+            if (!empty($vMesin) && !empty($vRangka)) {
+                $candidates = \App\Models\Elabel\ElabelBpkb::where('status', '!=', 'Dihapus')
+                    ->where(function ($q) use ($vehicle) {
+                        $q->where('plate_number', $vehicle->no_polisi)
+                          ->orWhere('no_mesin', 'LIKE', '%' . substr($vehicle->no_mesin, -5) . '%')
+                          ->orWhere('no_rangka', 'LIKE', '%' . substr($vehicle->no_rangka, -5) . '%');
+                    })
+                    ->get();
+
+                foreach ($candidates as $c) {
+                    if ($clean($c->no_mesin) === $vMesin && $clean($c->no_rangka) === $vRangka) {
+                        $bpkb = $c;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!$bpkb || !$bpkb->pdf_path) {
+            abort(404, 'File PDF BPKB tidak ditemukan.');
+        }
+
+        $fullPath = null;
+        if (\Illuminate\Support\Facades\Storage::disk('local')->exists($bpkb->pdf_path)) {
+            $fullPath = \Illuminate\Support\Facades\Storage::disk('local')->path($bpkb->pdf_path);
+        } elseif (\Illuminate\Support\Facades\Storage::disk('public')->exists($bpkb->pdf_path)) {
+            $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($bpkb->pdf_path);
+        }
+
+        if (!$fullPath) {
+            abort(404, 'File PDF BPKB tidak tersedia di storage.');
+        }
+
+        return response()->file($fullPath, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="bpkb-' . $bpkb->id . '.pdf"',
+            'Cache-Control'       => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'              => 'no-cache',
+            'Expires'             => '0',
+        ]);
     }
 
     /**

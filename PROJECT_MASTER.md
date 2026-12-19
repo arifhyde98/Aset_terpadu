@@ -304,6 +304,7 @@ Seluruh fitur berikut telah selesai diimplementasikan (**DONE**) dan beroperasi 
 | **Monitoring API & Health Check** | `DONE` | Endpoint pengecekan status server dan kesehatan koneksi basis data di `/api/health-check`. |
 | **Pengerasan Keamanan & Otentikasi** | `DONE` | Penutupan rute registrasi publik (`/register`), pemasangan rate-limiting throttle (5 req/menit) pada login & reset password, pembersihan password default `admin123` dari seeder & migrasi, serta penyediaan CLI command `sipat:reset-superadmin`. |
 | **Penguncian RBAC Modul eLABEL** | `DONE` | Seluruh rute (`/elabel/*`), 15 controller eLABEL, menu navigasi (sidebar, mobile bottom-nav, horizontal topbar), `DynamicArchiveService`, dan konteks AI eLABEL dikunci khusus untuk `superadmin` dan `admin` (BMD); role `opd` dan `kpb` diblokir otomatis. |
+| **Penguatan RBAC Prioritas 1** | `DONE` | Penguncian `/settings` ke `superadmin`, pemasangan `auth` + isolasi tenant (`scopeForUser` & `authorizeOwnership`) pada `KendaraanPinjamPakai`, pembatasan import kendaraan ke `superadmin,admin`, serta penutupan bypass `nibar_list` pada bulk proses BPN SIPAT. |
 
 ---
 

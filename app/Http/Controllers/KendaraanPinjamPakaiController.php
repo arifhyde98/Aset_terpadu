@@ -2,21 +2,65 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\KendaraanPinjamPakai;
 use App\Models\Vehicle;
 use App\Models\Opd;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Storage;
 use Carbon\Carbon;
 
-class KendaraanPinjamPakaiController extends Controller
+class KendaraanPinjamPakaiController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('auth'),
+            new Middleware('role:superadmin,admin', only: ['import', 'downloadImportTemplate']),
+        ];
+    }
+
+    /**
+     * Pastikan pengguna OPD/KPB hanya dapat mengakses data pinjam pakai miliknya.
+     */
+    protected function authorizeOwnership(KendaraanPinjamPakai $pinjamPakai): void
+    {
+        $user = auth()->user();
+        if (!$user) {
+            abort(401);
+        }
+
+        if (in_array($user->role, [UserRole::SUPERADMIN, UserRole::ADMIN], true)) {
+            return;
+        }
+
+        if ($user->role === UserRole::OPD) {
+            if (empty($user->opd_id) || (int) $pinjamPakai->opd_id !== (int) $user->opd_id) {
+                abort(403, 'Akses ditolak: Anda tidak memiliki izin untuk mengakses data pinjam pakai instansi lain.');
+            }
+            return;
+        }
+
+        if ($user->role === UserRole::KPB) {
+            $vehicleSubOpdId = $pinjamPakai->vehicle()->withoutGlobalScopes()->value('sub_opd_id');
+            if (empty($user->sub_opd_id) || (int) $vehicleSubOpdId !== (int) $user->sub_opd_id) {
+                abort(403, 'Akses ditolak: Anda tidak memiliki izin untuk mengakses data pinjam pakai unit kerja lain.');
+            }
+            return;
+        }
+
+        abort(403, 'Akses ditolak.');
+    }
+
     /**
      * Tampilkan daftar kendaraan pinjam pakai
      */
     public function index(Request $request)
     {
-        $query = KendaraanPinjamPakai::with(['vehicle', 'opd', 'creator']);
+        $user = auth()->user();
+        $query = KendaraanPinjamPakai::with(['vehicle', 'opd', 'creator'])->forUser($user);
 
         // Search Filter
         if ($request->filled('q')) {
@@ -50,13 +94,14 @@ class KendaraanPinjamPakaiController extends Controller
 
         $pinjamPakais = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
 
-        // Stats summary
-        $totalPinjamPakai = KendaraanPinjamPakai::count();
-        $totalAktif = KendaraanPinjamPakai::where('status_perjanjian', 'Aktif')->count();
-        $totalJatuhTempo = KendaraanPinjamPakai::where('status_perjanjian', '!=', 'Selesai / Dikembalikan')
+        // Stats summary (terisolasi tenant sesuai peran pengguna)
+        $statsBase = KendaraanPinjamPakai::forUser($user);
+        $totalPinjamPakai = (clone $statsBase)->count();
+        $totalAktif = (clone $statsBase)->where('status_perjanjian', 'Aktif')->count();
+        $totalJatuhTempo = (clone $statsBase)->where('status_perjanjian', '!=', 'Selesai / Dikembalikan')
             ->where('tanggal_selesai', '<=', Carbon::now()->addDays(30))
             ->count();
-        $totalSelesai = KendaraanPinjamPakai::whereIn('status_perjanjian', ['Selesai', 'Selesai / Dikembalikan'])->count();
+        $totalSelesai = (clone $statsBase)->whereIn('status_perjanjian', ['Selesai', 'Selesai / Dikembalikan'])->count();
 
         return view('vehicles.pinjam_pakai.index', compact(
             'pinjamPakais',
@@ -72,8 +117,11 @@ class KendaraanPinjamPakaiController extends Controller
      */
     public function create()
     {
+        $user = auth()->user();
         $vehicles = Vehicle::orderBy('merk', 'asc')->orderBy('tipe', 'asc')->get();
-        $opds = Opd::orderBy('nama', 'asc')->get();
+        $opds = in_array($user->role, [UserRole::OPD, UserRole::KPB], true)
+            ? Opd::where('id', $user->opd_id)->orderBy('nama', 'asc')->get()
+            : Opd::orderBy('nama', 'asc')->get();
 
         return view('vehicles.pinjam_pakai.create', compact('vehicles', 'opds'));
     }
@@ -100,6 +148,13 @@ class KendaraanPinjamPakaiController extends Controller
             'keterangan' => 'nullable|string',
         ]);
 
+        $user = auth()->user();
+        // Pastikan kendaraan yang dipilih berada dalam lingkup tenant user (Vehicle memakai TenantScope)
+        $vehicle = Vehicle::find($validated['vehicle_id']);
+        if (!$vehicle) {
+            abort(403, 'Akses ditolak: Kendaraan yang dipilih bukan milik instansi/unit kerja Anda.');
+        }
+
         if ($request->hasFile('file_dokumen_pdf')) {
             $validated['file_dokumen_pdf'] = $request->file('file_dokumen_pdf')->store('dokumen_pinjam_pakai', 'public');
         }
@@ -107,12 +162,11 @@ class KendaraanPinjamPakaiController extends Controller
         $validated['created_by'] = auth()->id();
         $validated['status_perjanjian'] = 'Aktif';
 
-        // Auto opd_id from vehicle if null
-        if (empty($validated['opd_id']) && !empty($validated['vehicle_id'])) {
-            $vehicle = Vehicle::find($validated['vehicle_id']);
-            if ($vehicle && isset($vehicle->opd_id)) {
-                $validated['opd_id'] = $vehicle->opd_id;
-            }
+        // Kunci opd_id untuk role OPD / KPB agar tidak bisa dipalsukan
+        if (in_array($user->role, [UserRole::OPD, UserRole::KPB], true)) {
+            $validated['opd_id'] = $user->opd_id;
+        } elseif (empty($validated['opd_id']) && isset($vehicle->opd_id)) {
+            $validated['opd_id'] = $vehicle->opd_id;
         }
 
         KendaraanPinjamPakai::create($validated);
@@ -127,6 +181,7 @@ class KendaraanPinjamPakaiController extends Controller
     public function show($id)
     {
         $pinjamPakai = KendaraanPinjamPakai::with(['vehicle', 'opd', 'creator'])->findOrFail($id);
+        $this->authorizeOwnership($pinjamPakai);
         return view('vehicles.pinjam_pakai.show', compact('pinjamPakai'));
     }
 
@@ -135,9 +190,14 @@ class KendaraanPinjamPakaiController extends Controller
      */
     public function edit($id)
     {
+        $user = auth()->user();
         $pinjamPakai = KendaraanPinjamPakai::findOrFail($id);
+        $this->authorizeOwnership($pinjamPakai);
+
         $vehicles = Vehicle::orderBy('merk', 'asc')->orderBy('tipe', 'asc')->get();
-        $opds = Opd::orderBy('nama', 'asc')->get();
+        $opds = in_array($user->role, [UserRole::OPD, UserRole::KPB], true)
+            ? Opd::where('id', $user->opd_id)->orderBy('nama', 'asc')->get()
+            : Opd::orderBy('nama', 'asc')->get();
 
         return view('vehicles.pinjam_pakai.edit', compact('pinjamPakai', 'vehicles', 'opds'));
     }
@@ -147,7 +207,9 @@ class KendaraanPinjamPakaiController extends Controller
      */
     public function update(Request $request, $id)
     {
+        $user = auth()->user();
         $pinjamPakai = KendaraanPinjamPakai::findOrFail($id);
+        $this->authorizeOwnership($pinjamPakai);
 
         $validated = $request->validate([
             'vehicle_id' => 'required|exists:vehicles,id',
@@ -166,6 +228,16 @@ class KendaraanPinjamPakaiController extends Controller
             'file_dokumen_pdf' => 'nullable|file|mimes:pdf|max:10240',
             'keterangan' => 'nullable|string',
         ]);
+
+        // Pastikan kendaraan yang dipilih berada dalam lingkup tenant user
+        if (!Vehicle::where('id', $validated['vehicle_id'])->exists()) {
+            abort(403, 'Akses ditolak: Kendaraan yang dipilih bukan milik instansi/unit kerja Anda.');
+        }
+
+        // Kunci opd_id untuk role OPD / KPB agar tidak dapat memindahkan kepemilikan instansi
+        if (in_array($user->role, [UserRole::OPD, UserRole::KPB], true)) {
+            $validated['opd_id'] = $user->opd_id;
+        }
 
         if ($request->hasFile('file_dokumen_pdf')) {
             if ($pinjamPakai->file_dokumen_pdf && Storage::disk('public')->exists($pinjamPakai->file_dokumen_pdf)) {
@@ -188,6 +260,7 @@ class KendaraanPinjamPakaiController extends Controller
     public function kembalikan($id)
     {
         $pinjamPakai = KendaraanPinjamPakai::findOrFail($id);
+        $this->authorizeOwnership($pinjamPakai);
         $pinjamPakai->update([
             'status_perjanjian' => 'Selesai / Dikembalikan'
         ]);
@@ -202,6 +275,7 @@ class KendaraanPinjamPakaiController extends Controller
     public function destroy($id)
     {
         $pinjamPakai = KendaraanPinjamPakai::findOrFail($id);
+        $this->authorizeOwnership($pinjamPakai);
         $pinjamPakai->delete();
 
         return redirect()->route('vehicles.pinjam-pakai.index')

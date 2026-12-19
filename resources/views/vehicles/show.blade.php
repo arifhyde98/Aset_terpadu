@@ -149,8 +149,12 @@
                             @if($bpkb)
                                 @php
                                     $bpkbPdfVersion = ($bpkb->updated_at?->timestamp ?? 0) . '_' . substr(md5((string) $bpkb->pdf_path), 0, 8);
+                                    $isElabelAdmin = auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
+                                    $bpkbPdfUrl = $isElabelAdmin
+                                        ? route('elabel.bpkb.view-pdf', ['id' => $bpkb->id, 'v' => $bpkbPdfVersion])
+                                        : route('vehicles.bpkb-pdf', ['vehicle' => $vehicle->id, 'v' => $bpkbPdfVersion]);
                                 @endphp
-                                <a href="{{ route('elabel.bpkb.view-pdf', ['id' => $bpkb->id, 'v' => $bpkbPdfVersion]) }}" target="_blank" class="btn btn-xs btn-outline-danger py-0.5 px-2 rounded-pill fw-semibold" style="font-size: 0.72rem;">
+                                <a href="{{ $bpkbPdfUrl }}" target="_blank" class="btn btn-xs btn-outline-danger py-0.5 px-2 rounded-pill fw-semibold" style="font-size: 0.72rem;">
                                     <i class="bi bi-file-earmark-pdf me-0.5"></i> Lihat BPKB
                                 </a>
                             @endif

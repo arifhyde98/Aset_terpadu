@@ -17,6 +17,7 @@
             <h4 class="fw-bold text-navy mb-0">Manajemen Data Kendaraan</h4>
         </div>
         <div class="action-toolbar d-flex flex-wrap gap-2">
+            @if(auth()->user()->role === \App\Enums\UserRole::SUPERADMIN)
             <form action="{{ route('vehicles.truncate') }}" method="POST" class="delete-confirm">
                 @csrf
                 <input type="hidden" name="target_table" value="{{ request('tab', 'real') }}">
@@ -24,6 +25,8 @@
                     <i class="bi bi-trash3"></i> <span class="d-none d-sm-inline">Kosongkan {{ request('tab') === 'ebmd' ? 'e-BMD' : 'Data Real' }}</span>
                 </button>
             </form>
+            @endif
+            @if(in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
             <button type="button" class="btn btn-action btn-action-success shadow-sm fw-semibold d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#importModal">
                 <span class="btn-action-icon"><i class="bi bi-file-earmark-arrow-up"></i></span>
                 <span class="d-none d-sm-inline">Import</span>
@@ -31,6 +34,7 @@
                  <button type="button" class="btn btn-outline-warning shadow-sm fw-semibold d-flex align-items-center gap-2" id="btnCheckDuplicates">
                 <i class="bi bi-magic text-warning"></i> <span class="d-none d-sm-inline">Cek Duplikasi</span>
             </button>
+            @endif
             @if(auth()->user()->role === \App\Enums\UserRole::SUPERADMIN)
                 <form id="sanitizeIdentifiersForm" action="{{ route('vehicles.sanitize-identifiers') }}" method="POST" class="d-inline">
                     @csrf

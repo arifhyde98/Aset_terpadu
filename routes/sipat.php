@@ -19,6 +19,7 @@ Route::prefix('sipat')->name('sipat.')->group(function () {
 
         Route::get('/{aset}', [\App\Http\Controllers\Sipat\AsetTanahController::class, 'show'])->name('show');
         Route::get('/{aset}/modal', [\App\Http\Controllers\Sipat\AsetTanahController::class, 'modal'])->name('modal');
+        Route::get('/{aset}/sertifikat-pdf', [\App\Http\Controllers\Sipat\AsetTanahController::class, 'viewSertifikatPdf'])->name('sertifikat-pdf');
         Route::get('/{aset}/edit', [\App\Http\Controllers\Sipat\AsetTanahController::class, 'edit'])->name('edit');
         Route::put('/{aset}', [\App\Http\Controllers\Sipat\AsetTanahController::class, 'update'])->name('update');
         Route::delete('/{aset}', [\App\Http\Controllers\Sipat\AsetTanahController::class, 'destroy'])->name('destroy');

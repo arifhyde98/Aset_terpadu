@@ -144,7 +144,23 @@ Sesuai hasil audit keamanan, seluruh controller wajib menggunakan interface `Has
   - Menu eLABEL (Dashboard eLABEL, modul Manajemen Arsip, dan tab eLABEL) disembunyikan bagi role `opd` dan `kpb` pada `sidebar.blade.php`, `bottom-nav.blade.php`, dan `horizontal-topbar.blade.php`.
   - `DynamicArchiveService::getActiveTypesForSidebar()` mengembalikan koleksi kosong bagi pengguna selain `superadmin` dan `admin`.
   - `AiContextRetrieverService` hanya menyertakan statistik dan penelusuran data `ElabelBpkb` untuk role `superadmin` dan `admin`.
-  - Pengujian akses peran ditambahkan di `tests/Feature/ElabelAccessControlTest.php`.
+  - **Pratinjau PDF Terisolasi Tenant untuk Role OPD/KPB (Tanpa Membuka Modul eLABEL):**
+  - `GET /sipat/aset/{aset}/sertifikat-pdf` (`sipat.aset.sertifikat-pdf` → `AsetTanahController@viewSertifikatPdf`): Memverifikasi kepemilikan via `TenantScope` & `checkAsetOwnership($aset)`, lalu melakukan streaming PDF sertifikat tertaut NIBAR kanonikal secara *read-only* dari disk privat `local` (fallback `public`).
+  - `GET /vehicles/{vehicle}/bpkb-pdf` (`vehicles.bpkb-pdf` → `VehicleController@viewBpkbPdf`): Memverifikasi kepemilikan via `TenantScope` & guard `opd_id`/`sub_opd_id`, lalu melakukan streaming PDF BPKB yang cocok nomor mesin & rangkanya secara *read-only*.
+  - `resources/views/sipat/aset/modal.blade.php` & `resources/views/vehicles/show.blade.php`: Role `superadmin`/`admin` tetap menggunakan tautan eLABEL eksisting, sedangkan role `opd`/`kpb` diarahkan ke endpoint preview PDF terisolasi tenant dan tombol katalog/box/edit eLABEL disembunyikan.
+- Pengujian akses peran ditambahkan di `tests/Feature/ElabelAccessControlTest.php`.
+
+### 2.9 Penguatan RBAC Prioritas 1 (Settings, Pinjam Pakai, Import Kendaraan, & Bulk Proses BPN)
+- **Pengaturan Sistem (`Admin\SettingController` & `UpdateSettingRequest`):** Dikunci eksklusif untuk `role:superadmin` baik di middleware controller maupun `UpdateSettingRequest::authorize()`.
+- **Kendaraan Pinjam Pakai (`KendaraanPinjamPakaiController` & `KendaraanPinjamPakai`):**
+  - Mengimplementasikan `HasMiddleware` dengan `auth` untuk seluruh aksi serta `role:superadmin,admin` untuk `import` dan `downloadImportTemplate`.
+  - Menambahkan scope `KendaraanPinjamPakai::scopeForUser()` (fail-safe `1 = 0` jika `opd_id`/`sub_opd_id` null) dan guard `authorizeOwnership()` pada `show`, `edit`, `update`, `kembalikan`, dan `destroy`, serta penguncian `opd_id` dan validasi kepemilikan `vehicle_id` untuk role `opd`/`kpb`.
+  - Tombol impor di `resources/views/vehicles/pinjam_pakai/index.blade.php` disembunyikan bagi non-`superadmin,admin`.
+- **Import Kendaraan (`Erandis\VehicleController`):** Endpoint `import`, `importLegacy`, `importPreview`, dan `downloadTemplate` dikunci ke `role:superadmin,admin`, dan tombol toolbar di `resources/views/vehicles/index.blade.php` diselaraskan dengan peran pengguna.
+- **Bulk Update Proses BPN (`SipatService::bulkUpdateStatus` & `AsetTanahController::bulkStoreProses`):**
+  - Query resolusi `nibar_list` pada `SipatService` diganti dari `DB::table('aset_tanah')` mentah ke `$this->getAsetQuery()` agar selalu terisolasi tenant.
+  - `AsetTanahController::bulkStoreProses()` kini memvalidasi kepemilikan baik `aset_ids` maupun `nibar_list` (termasuk mencegah celah nilai `NULL` pada `opd_id`/`sub_opd_id`).
+- Pengujian akses ditambahkan di `tests/Feature/PriorityOneRbacTest.php`.
 
 ---
 

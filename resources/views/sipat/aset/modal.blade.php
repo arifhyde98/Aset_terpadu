@@ -515,15 +515,26 @@
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1.5 fs-6 fw-bold">Modul eLABEL</span>
                 </div>
 
+                @php
+                    $isElabelAdmin = auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
+                @endphp
+
                 @if($elabelSertifikat)
+                    @php
+                        $sertifikatPdfUrl = $isElabelAdmin
+                            ? route('elabel.sertifikat.view-pdf', $elabelSertifikat->id)
+                            : route('sipat.aset.sertifikat-pdf', $aset->id_aset);
+                    @endphp
                     <div class="alert alert-success border-0 bg-success bg-opacity-10 text-success rounded-3 mb-4 d-flex align-items-center justify-content-between">
                         <div>
                             <i class="bi bi-check-circle-fill me-2 fs-5"></i>
                             <strong>Sertifikat Terverifikasi di Modul eLabel</strong> - Data fisik arsip telah tersimpan di gudang aset.
                         </div>
+                        @if($isElabelAdmin)
                         <a href="{{ route('elabel.sertifikat.show', $elabelSertifikat->id) }}" target="_blank" class="btn btn-sm btn-success fw-bold">
                             <i class="bi bi-eye me-1"></i> Buka Katalog eLabel
                         </a>
+                        @endif
                     </div>
 
                     <div class="row g-3 mb-4">
@@ -569,12 +580,12 @@
 
                     <div class="d-flex flex-wrap gap-2 pt-3 border-top">
                         @if($elabelSertifikat->hasPdfFile())
-                            <a href="{{ route('elabel.sertifikat.view-pdf', $elabelSertifikat->id) }}" target="_blank" class="btn btn-primary fw-medium shadow-sm">
+                            <a href="{{ $sertifikatPdfUrl }}" target="_blank" class="btn btn-primary fw-medium shadow-sm">
                                 <i class="bi bi-file-earmark-pdf me-1"></i> Buka Fullscreen PDF
                             </a>
                         @endif
 
-                        @if($elabelSertifikat->box_id)
+                        @if($isElabelAdmin && $elabelSertifikat->box_id)
                             <a href="{{ route('elabel.sertifikat-boxes.label', ['id' => $elabelSertifikat->box_id, 'autoprint' => 1]) }}" target="_blank" class="btn btn-outline-success fw-medium">
                                 <i class="bi bi-printer me-1"></i> Cetak Label Box Fisik
                             </a>
@@ -592,7 +603,7 @@
                                 <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-2.5 py-1 small">PDF Viewer</span>
                             </div>
                             <div class="rounded-4 overflow-hidden border shadow-sm" style="height: 520px; background: #525659;">
-                                <iframe src="{{ route('elabel.sertifikat.view-pdf', $elabelSertifikat->id) }}" style="width: 100%; height: 100%; border: none;"></iframe>
+                                <iframe src="{{ $sertifikatPdfUrl }}" style="width: 100%; height: 100%; border: none;"></iframe>
                             </div>
                         </div>
                     @else
@@ -600,7 +611,7 @@
                             <div class="p-3 bg-light rounded-3 border text-center text-secondary">
                                 <i class="bi bi-file-earmark-x fs-2 d-block mb-1 text-warning opacity-75"></i>
                                 <span class="small fw-semibold">File scan PDF sertifikat belum diunggah di Katalog eLabel.</span>
-                                @if($canManageAset)
+                                @if($isElabelAdmin)
                                 <div class="mt-2">
                                     <a href="{{ route('elabel.sertifikat.edit', $elabelSertifikat->id) }}" target="_blank" class="btn btn-sm btn-outline-primary">
                                         <i class="bi bi-upload me-1"></i> Upload Scan PDF Sekarang
@@ -638,14 +649,14 @@
                             <i class="bi bi-folder-plus text-primary fs-1 d-block mb-2"></i>
                             <h6 class="fw-bold text-dark mb-1">Daftarkan Sertifikat Fisik Sekarang</h6>
                             <p class="text-secondary small mb-3">
-                                @if($canManageAset)
+                                @if($isElabelAdmin)
                                     Klik tombol di bawah untuk mendaftarkan sertifikat tanah ini langsung ke Katalog eLabel dengan data terisi otomatis.
                                 @else
-                                    Pendaftaran ke Katalog eLabel hanya dapat dilakukan oleh OPD pemilik aset atau Administrator.
+                                    Pendaftaran sertifikat fisik ke Katalog eLabel dikelola oleh Admin Aset (BMD) / Super Admin.
                                 @endif
                             </p>
                             
-                            @if($canManageAset)
+                            @if($isElabelAdmin)
                             <a href="{{ route('elabel.sertifikat.create', [
                                 'nibar' => $aset->kode_aset ?? '',
                                 'no_sertipikat' => $aset->no_sertifikat ?? '',

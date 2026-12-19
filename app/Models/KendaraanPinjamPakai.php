@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -60,6 +62,37 @@ class KendaraanPinjamPakai extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Scope isolasi data multi-tenancy berdasarkan peran pengguna (fail-safe).
+     */
+    public function scopeForUser(Builder $query, ?User $user = null): Builder
+    {
+        $user = $user ?? auth()->user();
+        if (!$user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->role === UserRole::OPD) {
+            if (empty($user->opd_id)) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->where($this->getTable() . '.opd_id', $user->opd_id);
+        }
+
+        if ($user->role === UserRole::KPB) {
+            if (empty($user->sub_opd_id)) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->whereHas('vehicle', function (Builder $q) use ($user) {
+                $q->where('sub_opd_id', $user->sub_opd_id);
+            });
+        }
+
+        return $query;
     }
 
     /**

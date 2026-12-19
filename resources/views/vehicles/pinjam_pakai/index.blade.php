@@ -19,12 +19,14 @@
             <p class="text-secondary small mb-0">Pendataan Naskah Perjanjian Pinjam Pakai (NPPP / BAST) untuk Instansi Vertikal dan Antar OPD.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            @if(auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
             <a href="{{ route('vehicles.pinjam-pakai.import.template') }}" class="btn btn-light border shadow-sm fw-medium d-flex align-items-center gap-1.5" title="Download Format Excel Sample">
                 <i class="bi bi-download text-success"></i> Template Excel
             </a>
             <button type="button" class="btn btn-outline-success shadow-sm fw-medium d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#importPinjamPakaiModal">
                 <i class="bi bi-file-earmark-excel-fill"></i> AI Smart Import Excel
             </button>
+            @endif
             <a href="{{ route('vehicles.pinjam-pakai.create') }}" class="btn btn-primary shadow-sm fw-medium d-flex align-items-center gap-2">
                 <i class="bi bi-plus-lg"></i> Tambah Perjanjian Pinjam Pakai
             </a>

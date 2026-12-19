@@ -43,7 +43,7 @@ class SipatService
         if (trim($nibarListRaw) !== '') {
             $nibarItems = array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', $nibarListRaw))));
             if (!empty($nibarItems)) {
-                $rows = DB::table('aset_tanah')
+                $rows = $this->getAsetQuery()
                     ->select('id_aset')
                     ->whereIn('kode_aset', $nibarItems)
                     ->get();
