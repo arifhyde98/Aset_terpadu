@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Elabel;
 
+use App\Services\Elabel\BpkbFileService;
 use App\Http\Controllers\Controller;
 use App\Models\Elabel\ElabelActivityLog;
 use App\Models\Elabel\ElabelBox;
@@ -240,12 +241,7 @@ class ElabelBpkbDeletedController extends Controller implements HasMiddleware
 
 
 
-        $fullPath = null;
-        if (Storage::disk('local')->exists($item->pdf_path)) {
-            $fullPath = Storage::disk('local')->path($item->pdf_path);
-        } elseif (Storage::disk('public')->exists($item->pdf_path)) {
-            $fullPath = Storage::disk('public')->path($item->pdf_path);
-        }
+        $fullPath = app(BpkbFileService::class)->resolvePdf($item->pdf_path);
 
         if (!$fullPath) {
             return redirect()->back()->with('error', 'File PDF tidak ditemukan.');
@@ -266,12 +262,7 @@ class ElabelBpkbDeletedController extends Controller implements HasMiddleware
 
 
 
-        $fullPath = null;
-        if (Storage::disk('local')->exists($item->support_doc_path)) {
-            $fullPath = Storage::disk('local')->path($item->support_doc_path);
-        } elseif (Storage::disk('public')->exists($item->support_doc_path)) {
-            $fullPath = Storage::disk('public')->path($item->support_doc_path);
-        }
+        $fullPath = app(BpkbFileService::class)->resolveSupportDocument($item->support_doc_path);
 
         if (!$fullPath) {
             return redirect()->back()->with('error', 'Dokumen pendukung tidak ditemukan.');

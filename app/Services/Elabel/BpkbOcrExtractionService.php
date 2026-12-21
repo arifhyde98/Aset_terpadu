@@ -7,7 +7,6 @@ use App\Models\Elabel\ElabelBpkbOcrStaging;
 use App\Services\UnifiedAiService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 class BpkbOcrExtractionService
 {
@@ -444,38 +443,7 @@ PROMPT;
      */
     public function resolvePdfPath(?string $path): ?string
     {
-        if (empty($path)) {
-            return null;
-        }
-
-        if (Storage::disk('local')->exists($path)) {
-            return Storage::disk('local')->path($path);
-        }
-
-        if (Storage::disk('public')->exists($path)) {
-            return Storage::disk('public')->path($path);
-        }
-
-        if (file_exists($path)) {
-            return $path;
-        }
-
-        $appStoragePath = storage_path('app/' . ltrim($path, '/'));
-        if (file_exists($appStoragePath)) {
-            return $appStoragePath;
-        }
-
-        $privateStoragePath = storage_path('app/private/' . ltrim($path, '/'));
-        if (file_exists($privateStoragePath)) {
-            return $privateStoragePath;
-        }
-
-        $publicStoragePath = storage_path('app/public/' . ltrim($path, '/'));
-        if (file_exists($publicStoragePath)) {
-            return $publicStoragePath;
-        }
-
-        return null;
+        return app(BpkbFileService::class)->resolvePdf($path);
     }
 
     /**

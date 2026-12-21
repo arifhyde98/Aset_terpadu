@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Erandis;
 
+use App\Services\Elabel\BpkbFileService;
 use App\Http\Controllers\Controller;
 use App\Models\Vehicle;
 use App\Models\EbmdVehicle;
@@ -214,31 +215,29 @@ class VehicleController extends Controller implements HasMiddleware
     {
         $vehicle->load(['user', 'vehicleType']);
         
-        $bpkb = null;
-        if ($vehicle->no_mesin && $vehicle->no_rangka) {
-            $clean = fn($val) => preg_replace('/[^A-Z0-9]/', '', strtoupper(trim((string)$val)));
-            $vMesin = $clean($vehicle->no_mesin);
-            $vRangka = $clean($vehicle->no_rangka);
-
-            if (!empty($vMesin) && !empty($vRangka)) {
-                $candidates = \App\Models\Elabel\ElabelBpkb::where('status', '!=', 'Dihapus')
-                    ->where(function($q) use ($vehicle) {
-                        $q->where('plate_number', $vehicle->no_polisi)
-                          ->orWhere('no_mesin', 'LIKE', '%' . substr($vehicle->no_mesin, -5) . '%')
-                          ->orWhere('no_rangka', 'LIKE', '%' . substr($vehicle->no_rangka, -5) . '%');
-                    })
-                    ->get();
-
-                foreach ($candidates as $c) {
-                    if ($clean($c->no_mesin) === $vMesin && $clean($c->no_rangka) === $vRangka) {
-                        $bpkb = $c;
-                        break;
-                    }
-                }
-            }
-        }
-
+        $bpkb = $this->matchingBpkb($vehicle);
         return view('vehicles.show', compact('vehicle', 'bpkb'));
+    }
+
+    private function matchingBpkb(Vehicle $vehicle): ?\App\Models\Elabel\ElabelBpkb
+    {
+        $clean = fn ($value) => preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $value));
+        $engine = $clean($vehicle->no_mesin);
+        $frame = $clean($vehicle->no_rangka);
+        if (!$engine || !$frame) return null;
+
+        $user = auth()->user();
+        $query = \App\Models\Elabel\ElabelBpkb::where('status', '!=', 'Dihapus');
+        if (in_array($user->role, [\App\Enums\UserRole::OPD, \App\Enums\UserRole::KPB], true)) {
+            if (!$user->opd_id || (int) $vehicle->opd_id !== (int) $user->opd_id
+                || ($user->role === \App\Enums\UserRole::KPB && (!$user->sub_opd_id
+                    || (int) $vehicle->sub_opd_id !== (int) $user->sub_opd_id))) return null;
+            $query->where('sipat_opd_id', $user->opd_id);
+        }
+        $matches = $query->cursor()->filter(fn ($row) => $clean($row->no_mesin) === $engine
+            && $clean($row->no_rangka) === $frame)->take(2)->all();
+
+        return count($matches) === 1 ? reset($matches) : null;
     }
 
     /**
@@ -255,41 +254,12 @@ class VehicleController extends Controller implements HasMiddleware
             abort(403, 'Akses ditolak.');
         }
 
-        $bpkb = null;
-        if ($vehicle->no_mesin && $vehicle->no_rangka) {
-            $clean = fn($val) => preg_replace('/[^A-Z0-9]/', '', strtoupper(trim((string) $val)));
-            $vMesin = $clean($vehicle->no_mesin);
-            $vRangka = $clean($vehicle->no_rangka);
-
-            if (!empty($vMesin) && !empty($vRangka)) {
-                $candidates = \App\Models\Elabel\ElabelBpkb::where('status', '!=', 'Dihapus')
-                    ->where(function ($q) use ($vehicle) {
-                        $q->where('plate_number', $vehicle->no_polisi)
-                          ->orWhere('no_mesin', 'LIKE', '%' . substr($vehicle->no_mesin, -5) . '%')
-                          ->orWhere('no_rangka', 'LIKE', '%' . substr($vehicle->no_rangka, -5) . '%');
-                    })
-                    ->get();
-
-                foreach ($candidates as $c) {
-                    if ($clean($c->no_mesin) === $vMesin && $clean($c->no_rangka) === $vRangka) {
-                        $bpkb = $c;
-                        break;
-                    }
-                }
-            }
-        }
-
+        $bpkb = $this->matchingBpkb($vehicle);
         if (!$bpkb || !$bpkb->pdf_path) {
             abort(404, 'File PDF BPKB tidak ditemukan.');
         }
 
-        $fullPath = null;
-        if (\Illuminate\Support\Facades\Storage::disk('local')->exists($bpkb->pdf_path)) {
-            $fullPath = \Illuminate\Support\Facades\Storage::disk('local')->path($bpkb->pdf_path);
-        } elseif (\Illuminate\Support\Facades\Storage::disk('public')->exists($bpkb->pdf_path)) {
-            $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($bpkb->pdf_path);
-        }
-
+        $fullPath = app(BpkbFileService::class)->resolvePdf($bpkb->pdf_path);
         if (!$fullPath) {
             abort(404, 'File PDF BPKB tidak tersedia di storage.');
         }

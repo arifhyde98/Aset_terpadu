@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Elabel;
 
+use App\Services\Elabel\BpkbFileService;
 use App\Http\Controllers\Controller;
 use App\Models\Elabel\ElabelActivityLog;
 use App\Models\Elabel\ElabelBpkb;
@@ -13,7 +14,6 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
 {
@@ -196,14 +196,9 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
         if ($request->boolean('delete_pdf') && $staging->bpkb && $staging->bpkb->pdf_path) {
             $bpkb = $staging->bpkb;
             $oldPath = $bpkb->pdf_path;
-            if (Storage::disk('local')->exists($oldPath)) {
-                Storage::disk('local')->delete($oldPath);
-            }
-            if (Storage::disk('public')->exists($oldPath)) {
-                Storage::disk('public')->delete($oldPath);
-            }
             $bpkb->pdf_path = null;
             $bpkb->save();
+            app(BpkbFileService::class)->cleanupAfterCommit($oldPath);
             $deletedPdf = true;
 
             ElabelActivityLog::create([

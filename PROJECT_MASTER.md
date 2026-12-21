@@ -337,3 +337,7 @@ Seluruh fitur berikut telah selesai diimplementasikan (**DONE**) dan beroperasi 
    ```bash
    php artisan optimize
    ```
+
+## Pemulihan berkas BPKB
+
+Gunakan BpkbFileService untuk pratinjau dan penyalinan terverifikasi. Jalankan audit sebelum pemulihan. Lihat [prosedur berkas](docs/elabel/bpkb-file-recovery.md).

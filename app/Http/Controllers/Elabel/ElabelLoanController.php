@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Elabel;
 
+use App\Services\Elabel\BpkbFileService;
 use App\Http\Controllers\Controller;
 use App\Models\Elabel\ElabelActivityLog;
 use App\Models\Elabel\ElabelBpkb;
@@ -321,12 +322,7 @@ class ElabelLoanController extends Controller implements HasMiddleware
             return redirect()->back()->with('error', 'Dokumen tanda terima belum diunggah.');
         }
 
-        $fullPath = null;
-        if (Storage::disk('local')->exists($path)) {
-            $fullPath = Storage::disk('local')->path($path);
-        } elseif (Storage::disk('public')->exists($path)) {
-            $fullPath = Storage::disk('public')->path($path);
-        }
+        $fullPath = app(BpkbFileService::class)->resolveSupportDocument($path);
 
         if (!$fullPath) {
             return redirect()->back()->with('error', 'Berkas tanda terima tidak ditemukan di penyimpanan.');
@@ -425,12 +421,7 @@ class ElabelLoanController extends Controller implements HasMiddleware
             return redirect()->back()->with('error', 'File scan untuk data yang diminta belum tersedia atau tidak ditemukan.');
         }
 
-        $sourcePath = null;
-        if (Storage::disk('local')->exists($bpkb->pdf_path)) {
-            $sourcePath = Storage::disk('local')->path($bpkb->pdf_path);
-        } elseif (Storage::disk('public')->exists($bpkb->pdf_path)) {
-            $sourcePath = Storage::disk('public')->path($bpkb->pdf_path);
-        }
+        $sourcePath = app(BpkbFileService::class)->resolvePdf($bpkb->pdf_path);
 
         if (!$sourcePath) {
             return redirect()->back()->with('error', 'File scan untuk data yang diminta belum tersedia atau tidak ditemukan.');

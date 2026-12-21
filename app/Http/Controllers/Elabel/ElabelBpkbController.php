@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Elabel;
 
+use App\Services\Elabel\BpkbFileService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Elabel\StoreElabelBpkbRequest;
 use App\Http\Requests\Elabel\UpdateElabelBpkbRequest;
@@ -363,15 +364,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
 
         $pdfPath = $item->pdf_path;
         if ($request->boolean('delete_pdf')) {
-            if ($pdfPath) {
-                if (Storage::disk('local')->exists($pdfPath)) {
-                    Storage::disk('local')->delete($pdfPath);
-                }
-                if (Storage::disk('public')->exists($pdfPath)) {
-                    Storage::disk('public')->delete($pdfPath);
-                }
-                $pdfPath = null;
-            }
+            $pdfPath = null;
         } elseif ($request->hasFile('pdf') && $request->file('pdf')->isValid()) {
             $box = ElabelBox::find($boxId);
             $newPdfPath = $this->storeBpkbPdf(
@@ -381,14 +374,6 @@ class ElabelBpkbController extends Controller implements HasMiddleware
                 (string) ($box->box_code ?? '')
             );
 
-            if ($pdfPath && $pdfPath !== $newPdfPath) {
-                if (Storage::disk('local')->exists($pdfPath)) {
-                    Storage::disk('local')->delete($pdfPath);
-                }
-                if (Storage::disk('public')->exists($pdfPath)) {
-                    Storage::disk('public')->delete($pdfPath);
-                }
-            }
             $pdfPath = $newPdfPath;
         }
 
@@ -411,6 +396,9 @@ class ElabelBpkbController extends Controller implements HasMiddleware
             'sipat_opd_id' => $request->get('sipat_opd_id'),
         ]);
 
+        if ($oldBpkb['pdf_path'] !== $pdfPath) {
+            app(BpkbFileService::class)->cleanupAfterCommit($oldBpkb['pdf_path']);
+        }
         $this->logActivity('update', 'BPKB', 'Mengubah BPKB ' . $identity['plate_number'] . ' tahun ' . $year . '.', 'bpkb', $id, $oldBpkb, $item->fresh()->toArray());
 
         $redirectRoute = $vehicleType === 'R2' ? route('elabel.bpkb.index', ['type' => 'r2']) : route('elabel.bpkb.index', ['type' => 'r4']);
@@ -424,12 +412,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
             return redirect()->back()->with('error', 'File PDF tidak ditemukan.');
         }
 
-        $fullPath = null;
-        if (Storage::disk('local')->exists($item->pdf_path)) {
-            $fullPath = Storage::disk('local')->path($item->pdf_path);
-        } elseif (Storage::disk('public')->exists($item->pdf_path)) {
-            $fullPath = Storage::disk('public')->path($item->pdf_path);
-        }
+        $fullPath = app(BpkbFileService::class)->resolvePdf($item->pdf_path);
 
         if (!$fullPath) {
             return redirect()->back()->with('error', 'File PDF tidak tersedia di storage.');
@@ -459,14 +442,9 @@ class ElabelBpkbController extends Controller implements HasMiddleware
 
         $oldPdf = $item->pdf_path;
         if ($oldPdf) {
-            if (Storage::disk('local')->exists($oldPdf)) {
-                Storage::disk('local')->delete($oldPdf);
-            }
-            if (Storage::disk('public')->exists($oldPdf)) {
-                Storage::disk('public')->delete($oldPdf);
-            }
             $item->pdf_path = null;
             $item->save();
+            app(BpkbFileService::class)->cleanupAfterCommit($oldPdf);
 
             // Batalkan juga OCR staging yang pending jika ada
             if (Schema::hasTable('elabel_bpkb_ocr_staging')) {
@@ -896,23 +874,8 @@ class ElabelBpkbController extends Controller implements HasMiddleware
 
     private function storeBpkbPdf($file, string $plateNumber, int $year, string $boxCode): string
     {
-        // 1. Always save a local copy as local backup
-        $extension = strtolower($file->getClientOriginalExtension()) ?: 'pdf';
-        $baseName = $this->filenameToken($plateNumber) . '_' . $year . '_' . strtoupper($this->filenameToken($boxCode));
-        $newName = $baseName . '.' . $extension;
-
-        $path = 'elabel/bpkb/' . $newName;
-        $counter = 2;
-        while (Storage::disk('local')->exists($path) || Storage::disk('public')->exists($path)) {
-            $path = 'elabel/bpkb/' . $baseName . '_' . $counter . '.' . $extension;
-            $counter++;
-        }
-
-        $file->storeAs('elabel/bpkb', basename($path), 'local');
-
-
-
-        return $path;
+        $name = $this->filenameToken($plateNumber).'_'.$year.'_'.strtoupper($this->filenameToken($boxCode)).'.pdf';
+        return app(BpkbFileService::class)->storePdf($file->getRealPath(), $name);
     }
 
     private function filenameToken(string $value): string

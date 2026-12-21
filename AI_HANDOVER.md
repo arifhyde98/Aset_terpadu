@@ -906,3 +906,7 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 
 
 
+
+## Pemulihan berkas BPKB
+
+Gunakan BpkbFileService untuk pratinjau dan penyalinan terverifikasi. Jalankan audit sebelum pemulihan. Lihat [prosedur berkas](docs/elabel/bpkb-file-recovery.md).

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Elabel;
 
+use App\Services\Elabel\BpkbFileService;
 use App\Http\Controllers\Controller;
 use App\Models\Elabel\ElabelBpkb;
 use App\Models\Elabel\ElabelActivityLog;
@@ -11,7 +12,6 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class ElabelSmartBpkbExtractorController extends Controller implements HasMiddleware
@@ -204,7 +204,7 @@ class ElabelSmartBpkbExtractorController extends Controller implements HasMiddle
                     $vLabel = strtoupper($targetBpkb->vehicle_type) === 'R2' ? '🏍️ Motor (R2)' : '🚗 Mobil (R4)';
 
                     // Cek apakah sudah memiliki PDF di DB
-                    if (!empty($targetBpkb->pdf_path) && (Storage::disk('local')->exists($targetBpkb->pdf_path) || Storage::disk('public')->exists($targetBpkb->pdf_path))) {
+                    if (!empty($targetBpkb->pdf_path) && app(BpkbFileService::class)->resolvePdf($targetBpkb->pdf_path)) {
                         $auditResults['exists'][] = [
                             'filename'        => $filename,
                             'file_path'       => $pdfPath,
@@ -302,32 +302,8 @@ class ElabelSmartBpkbExtractorController extends Controller implements HasMiddle
                 $year = $bpkb->year ?? date('Y');
 
                 $newFilename = "{$cleanPlate}_{$year}_{$cleanBox}.pdf";
-                $targetStoragePath = "elabel/bpkb/{$newFilename}";
-
-                $counter = 2;
-                while (Storage::disk('local')->exists($targetStoragePath) || Storage::disk('public')->exists($targetStoragePath)) {
-                    $targetStoragePath = "elabel/bpkb/{$cleanPlate}_{$year}_{$cleanBox}_{$counter}.pdf";
-                    $counter++;
-                }
-
-                // Copy file dari folder lokal ke private storage
-                $destFullPath = storage_path('app/private/' . $targetStoragePath);
-                $destDir = dirname($destFullPath);
-                if (!file_exists($destDir)) {
-                    @mkdir($destDir, 0777, true);
-                }
-
-                $copySuccess = @copy($filePath, $destFullPath);
-                if (!$copySuccess || !file_exists($destFullPath)) {
-                    $failedCount++;
-                    continue;
-                }
-
-                // Update database record
-                $bpkb->update([
-                    'pdf_path' => $targetStoragePath,
-                    'status'   => 'Tersedia',
-                ]);
+                $targetStoragePath = app(BpkbFileService::class)->storePdf($filePath, $newFilename);
+                $bpkb->update(['pdf_path' => $targetStoragePath]);
 
                 // Audit Log
                 ElabelActivityLog::create([
