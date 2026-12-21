@@ -78,7 +78,7 @@
                 </div>
             @else
                 <div class="alert alert-info border-0 mb-3">
-                    <i class="bi bi-info-circle me-1"></i> Gabungkan box ini ke box lain dengan jenis kendaraan yang sama. Tahun box sumber harus sudah tercakup di box tujuan. Khusus hasil penggabungan, kapasitas box tujuan boleh melebih 55 BPKB. Box sumber akan dihapus otomatis.
+                    <i class="bi bi-info-circle me-1"></i> Gabungkan box ini ke box lain dengan jenis kendaraan yang sama. Tahun box sumber harus sudah tercakup di box tujuan. Kapasitas gabungan maksimal 55 BPKB termasuk yang dipinjam. Box sumber akan dihapus otomatis.
                 </div>
                 <form action="{{ route('elabel.boxes.merge', $box->id) }}" method="POST" onsubmit="return confirm('Gabungkan seluruh data box ini ke box tujuan? Box sumber {{ $box->box_code }} akan dihapus setelah berhasil.');">
                     @csrf

@@ -31,7 +31,7 @@ class UnifiedAssetSearchService
         return Cache::remember('sipat_landing_portal_stats', 300, function () {
             $totalKendaraan = Vehicle::withoutGlobalScopes()->count();
             $totalTanah = AsetTanah::withoutGlobalScopes()->count();
-            $totalBpkb = ElabelBpkb::count();
+            $totalBpkb = ElabelBpkb::active()->count();
             $totalSertifikat = ElabelSertifikat::count();
             $totalPenyerahan = ElabelSuratPenyerahan::count();
             $totalArsip = $totalBpkb + $totalSertifikat + $totalPenyerahan;
@@ -181,7 +181,7 @@ class UnifiedAssetSearchService
 
         $bpkbMap = [];
         if (!empty($plates) || !empty($nibars)) {
-            $bpkbItems = ElabelBpkb::with('box')
+            $bpkbItems = ElabelBpkb::active()->with('box')
                 ->where(function ($q) use ($plates, $nibars) {
                     if (!empty($plates)) {
                         $q->whereIn('plate_number', $plates);
@@ -451,7 +451,7 @@ class UnifiedAssetSearchService
 
         // 1. Search BPKB jika docType 'all' atau 'bpkb'
         if ($docType === 'all' || $docType === 'bpkb') {
-            $bpkbBuilder = ElabelBpkb::with(['box', 'opdSipat']);
+            $bpkbBuilder = ElabelBpkb::active()->with(['box', 'opdSipat']);
 
             if ($query !== '') {
                 $cleanPlate = strtoupper(preg_replace('/[^A-Z0-9\s]/', '', $query));

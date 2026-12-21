@@ -29,6 +29,7 @@ abstract class ElabelBpkbTestCase extends TestCase
         $this->actingAs($this->admin);
         $box = ElabelBox::create(['box_code' => 'TEST-'.uniqid(), 'created_by' => $this->admin->id, 'vehicle_type' => 'R4']);
         $this->bpkb = ElabelBpkb::create([
+            'input_by' => $this->admin->id,
             'plate_number' => 'TEST '.uniqid(), 'year' => 2025, 'vehicle_type' => 'R4',
             'box_id' => $box->id, 'status' => 'Tersedia', 'pdf_path' => 'elabel/bpkb/test.pdf',
         ]);

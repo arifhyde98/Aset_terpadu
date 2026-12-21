@@ -115,14 +115,6 @@ class ElabelLoanController extends Controller implements HasMiddleware
         $loanType = (string) ($request->get('loan_type') ?: 'scan_digital');
         $isPhysical = $loanType === 'pinjam_fisik';
         $bpkbId = (int) $request->get('bpkb_id');
-        $item = ElabelBpkb::find($bpkbId);
-
-        if (!$item || $item->status !== 'Tersedia') {
-            return redirect()->back()->withInput()->with('error', $isPhysical
-                ? 'BPKB tidak tersedia untuk dipinjam fisik (sedang dipinjam atau tidak aktif).'
-                : 'BPKB tidak tersedia untuk diminta scan.');
-        }
-
         $baPinjamPath = null;
         if ($isPhysical && $request->hasFile('ba_pinjam') && $request->file('ba_pinjam')->isValid()) {
             $baPinjamPath = $request->file('ba_pinjam')->store('elabel/loans/ba_pinjam', 'local');
@@ -135,6 +127,11 @@ class ElabelLoanController extends Controller implements HasMiddleware
 
         DB::beginTransaction();
         try {
+            $item = ElabelBpkb::lockForUpdate()->find($bpkbId);
+            if (!$item || !$item->availableForLoan()) {
+                throw new \DomainException('BPKB tidak tersedia atau sudah dipinjam.');
+            }
+            if ($baPinjamPath === false) throw new \DomainException('Berita acara gagal disimpan.');
             $loan = ElabelLoan::create([
                 'bpkb_id'                 => $bpkbId,
                 'loan_type'               => $loanType,
@@ -206,13 +203,15 @@ class ElabelLoanController extends Controller implements HasMiddleware
         }
 
         $isPhysical = $loan->isPhysicalLoan();
-        if ($isPhysical && (!$loan->bpkb || $loan->bpkb->status !== 'Tersedia')) {
-            return redirect()->route('elabel.peminjaman.index')->with('error', 'BPKB tidak tersedia untuk dipinjam fisik.');
-        }
-
         $targetStatus = $isPhysical ? 'Dipinjam' : 'Disetujui';
 
-        DB::transaction(function () use ($loan, $isPhysical, $targetStatus, $id) {
+        $approved = DB::transaction(function () use ($loan, $isPhysical, $targetStatus, $id) {
+            $item = ElabelBpkb::lockForUpdate()->find($loan->bpkb_id);
+            $loan = ElabelLoan::lockForUpdate()->find($id);
+            if (!$item || !$loan || $loan->status !== 'Menunggu' || $loan->bpkb_id !== $item->id
+                || $loan->isPhysicalLoan() !== $isPhysical || !$item->availableForLoan()) {
+                return false;
+            }
             $loan->update([
                 'status'         => $targetStatus,
                 'tanggal_pinjam' => $isPhysical ? ($loan->tanggal_pinjam ?: now()->toDateString()) : $loan->tanggal_pinjam,
@@ -220,8 +219,8 @@ class ElabelLoanController extends Controller implements HasMiddleware
                 'approved_at'    => now(),
             ]);
 
-            if ($isPhysical && $loan->bpkb) {
-                $loan->bpkb->update(['status' => 'Dipinjam']);
+            if ($isPhysical) {
+                $item->update(['status' => 'Dipinjam']);
             }
 
             ElabelLoanHistory::create([
@@ -230,7 +229,9 @@ class ElabelLoanController extends Controller implements HasMiddleware
                 'changed_by' => Auth::id() ?: 1,
                 'changed_at' => now(),
             ]);
+            return true;
         });
+        if (!$approved) return back()->with('error', 'Permintaan telah diproses atau BPKB tidak tersedia.');
 
         $this->logActivity(
             'approve',
@@ -270,6 +271,13 @@ class ElabelLoanController extends Controller implements HasMiddleware
 
         DB::beginTransaction();
         try {
+            $item = ElabelBpkb::lockForUpdate()->find($loan->bpkb_id);
+            $loan = ElabelLoan::lockForUpdate()->find($id);
+            if (!$loan || !$item || $item->status !== 'Dipinjam' || !$loan->isPhysicalLoan()
+                || $loan->bpkb_id !== $item->id || $loan->status !== 'Dipinjam') {
+                throw new \DomainException('Status peminjaman telah berubah.');
+            }
+            if ($baKembaliPath === false) throw new \DomainException('Berita acara gagal disimpan.');
             $loan->update([
                 'status'                 => 'Dikembalikan',
                 'tanggal_kembali_aktual' => now(),
@@ -278,8 +286,8 @@ class ElabelLoanController extends Controller implements HasMiddleware
                 'ba_kembali_path'        => $baKembaliPath ?: $loan->ba_kembali_path,
             ]);
 
-            if ($loan->bpkb) {
-                $loan->bpkb->update(['status' => 'Tersedia']);
+            if (!$item->loans()->where('loan_type', 'pinjam_fisik')->where('status', 'Dipinjam')->lockForUpdate()->first()) {
+                $item->update(['status' => 'Tersedia']);
             }
 
             ElabelLoanHistory::create([
@@ -344,35 +352,36 @@ class ElabelLoanController extends Controller implements HasMiddleware
 
     public function reject(Request $request, int $id): RedirectResponse
     {
-        $loan = ElabelLoan::find($id);
-        if (!$loan) {
-            return redirect()->route('elabel.peminjaman.index')->with('error', 'Data permintaan scan tidak ditemukan.');
-        }
+        return DB::transaction(function () use ($request, $id) {
+            $loan = ElabelLoan::lockForUpdate()->find($id);
+            if (!$loan) {
+                return redirect()->route('elabel.peminjaman.index')->with('error', 'Data permintaan scan tidak ditemukan.');
+            }
 
-        if ($loan->status !== 'Menunggu') {
-            return redirect()->route('elabel.peminjaman.index')->with('error', 'Status permintaan scan sudah diproses.');
-        }
+            if ($loan->status !== 'Menunggu') {
+                return redirect()->route('elabel.peminjaman.index')->with('error', 'Status permintaan scan sudah diproses.');
+            }
 
-        $note = (string) $request->get('note');
+            $note = (string) $request->get('note');
 
-        $loan->update([
-            'status'      => 'Ditolak',
-            'approved_by' => Auth::id() ?: 1,
-            'approved_at' => now(),
-            'note'        => $note ?: null,
-        ]);
+            $loan->update([
+                'status'      => 'Ditolak',
+                'approved_by' => Auth::id() ?: 1,
+                'approved_at' => now(),
+                'note'        => $note ?: null,
+            ]);
 
-        ElabelLoanHistory::create([
-            'loan_id'    => $id,
-            'status'     => 'Ditolak',
-            'changed_by' => Auth::id() ?: 1,
-            'changed_at' => now(),
-            'note'       => $note ?: null,
-        ]);
+            ElabelLoanHistory::create([
+                'loan_id'    => $id,
+                'status'     => 'Ditolak',
+                'changed_by' => Auth::id() ?: 1,
+                'changed_at' => now(),
+                'note'       => $note ?: null,
+            ]);
 
-        $this->logActivity('reject', 'Permintaan Scan', 'Menolak permintaan scan BPKB ID ' . $loan->bpkb_id . '.', 'elabel_loans', $id);
-
-        return redirect()->route('elabel.peminjaman.index')->with('success', 'Permintaan Scan ditolak.');
+            $this->logActivity('reject', 'Permintaan Scan', 'Menolak permintaan scan BPKB ID ' . $loan->bpkb_id . '.', 'elabel_loans', $id);
+            return redirect()->route('elabel.peminjaman.index')->with('success', 'Permintaan Scan ditolak.');
+        });
     }
 
     public function destroy(int $id): RedirectResponse
@@ -382,8 +391,8 @@ class ElabelLoanController extends Controller implements HasMiddleware
             return redirect()->back()->with('error', 'Data permintaan scan tidak ditemukan.');
         }
 
-        if ($loan->isPhysicalLoan() && $loan->status === 'Dipinjam') {
-            return redirect()->back()->with('error', 'Peminjaman fisik yang masih berstatus Dipinjam tidak dapat dihapus. Proses pengembalian terlebih dahulu.');
+        if ($loan->isPhysicalLoan()) {
+            return redirect()->back()->with('error', 'Riwayat peminjaman fisik tidak dapat dihapus.');
         }
 
         if ($loan->requested_at && $loan->requested_at->gt(now()->subDays(7))) {
@@ -392,6 +401,10 @@ class ElabelLoanController extends Controller implements HasMiddleware
 
         DB::beginTransaction();
         try {
+            $loan = ElabelLoan::lockForUpdate()->findOrFail($id);
+            if ($loan->isPhysicalLoan()) {
+                throw new \DomainException('Riwayat peminjaman fisik harus dipertahankan.');
+            }
             ElabelLoanHistory::where('loan_id', $id)->delete();
             $loan->delete();
             DB::commit();
@@ -417,7 +430,7 @@ class ElabelLoanController extends Controller implements HasMiddleware
         }
 
         $bpkb = $loan->bpkb;
-        if (!$bpkb || !$bpkb->pdf_path) {
+        if (!$bpkb || $bpkb->status === 'Dihapus' || !$bpkb->pdf_path) {
             return redirect()->back()->with('error', 'File scan untuk data yang diminta belum tersedia atau tidak ditemukan.');
         }
 

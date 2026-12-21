@@ -30,7 +30,7 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
      */
     public function summary(): JsonResponse
     {
-        $pendingCount = ElabelBpkbOcrStaging::where('status', 'pending')->count();
+        $pendingCount = ElabelBpkbOcrStaging::whereHas('bpkb', fn ($q) => $q->active())->where('status', 'pending')->count();
 
         return response()->json([
             'success'       => true,
@@ -43,7 +43,7 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
      */
     public function review(int $id): JsonResponse
     {
-        $staging = ElabelBpkbOcrStaging::with(['bpkb.box', 'bpkb.opd'])->find($id);
+        $staging = ElabelBpkbOcrStaging::whereHas('bpkb', fn ($q) => $q->active())->with(['bpkb.box', 'bpkb.opd'])->find($id);
 
         if (!$staging || !$staging->bpkb) {
             return response()->json([
@@ -94,7 +94,7 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
             'values'   => 'nullable|array',
         ]);
 
-        $staging = ElabelBpkbOcrStaging::with('bpkb')->find($id);
+        $staging = ElabelBpkbOcrStaging::whereHas('bpkb', fn ($q) => $q->active())->with('bpkb')->find($id);
         if (!$staging || !$staging->bpkb) {
             return response()->json([
                 'success' => false,
@@ -134,6 +134,8 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
 
         DB::beginTransaction();
         try {
+            $bpkb = ElabelBpkb::active()->lockForUpdate()->findOrFail($bpkb->id);
+            $staging = ElabelBpkbOcrStaging::where('status', 'pending')->lockForUpdate()->findOrFail($id);
             $bpkb->update($updates);
 
             $staging->update([
@@ -178,7 +180,14 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
      */
     public function reject(Request $request, int $id): JsonResponse
     {
-        $staging = ElabelBpkbOcrStaging::with('bpkb')->find($id);
+        return DB::transaction(fn () => $this->rejectLocked($request, $id));
+    }
+
+    private function rejectLocked(Request $request, int $id): JsonResponse
+    {
+        $parentId = ElabelBpkbOcrStaging::whereKey($id)->value('bpkb_id');
+        $bpkb = ElabelBpkb::active()->lockForUpdate()->find($parentId);
+        $staging = $bpkb?->ocrStagings()->where('status', 'pending')->lockForUpdate()->find($id);
         if (!$staging) {
             return response()->json([
                 'success' => false,
@@ -193,8 +202,7 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
         ]);
 
         $deletedPdf = false;
-        if ($request->boolean('delete_pdf') && $staging->bpkb && $staging->bpkb->pdf_path) {
-            $bpkb = $staging->bpkb;
+        if ($request->boolean('delete_pdf') && $bpkb->pdf_path) {
             $oldPath = $bpkb->pdf_path;
             $bpkb->pdf_path = null;
             $bpkb->save();
@@ -228,7 +236,7 @@ class ElabelBpkbOcrStagingController extends Controller implements HasMiddleware
      */
     public function triggerScan(int $bpkbId, BpkbOcrExtractionService $service): JsonResponse
     {
-        $bpkb = ElabelBpkb::find($bpkbId);
+        $bpkb = ElabelBpkb::active()->find($bpkbId);
         if (!$bpkb) {
             return response()->json([
                 'success' => false,

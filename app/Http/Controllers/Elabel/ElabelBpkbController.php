@@ -10,9 +10,8 @@ use App\Models\Elabel\ElabelActivityLog;
 use App\Models\Elabel\ElabelBox;
 use App\Models\Elabel\ElabelBoxYear;
 use App\Models\Elabel\ElabelBpkb;
-use App\Models\Elabel\ElabelBpkbDelete;
+use App\Services\Elabel\BpkbArchiveService;
 use App\Models\Elabel\ElabelBpkbOcrStaging;
-use App\Models\Elabel\ElabelLoan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -172,7 +171,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
         }
         $boxYears = $yearsBuilder->pluck('year')->toArray();
 
-        $bpkbYearsBuilder = ElabelBpkb::whereNotNull('year')->where('year', '>', 0);
+        $bpkbYearsBuilder = ElabelBpkb::active()->whereNotNull('year')->where('year', '>', 0);
         if ($vehicleType !== null) {
             $bpkbYearsBuilder->where(function ($q) use ($vehicleType) {
                 $q->where('vehicle_type', $vehicleType)
@@ -320,7 +319,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
 
     public function show(int $id): View|RedirectResponse
     {
-        $item = ElabelBpkb::with(['box', 'inputUser'])->find($id);
+        $item = ElabelBpkb::active()->with(['box', 'inputUser'])->find($id);
         if (!$item) {
             return redirect()->route('elabel.bpkb.index')->with('error', 'Data BPKB tidak ditemukan.');
         }
@@ -333,7 +332,12 @@ class ElabelBpkbController extends Controller implements HasMiddleware
 
     public function update(UpdateElabelBpkbRequest $request, int $id): RedirectResponse
     {
-        $item = ElabelBpkb::find($id);
+        return DB::transaction(fn () => $this->updateLocked($request, $id));
+    }
+
+    private function updateLocked(UpdateElabelBpkbRequest $request, int $id): RedirectResponse
+    {
+        $item = ElabelBpkb::active()->lockForUpdate()->find($id);
         if (!$item || $item->status === 'Dihapus') {
             return redirect()->route('elabel.bpkb.index')->with('error', 'Data BPKB tidak ditemukan.');
         }
@@ -407,7 +411,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
 
     public function viewPdf(int $id)
     {
-        $item = ElabelBpkb::find($id);
+        $item = ElabelBpkb::active()->find($id);
         if (!$item || !$item->pdf_path) {
             return redirect()->back()->with('error', 'File PDF tidak ditemukan.');
         }
@@ -432,7 +436,12 @@ class ElabelBpkbController extends Controller implements HasMiddleware
      */
     public function deletePdf(Request $request, int $id): JsonResponse|RedirectResponse
     {
-        $item = ElabelBpkb::find($id);
+        return DB::transaction(fn () => $this->deletePdfLocked($request, $id));
+    }
+
+    private function deletePdfLocked(Request $request, int $id): JsonResponse|RedirectResponse
+    {
+        $item = ElabelBpkb::active()->lockForUpdate()->find($id);
         if (!$item || $item->status === 'Dihapus') {
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json(['success' => false, 'message' => 'Data BPKB tidak ditemukan.'], 404);
@@ -476,17 +485,13 @@ class ElabelBpkbController extends Controller implements HasMiddleware
 
     public function delete(Request $request, int $id): RedirectResponse
     {
-        $item = ElabelBpkb::find($id);
+        $item = ElabelBpkb::active()->find($id);
         if (!$item || $item->status === 'Dihapus') {
             return redirect()->route('elabel.bpkb.index')->with('error', 'Data BPKB tidak ditemukan.');
         }
 
         if ($item->status === 'Dipinjam') {
             return redirect()->back()->with('error', 'BPKB sedang berstatus Dipinjam fisik. Proses pengembalian di menu Request Scan & Pinjam terlebih dahulu.');
-        }
-
-        if (ElabelLoan::where('bpkb_id', $id)->exists()) {
-            return redirect()->back()->with('error', 'BPKB ini memiliki riwayat permintaan scan/peminjaman sehingga tidak dapat dipindahkan ke BPKB Keluar karena terikat relasi data.');
         }
 
         $deletePassword = (string) $request->get('delete_password');
@@ -520,59 +525,16 @@ class ElabelBpkbController extends Controller implements HasMiddleware
             $supportPath = $request->file('support_doc')->store('elabel/bpkb_delete', 'local');
         }
 
-        $originalPdfPath = $item->pdf_path;
-        $pdfPath = $this->moveBpkbPdfToDeletedFolder($originalPdfPath, $reason);
-        $box = ElabelBox::find($item->box_id);
-        $oldBpkb = $item->toArray();
-
-        DB::beginTransaction();
-        try {
-            ElabelBpkbDelete::create([
-                'bpkb_id'          => $id,
-                'box_id'           => $item->box_id,
-                'box_code'         => $box->box_code ?? null,
-                'year'             => $item->year,
-                'vehicle_type'     => $item->vehicle_type,
-                'plate_number'     => $item->plate_number,
-                'no_bpkb'          => $item->no_bpkb,
-                'nibar'            => $item->nibar,
-                'no_rangka'        => $item->no_rangka,
-                'no_mesin'         => $item->no_mesin,
-                'merek'            => $item->merek,
-                'tipe'             => $item->tipe,
-                'isi_silinder'     => $item->isi_silinder,
-                'warna'            => $item->warna,
-                'pengguna'         => $item->pengguna,
-                'status'           => $item->status,
-                'pdf_path'         => $pdfPath,
-                'sipat_opd_id'     => $item->sipat_opd_id,
-                'input_by'         => $item->input_by,
-                'deleted_by'       => Auth::id() ?: 1,
-                'deleted_at'       => now(),
-                'reason'           => $reason,
-                'reason_detail'    => $detail ?: null,
-                'support_doc_path' => $supportPath,
-            ]);
-
-            $item->delete();
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            if ($supportPath && Storage::disk('local')->exists($supportPath)) {
-                Storage::disk('local')->delete($supportPath);
-            }
-            if ($pdfPath && $originalPdfPath && $pdfPath !== $originalPdfPath) {
-                if (Storage::disk('local')->exists($pdfPath)) {
-                    Storage::disk('local')->move($pdfPath, $originalPdfPath);
-                }
-                if (Storage::disk('public')->exists($pdfPath)) {
-                    Storage::disk('public')->move($pdfPath, $originalPdfPath);
-                }
-            }
-            return redirect()->back()->with('error', 'Gagal memindahkan BPKB ke BPKB keluar: ' . $e->getMessage());
+        if ($supportPath === false) {
+            return back()->with('error', 'Dokumen pendukung gagal disimpan.');
         }
-
-        $this->logActivity('delete', 'BPKB', 'Memindahkan BPKB ' . ($item->plate_number ?? '-') . ' ke BPKB keluar. Alasan: ' . $reason . '.', 'bpkb', $id, $oldBpkb, null);
+        try {
+            app(BpkbArchiveService::class)->archive($id, $reason, $detail ?: null, $supportPath);
+        } catch (\Throwable $e) {
+            if ($supportPath) Storage::disk('local')->delete($supportPath);
+            if (!$e instanceof \DomainException) report($e);
+            return back()->with('error', $e instanceof \DomainException ? $e->getMessage() : 'Pengarsipan BPKB gagal.');
+        }
 
         return redirect()->route('elabel.bpkb-deleted.index')->with('success', 'Data BPKB berhasil dipindahkan ke BPKB keluar.');
     }
@@ -796,7 +758,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
             if ($excludeBpkbId !== null) {
                 $countQuery->where('id', '!=', $excludeBpkbId);
             }
-            if ($countQuery->count() < 55) {
+            if ($countQuery->count() < ElabelBox::CAPACITY) {
                 return (int) $row->box_id;
             }
         }
@@ -836,40 +798,6 @@ class ElabelBpkbController extends Controller implements HasMiddleware
             }
         }
         return $baseCode . ' (' . ($max + 1) . ')';
-    }
-
-    private function moveBpkbPdfToDeletedFolder(?string $currentPath, string $reason): ?string
-    {
-        if (empty($currentPath)) return null;
-
-        $folders = [
-            'Di pinjam'                 => 'bpkb_dipinjam',
-            'Penjualan'                 => 'bpkb_penjualan',
-            'Dihibahkan'                => 'bpkb_dihibahkan',
-            'Kendaraan hilang'          => 'bpkb_kendaraan_hilang',
-            'Kendaraan tidak ditemukan' => 'bpkb_kendaraan_tidak_ditemukan',
-            'Lainnya'                   => 'bpkb_lainnya',
-        ];
-
-        $targetFolder = $folders[$reason] ?? 'bpkb_lainnya';
-        $filename = basename($currentPath);
-        $newPath = 'elabel/' . $targetFolder . '/' . $filename;
-
-        $moved = false;
-        if (Storage::disk('local')->exists($currentPath)) {
-            Storage::disk('local')->move($currentPath, $newPath);
-            $moved = true;
-        }
-        if (Storage::disk('public')->exists($currentPath)) {
-            Storage::disk('public')->move($currentPath, $newPath);
-            $moved = true;
-        }
-
-        if ($moved) {
-            return $newPath;
-        }
-
-        return $currentPath;
     }
 
     private function storeBpkbPdf($file, string $plateNumber, int $year, string $boxCode): string
@@ -947,7 +875,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
         $plateNumber = trim((string) ($identity['plate_number'] ?? ''));
         if ($plateNumber === '' || $year <= 0) return null;
 
-        $query = ElabelBpkb::where('plate_number', $plateNumber)->where('year', $year);
+        $query = ElabelBpkb::samePlateYear($plateNumber, $year);
         if ($excludeId !== null) {
             $query->where('id', '!=', $excludeId);
         }
@@ -967,6 +895,12 @@ class ElabelBpkbController extends Controller implements HasMiddleware
     {
         $plate = (string) ($duplicate['record']['plate_number'] ?? '-');
         $year = (string) ($duplicate['record']['year'] ?? '-');
+        if (($duplicate['record']['status'] ?? null) === 'Dihapus') {
+            return "BPKB $plate tahun $year tercatat dalam arsip. Pulihkan melalui menu BPKB Keluar.";
+        }
+        if (($duplicate['record']['status'] ?? null) === 'Dipinjam') {
+            return "BPKB $plate tahun $year sedang dipinjam. Periksa menu peminjaman.";
+        }
         return 'No. Polisi "' . $duplicate['value'] . '" tahun ' . $year . ' sudah terdaftar pada data BPKB.';
     }
 

@@ -227,7 +227,7 @@ class VehicleController extends Controller implements HasMiddleware
         if (!$engine || !$frame) return null;
 
         $user = auth()->user();
-        $query = \App\Models\Elabel\ElabelBpkb::where('status', '!=', 'Dihapus');
+        $query = \App\Models\Elabel\ElabelBpkb::active()->whereNotNull('no_mesin')->whereNotNull('no_rangka');
         if (in_array($user->role, [\App\Enums\UserRole::OPD, \App\Enums\UserRole::KPB], true)) {
             if (!$user->opd_id || (int) $vehicle->opd_id !== (int) $user->opd_id
                 || ($user->role === \App\Enums\UserRole::KPB && (!$user->sub_opd_id

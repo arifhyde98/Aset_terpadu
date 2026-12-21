@@ -40,7 +40,7 @@ class ElabelBpkbScanWorker extends Command
         $this->info("Memulai worker ekstraksi BPKB di latar belakang...");
 
         if ($specificId) {
-            $bpkb = ElabelBpkb::find($specificId);
+            $bpkb = ElabelBpkb::active()->find($specificId);
             if (!$bpkb) {
                 $this->error("BPKB ID {$specificId} tidak ditemukan.");
                 return self::FAILURE;
@@ -53,7 +53,7 @@ class ElabelBpkbScanWorker extends Command
 
             if (!$force) {
                 // Jangan proses yang sudah ada staging pending atau applied
-                $existingStagedIds = ElabelBpkbOcrStaging::whereIn('status', ['pending', 'applied'])
+                $existingStagedIds = ElabelBpkbOcrStaging::whereHas('bpkb', fn ($q) => $q->active())->whereIn('status', ['pending', 'applied'])
                     ->pluck('bpkb_id')
                     ->toArray();
 

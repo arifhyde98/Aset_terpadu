@@ -23,6 +23,8 @@ class ElabelBox extends Model
 {
     use HasFactory;
 
+    public const CAPACITY = 55;
+
     protected $table = 'elabel_boxes';
 
     protected $fillable = [

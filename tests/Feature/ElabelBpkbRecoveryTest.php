@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Elabel\ElabelBpkb;
+use App\Models\Elabel\ElabelBpkbDelete;
 use App\Models\Elabel\ElabelLoan;
 use App\Services\Elabel\BpkbFileService;
 use Illuminate\Support\Facades\Storage;
@@ -49,5 +51,28 @@ class ElabelBpkbRecoveryTest extends ElabelBpkbTestCase
         $this->bpkb->update(['pdf_path' => $old]);
         $this->artisan('elabel:repair-bpkb-files --execute --id='.$this->bpkb->id)->assertFailed();
         $this->assertSame($old, $this->bpkb->fresh()->pdf_path);
+    }
+
+    public function test_old_borrowed_archive_migrates_once_with_independent_attachment(): void
+    {
+        $pdf = 'elabel/bpkb_dipinjam/legacy.pdf';
+        $ba = 'elabel/bpkb_delete/support.pdf';
+        foreach ([$pdf, $ba] as $path) {
+            Storage::disk('public')->put($path, self::PDF);
+        }
+        $archive = ElabelBpkbDelete::create([
+            'bpkb_id' => 888888, 'box_id' => $this->bpkb->box_id, 'year' => 2025, 'vehicle_type' => 'R4',
+            'plate_number' => 'TEST MIGRATION', 'reason' => 'Di pinjam', 'deleted_by' => $this->admin->id,
+            'deleted_at' => now(), 'pdf_path' => $pdf, 'support_doc_path' => $ba,
+        ]);
+        $this->artisan('elabel:migrate-borrowed-bpkb --dry-run')->assertSuccessful();
+        $this->assertFalse($archive->fresh()->isRestored());
+        $this->artisan('elabel:migrate-borrowed-bpkb')->assertSuccessful();
+        $this->artisan('elabel:migrate-borrowed-bpkb')->assertSuccessful();
+        $item = ElabelBpkb::samePlateYear('TEST MIGRATION', 2025)->sole();
+        $loan = $item->loans()->sole();
+        $this->assertStringStartsWith('elabel/loans/ba_pinjam/', $loan->ba_pinjam_path);
+        Storage::disk('local')->assertExists([$loan->ba_pinjam_path, $item->pdf_path]);
+        Storage::disk('public')->assertExists([$pdf, $ba]);
     }
 }

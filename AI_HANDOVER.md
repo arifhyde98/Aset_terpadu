@@ -910,3 +910,7 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 ## Pemulihan berkas BPKB
 
 Gunakan BpkbFileService untuk pratinjau dan penyalinan terverifikasi. Jalankan audit sebelum pemulihan. Lihat [prosedur berkas](docs/elabel/bpkb-file-recovery.md).
+
+## Pengarsipan dan peminjaman BPKB
+
+Gunakan BpkbArchiveService untuk keluar, pulih dan hapus permanen. Pertahankan induk berstatus Dihapus dan gunakan active() pada katalog. Riwayat peminjaman fisik dipertahankan. Lihat [siklus BPKB](docs/elabel/bpkb-lifecycle.md).

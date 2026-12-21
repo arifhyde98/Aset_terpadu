@@ -88,7 +88,7 @@ EOT;
     {
         $user = auth()->user();
         $isElabelAdmin = $user && in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
-        $cacheKey = 'ai_stats_summary_' . (auth()->id() ?? 'guest');
+        $cacheKey = 'ai_stats_summary_' . (auth()->id() ?? 'guest') . '_' . Cache::get('elabel_catalog_version', 'initial');
 
         return Cache::remember($cacheKey, 300, function () use ($isElabelAdmin) {
             $currentYear = (int) date('Y');
@@ -99,7 +99,7 @@ EOT;
                 'vehicles_good'             => Vehicle::where('kondisi', 'Baik')->count(),
                 'vehicles_light_dmg'        => Vehicle::where('kondisi', 'Rusak Ringan')->count(),
                 'vehicles_heavy_dmg'        => Vehicle::where('kondisi', 'Rusak Berat')->count(),
-                'total_bpkb'                => $isElabelAdmin ? ElabelBpkb::count() : 0,
+                'total_bpkb'                => $isElabelAdmin ? ElabelBpkb::active()->count() : 0,
                 'total_lands'               => AsetTanah::count(),
                 'total_target_certificates' => SipatTargetSertifikat::where('tahun', $currentYear)->count(),
                 'total_opd'                 => Opd::count(),
@@ -158,7 +158,7 @@ EOT;
             $user = auth()->user();
             $isElabelAdmin = $user && in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
             if ($isElabelAdmin && (str_contains($lowerPrompt, 'bpkb') || $nopolQuery)) {
-                $bpkbRecords = ElabelBpkb::query()
+                $bpkbRecords = ElabelBpkb::active()
                     ->when($nopolQuery, function ($q) use ($nopolQuery) {
                         $clean = preg_replace('/\s+/', '', $nopolQuery);
                         $q->whereRaw("REPLACE(plate_number, ' ', '') LIKE ?", ["%{$clean}%"]);

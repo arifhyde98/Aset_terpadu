@@ -216,7 +216,12 @@ class BpkbFileService
     {
         foreach (self::FIELDS as $table => $fields) {
             foreach ($fields as $field => $target) {
-                if (DB::table($table)->where($field, $path)->exists()) {
+                $paths = [$path];
+                if ($target === self::PDF && in_array(dirname($path), self::PDF_DIRS, true)) {
+                    // A legacy reference may still resolve to this copy by filename.
+                    $paths = array_map(fn ($dir) => $dir.'/'.basename($path), self::PDF_DIRS);
+                }
+                if (DB::table($table)->whereIn($field, $paths)->exists()) {
                     return true;
                 }
             }

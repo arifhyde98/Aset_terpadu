@@ -68,7 +68,7 @@ class Vehicle3WayReconciliationService
         $vehicleItems = $vehicleQuery->get();
 
         // 3. Ambil data BPKB (e-Label)
-        $bpkbQuery = ElabelBpkb::with(['box', 'opd'])->where('status', '!=', 'Dihapus');
+        $bpkbQuery = ElabelBpkb::active()->with(['box', 'opd']);
         if ($opdId) {
             $bpkbQuery->where('sipat_opd_id', $opdId);
         }
@@ -529,7 +529,7 @@ class Vehicle3WayReconciliationService
 
             // 3. Update BPKB (e-Label)
             if ($bpkbId) {
-                $bpkb = ElabelBpkb::findOrFail($bpkbId);
+                $bpkb = ElabelBpkb::active()->lockForUpdate()->findOrFail($bpkbId);
                 $oldNibar = $bpkb->nibar;
                 $bpkb->nibar = $nibar;
                 $bpkb->save();

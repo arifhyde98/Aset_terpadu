@@ -240,9 +240,9 @@ class ElabelDashboardController extends Controller implements HasMiddleware
                 $msg = 'Arsip BPKB berhasil digabungkan dan duplikat dibersihkan.';
             } else {
                 $success = DB::transaction(function () use ($duplicateId) {
-                    $dup = ElabelBpkb::find($duplicateId);
-                    if ($dup) {
-                        ElabelLoan::where('bpkb_id', $duplicateId)->delete();
+                    $dup = ElabelBpkb::active()->lockForUpdate()->find($duplicateId);
+                    if ($dup && $dup->status === 'Tersedia' && !$dup->loans()->exists()
+                        && !\App\Models\Elabel\ElabelBpkbDelete::where('bpkb_id', $duplicateId)->exists()) {
                         $dup->delete();
                         return true;
                     }

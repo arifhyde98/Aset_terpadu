@@ -2,20 +2,14 @@
 
 namespace App\Http\Controllers\Elabel;
 
+use App\Services\Elabel\BpkbArchiveService;
 use App\Services\Elabel\BpkbFileService;
 use App\Http\Controllers\Controller;
-use App\Models\Elabel\ElabelActivityLog;
-use App\Models\Elabel\ElabelBox;
-use App\Models\Elabel\ElabelBpkb;
 use App\Models\Elabel\ElabelBpkbDelete;
-use App\Models\Elabel\ElabelLoan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -29,6 +23,7 @@ class ElabelBpkbDeletedController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('auth'),
+            new Middleware('role:superadmin', only: ['destroy']),
             new Middleware('role:superadmin,admin'),
         ];
     }
@@ -93,143 +88,27 @@ class ElabelBpkbDeletedController extends Controller implements HasMiddleware
 
     public function restore(Request $request, int $id): RedirectResponse
     {
-        $item = ElabelBpkbDelete::find($id);
-        if (!$item) {
-            return redirect()->route('elabel.bpkb-deleted.index')->with('error', 'Data BPKB keluar tidak ditemukan.');
-        }
-
-        if ($item->isRestored()) {
-            return redirect()->route('elabel.bpkb-deleted.index')->with('error', 'Data BPKB ini sudah pernah dikembalikan sebelumnya.');
-        }
-
-        $targetBoxId = ($item->box_id && ElabelBox::where('id', $item->box_id)->exists())
-            ? $item->box_id
-            : ElabelBox::orderBy('id', 'asc')->value('id');
-
-        if (!$targetBoxId) {
-            return redirect()->route('elabel.bpkb-deleted.index')->with('error', 'Box arsip tujuan tidak ditemukan. Buat minimal satu Box BPKB terlebih dahulu.');
-        }
-
-        $originalPdfPath = $item->pdf_path;
-        $restoredPdfPath = $this->restoreBpkbPdfPath($originalPdfPath);
-        $restoreNote = trim((string) $request->get('restore_note')) ?: null;
-
-        DB::beginTransaction();
-        try {
-            $restoredBpkb = ElabelBpkb::create([
-                'box_id'       => $targetBoxId,
-                'year'         => $item->year,
-                'vehicle_type' => $item->vehicle_type ?: 'R4',
-                'plate_number' => $item->plate_number,
-                'no_bpkb'      => $item->no_bpkb,
-                'nibar'        => $item->nibar,
-                'no_rangka'    => $item->no_rangka,
-                'no_mesin'     => $item->no_mesin,
-                'merek'        => $item->merek,
-                'tipe'         => $item->tipe,
-                'isi_silinder' => $item->isi_silinder,
-                'warna'        => $item->warna,
-                'pengguna'     => $item->pengguna,
-                'status'       => 'Tersedia',
-                'pdf_path'     => $restoredPdfPath,
-                'sipat_opd_id' => $item->sipat_opd_id,
-                'input_by'     => $item->input_by ?: (Auth::id() ?: 1),
-            ]);
-
-            $item->update([
-                'restored_at'  => now(),
-                'restored_by'  => Auth::id() ?: 1,
-                'restore_note' => $restoreNote,
-            ]);
-
-            DB::commit();
-        } catch (\Throwable $e) {
-            DB::rollBack();
-            if ($restoredPdfPath && $originalPdfPath && $restoredPdfPath !== $originalPdfPath) {
-                if (Storage::disk('local')->exists($restoredPdfPath)) {
-                    Storage::disk('local')->move($restoredPdfPath, $originalPdfPath);
-                }
-                if (Storage::disk('public')->exists($restoredPdfPath)) {
-                    Storage::disk('public')->move($restoredPdfPath, $originalPdfPath);
-                }
-            }
-            return redirect()->route('elabel.bpkb-deleted.index')->with('error', 'Gagal mengembalikan data BPKB: ' . $e->getMessage());
-        }
-
-        ElabelActivityLog::create([
-            'user_id'        => Auth::id() ?: 1,
-            'action'         => 'restore',
-            'module'         => 'BPKB Keluar',
-            'description'    => 'Mengembalikan BPKB ' . ($item->plate_number ?? '-') . ' dari BPKB keluar ke katalog BPKB aktif.',
-            'reference_type' => 'bpkb',
-            'reference_id'   => $restoredBpkb->id,
-            'ip_address'     => $request->ip(),
-            'user_agent'     => $request->userAgent(),
-            'new_data'       => json_encode($restoredBpkb->toArray()),
-            'created_at'     => now(),
-        ]);
-
-        return redirect()->route('elabel.bpkb.index')->with('success', 'Data BPKB berhasil dikembalikan ke katalog aktif. Riwayat keluar tetap tersimpan untuk audit.');
-    }
-
-    private function restoreBpkbPdfPath(?string $currentPath): ?string
-    {
-        if (empty($currentPath) || str_starts_with($currentPath, 'elabel/bpkb/')) {
-            return $currentPath;
-        }
-
-        $filename = basename($currentPath);
-        $targetPath = 'elabel/bpkb/' . $filename;
-
-        if (Storage::disk('local')->exists($currentPath) && !Storage::disk('local')->exists($targetPath)) {
-            Storage::disk('local')->move($currentPath, $targetPath);
-            return $targetPath;
-        }
-
-        if (Storage::disk('public')->exists($currentPath) && !Storage::disk('public')->exists($targetPath)) {
-            Storage::disk('public')->move($currentPath, $targetPath);
-            return $targetPath;
-        }
-
-        return $currentPath;
+        $request->validate(['restore_note' => ['nullable', 'string', 'max:255']]);
+        return $this->changeArchive(fn () => app(BpkbArchiveService::class)
+            ->restore($id, trim((string) $request->input('restore_note')) ?: null), 'BPKB berhasil dipulihkan.');
     }
 
     public function destroy(int $id): RedirectResponse
     {
-        $item = ElabelBpkbDelete::find($id);
-        if (!$item) {
-            return redirect()->route('elabel.bpkb-deleted.index')->with('error', 'Data BPKB keluar tidak ditemukan.');
+        return $this->changeArchive(fn () => app(BpkbArchiveService::class)->destroy($id), 'Arsip BPKB dihapus permanen.');
+    }
+
+    private function changeArchive(callable $action, string $message): RedirectResponse
+    {
+        try {
+            $action();
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (\RuntimeException $e) {
+            report($e);
+            return back()->with('error', 'Perubahan dibatalkan. Periksa referensi BPKB dan berkas terkait.');
         }
-
-        if ($item->pdf_path && !$item->isRestored()) {
-            if (Storage::disk('local')->exists($item->pdf_path)) {
-                Storage::disk('local')->delete($item->pdf_path);
-            }
-            if (Storage::disk('public')->exists($item->pdf_path)) {
-                Storage::disk('public')->delete($item->pdf_path);
-            }
-        }
-
-        if ($item->support_doc_path && !ElabelLoan::where('ba_pinjam_path', $item->support_doc_path)->exists()) {
-            if (Storage::disk('local')->exists($item->support_doc_path)) {
-                Storage::disk('local')->delete($item->support_doc_path);
-            }
-            if (Storage::disk('public')->exists($item->support_doc_path)) {
-                Storage::disk('public')->delete($item->support_doc_path);
-            }
-        }
-
-        $item->delete();
-
-        ElabelActivityLog::create([
-            'user_id'     => Auth::id() ?: 1,
-            'action'      => 'delete',
-            'module'      => 'BPKB Keluar',
-            'description' => 'Menghapus permanen riwayat BPKB keluar ' . ($item->plate_number ?? '-') . '.',
-            'created_at'  => now(),
-        ]);
-
-        return redirect()->route('elabel.bpkb-deleted.index')->with('success', 'Data BPKB keluar berhasil dihapus permanen.');
+        return redirect()->route('elabel.bpkb-deleted.index')->with('success', $message);
     }
 
     public function viewPdf(int $id)
@@ -239,8 +118,6 @@ class ElabelBpkbDeletedController extends Controller implements HasMiddleware
             return redirect()->back()->with('error', 'File PDF tidak ditemukan.');
         }
 
-
-
         $fullPath = app(BpkbFileService::class)->resolvePdf($item->pdf_path);
 
         if (!$fullPath) {
@@ -248,6 +125,7 @@ class ElabelBpkbDeletedController extends Controller implements HasMiddleware
         }
 
         return response()->file($fullPath, [
+            'Cache-Control' => 'private, no-store',
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="bpkb-keluar-' . $id . '.pdf"',
         ]);
@@ -259,8 +137,6 @@ class ElabelBpkbDeletedController extends Controller implements HasMiddleware
         if (!$item || !$item->support_doc_path) {
             return redirect()->back()->with('error', 'Dokumen pendukung tidak ditemukan.');
         }
-
-
 
         $fullPath = app(BpkbFileService::class)->resolveSupportDocument($item->support_doc_path);
 

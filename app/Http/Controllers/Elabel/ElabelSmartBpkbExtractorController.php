@@ -287,7 +287,7 @@ class ElabelSmartBpkbExtractorController extends Controller implements HasMiddle
                     continue;
                 }
 
-                $bpkb = ElabelBpkb::find($bpkbId);
+                $bpkb = ElabelBpkb::active()->lockForUpdate()->find($bpkbId);
                 if (!$bpkb || $bpkb->status === 'Dihapus') {
                     $failedCount++;
                     continue;

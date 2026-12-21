@@ -85,7 +85,7 @@ class ElabelAccessControlTest extends TestCase
         ]);
 
         $response = $this->actingAs($adminUser)->get(route('elabel.dashboard'));
-        $this->assertNotEquals(route('home'), $response->headers->get('Location'));
+        $response->assertOk();
 
         // Dynamic types tetap khusus Superadmin
         $typesResponse = $this->actingAs($adminUser)->get(route('elabel.dynamic.types.index'));
@@ -101,9 +101,9 @@ class ElabelAccessControlTest extends TestCase
         ]);
 
         $response = $this->actingAs($superadmin)->get(route('elabel.dashboard'));
-        $this->assertNotEquals(route('home'), $response->headers->get('Location'));
+        $response->assertOk();
 
         $typesResponse = $this->actingAs($superadmin)->get(route('elabel.dynamic.types.index'));
-        $this->assertNotEquals(route('home'), $typesResponse->headers->get('Location'));
+        $typesResponse->assertOk();
     }
 }

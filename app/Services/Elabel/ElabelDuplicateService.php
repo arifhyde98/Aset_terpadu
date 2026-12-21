@@ -17,7 +17,7 @@ class ElabelDuplicateService
      */
     public function getDuplicateBpkbList(): array
     {
-        $bpkbs = ElabelBpkb::with('opdSipat')->get();
+        $bpkbs = ElabelBpkb::active()->with('opdSipat')->get();
         $duplicates = [];
         
         $groups = [];
@@ -96,10 +96,13 @@ class ElabelDuplicateService
     public function mergeBpkb(int $originalId, int $duplicateId): bool
     {
         return DB::transaction(function () use ($originalId, $duplicateId) {
-            $original = ElabelBpkb::find($originalId);
-            $duplicate = ElabelBpkb::find($duplicateId);
-
-            if (!$original || !$duplicate) return false;
+            if ($originalId === $duplicateId) return false;
+            $records = ElabelBpkb::active()->whereKey([$originalId, $duplicateId])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $original = $records->get($originalId);
+            $duplicate = $records->get($duplicateId);
+            if (!$original || !$duplicate || !$original->availableForLoan() || !$duplicate->availableForLoan()
+                || \App\Models\Elabel\ElabelBpkbDelete::where('bpkb_id', $duplicateId)->exists()) return false;
 
             // 1. Pindahkan riwayat request scan / loan
             ElabelLoan::where('bpkb_id', $duplicateId)->update(['bpkb_id' => $originalId]);

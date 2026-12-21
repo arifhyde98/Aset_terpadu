@@ -169,7 +169,7 @@
                                         </a>
                                     @endif
 
-                                    @if(!($loan->isPhysicalLoan() && $loan->status === 'Dipinjam'))
+                                    @if(!$loan->isPhysicalLoan())
                                         <form action="{{ route('elabel.peminjaman.destroy', $loan->id) }}" method="POST" class="d-inline delete-confirm">
                                             @csrf
                                             @method('DELETE')

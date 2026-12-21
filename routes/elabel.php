@@ -46,7 +46,7 @@ Route::prefix('elabel')->name('elabel.')->middleware(['auth', 'role:superadmin,a
     Route::get('bpkb-deleted/export', [\App\Http\Controllers\Elabel\ElabelBpkbDeletedController::class, 'export'])->name('bpkb-deleted.export');
     Route::get('bpkb-deleted/{id}', [\App\Http\Controllers\Elabel\ElabelBpkbDeletedController::class, 'show'])->name('bpkb-deleted.show');
     Route::post('bpkb-deleted/{id}/restore', [\App\Http\Controllers\Elabel\ElabelBpkbDeletedController::class, 'restore'])->name('bpkb-deleted.restore');
-    Route::delete('bpkb-deleted/{id}', [\App\Http\Controllers\Elabel\ElabelBpkbDeletedController::class, 'destroy'])->name('bpkb-deleted.destroy');
+    Route::delete('bpkb-deleted/{id}', [\App\Http\Controllers\Elabel\ElabelBpkbDeletedController::class, 'destroy'])->middleware('role:superadmin')->name('bpkb-deleted.destroy');
     Route::get('bpkb-deleted/{id}/view-pdf', [\App\Http\Controllers\Elabel\ElabelBpkbDeletedController::class, 'viewPdf'])->name('bpkb-deleted.view-pdf');
     Route::get('bpkb-deleted/{id}/view-doc', [\App\Http\Controllers\Elabel\ElabelBpkbDeletedController::class, 'viewSupportDoc'])->name('bpkb-deleted.view-doc');
 

@@ -33,7 +33,7 @@ class ElabelBoxController extends Controller implements HasMiddleware
         $vehicleLabel = $this->vehicleLabel($vehicleType);
 
         $query = ElabelBox::withCount(['bpkbs' => function ($q) {
-            $q->whereNotIn('status', ['Dihapus', 'Dipinjam']);
+            $q->active();
         }])->with('years');
 
         if ($vehicleType !== null) {
@@ -129,7 +129,7 @@ class ElabelBoxController extends Controller implements HasMiddleware
             return redirect()->route('elabel.boxes.index')->with('error', 'Box BPKB tidak ditemukan.');
         }
 
-        $mergeCandidateCount = $box->bpkbs->count();
+        $mergeCandidateCount = $box->bpkbs()->active()->count();
         $mergeTargets = [];
         if ($mergeCandidateCount > 0 && $mergeCandidateCount <= self::MAX_BPKB_MERGE_SOURCE) {
             $mergeTargets = $this->availableMergeTargets($box, $id);
@@ -171,24 +171,28 @@ class ElabelBoxController extends Controller implements HasMiddleware
             return redirect()->route('elabel.boxes.show', $id)->with('error', 'Penggabungan hanya bisa dilakukan jika tahun box sumber sudah tercakup di box tujuan.');
         }
 
-        $sourceCount = ElabelBpkb::where('box_id', $id)->whereNotIn('status', ['Dihapus', 'Dipinjam'])->count();
-        if ($sourceCount === 0) {
-            return redirect()->route('elabel.boxes.show', $id)->with('error', 'Box sumber tidak memiliki data BPKB aktif untuk digabung.');
-        }
-
-        if ($sourceCount > self::MAX_BPKB_MERGE_SOURCE) {
-            return redirect()->route('elabel.boxes.show', $id)->with('error', 'Box hanya bisa digabung jika berisi maksimal ' . self::MAX_BPKB_MERGE_SOURCE . ' BPKB.');
-        }
-
-        DB::transaction(function () use ($id, $targetId, $sourceBox, $targetBox) {
+        $merged = DB::transaction(function () use ($id, $targetId) {
+            $boxes = ElabelBox::whereKey([$id, $targetId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $sourceBox = $boxes->get($id);
+            $targetBox = $boxes->get($targetId);
+            if (!$sourceBox || !$targetBox || $sourceBox->vehicle_type !== $targetBox->vehicle_type
+                || !$this->canMergeIntoTarget($id, $targetId)) return false;
+            $items = ElabelBpkb::active()->whereIn('box_id', [$id, $targetId])
+                ->orderBy('id')->lockForUpdate()->get(['box_id']);
+            $sourceCount = $items->where('box_id', $id)->count();
+            if (!$sourceCount || $sourceCount > self::MAX_BPKB_MERGE_SOURCE || $items->count() > ElabelBox::CAPACITY) {
+                return false;
+            }
+            // Induk arsip mengikuti box tujuan, snapshot keluar tetap menyimpan box asal.
             ElabelBpkb::where('box_id', $id)->update(['box_id' => $targetId]);
-
             $this->mergeBoxYears($id, $targetId);
             ElabelBoxYear::where('box_id', $id)->delete();
             $sourceBox->delete();
 
             $this->logActivity('delete', 'Box BPKB', 'Menggabungkan box ' . $sourceBox->box_code . ' ke box ' . $targetBox->box_code . '.', 'boxes', $targetId);
-        });
+            return true;
+        }, 3);
+        if (!$merged) return back()->with('error', 'Periksa tahun, batas 25 BPKB sumber dan kapasitas 55 termasuk pinjaman.');
 
         return redirect()->route('elabel.boxes.show', $targetId)->with('success', 'Box ' . $sourceBox->box_code . ' berhasil digabung ke box ' . $targetBox->box_code . '.');
     }
@@ -212,14 +216,20 @@ class ElabelBoxController extends Controller implements HasMiddleware
 
     public function destroy(int $id): RedirectResponse
     {
-        $box = ElabelBox::find($id);
+        return DB::transaction(fn () => $this->destroyLocked($id));
+    }
+
+    private function destroyLocked(int $id): RedirectResponse
+    {
+        $box = ElabelBox::lockForUpdate()->find($id);
         if (!$box) {
             return redirect()->route('elabel.boxes.index')->with('error', 'Box BPKB tidak ditemukan.');
         }
 
-        $count = ElabelBpkb::where('box_id', $id)->count();
-        if ($count > 0) {
-            return redirect()->route('elabel.boxes.index')->with('error', 'Box BPKB tidak bisa dihapus karena masih berisi ' . $count . ' data BPKB.');
+        $counts = ElabelBpkb::where('box_id', $id)->get(['status'])->countBy('status');
+        if ($counts->isNotEmpty()) {
+            return back()->with('error', sprintf('Box masih berisi %d tersedia, %d dipinjam dan %d arsip keluar.',
+                $counts->get('Tersedia', 0), $counts->get('Dipinjam', 0), $counts->get('Dihapus', 0)));
         }
 
         ElabelBoxYear::where('box_id', $id)->delete();
@@ -293,16 +303,17 @@ class ElabelBoxController extends Controller implements HasMiddleware
     private function availableMergeTargets(ElabelBox $sourceBox, int $sourceId): array
     {
         $targets = ElabelBox::withCount(['bpkbs' => function ($q) {
-            $q->whereNotIn('status', ['Dihapus', 'Dipinjam']);
+            $q->active();
         }])
             ->where('vehicle_type', $sourceBox->vehicle_type)
             ->where('id', '!=', $sourceId)
             ->orderBy('box_code', 'asc')
             ->get();
 
+        $sourceCount = $sourceBox->bpkbs()->active()->count();
         $result = [];
         foreach ($targets as $target) {
-            if ($this->canMergeIntoTarget($sourceId, $target->id)) {
+            if ($target->bpkbs_count + $sourceCount <= ElabelBox::CAPACITY && $this->canMergeIntoTarget($sourceId, $target->id)) {
                 $result[] = $target;
             }
         }

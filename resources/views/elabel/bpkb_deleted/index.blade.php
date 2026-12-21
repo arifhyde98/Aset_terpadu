@@ -140,6 +140,7 @@
                                         </form>
                                     @endif
 
+                                    @if(auth()->user()->role === \App\Enums\UserRole::SUPERADMIN && !$item->isRestored())
                                     <form action="{{ route('elabel.bpkb-deleted.destroy', $item->id) }}" method="POST" class="d-inline delete-confirm">
                                         @csrf
                                         @method('DELETE')
@@ -147,6 +148,7 @@
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

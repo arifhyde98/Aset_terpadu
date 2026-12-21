@@ -3,6 +3,7 @@
 namespace App\Models\Elabel;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -56,6 +57,25 @@ class ElabelBpkb extends Model
         'input_by',
         'sipat_opd_id',
     ];
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where($this->qualifyColumn('status'), '!=', 'Dihapus');
+    }
+
+    public function scopeSamePlateYear(Builder $query, string $plate, int $year): Builder
+    {
+        return $query->whereRaw('UPPER(TRIM(plate_number)) = ?', [strtoupper(trim($plate))])
+            ->where('year', $year);
+    }
+
+    /** Call only after locking the catalog row. */
+    public function availableForLoan(): bool
+    {
+        return $this->status === 'Tersedia' && !$this->loans()
+            ->where('loan_type', 'pinjam_fisik')->where('status', 'Dipinjam')
+            ->lockForUpdate()->first();
+    }
 
     public function opd(): BelongsTo
     {
