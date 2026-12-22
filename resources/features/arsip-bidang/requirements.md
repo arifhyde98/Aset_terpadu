@@ -1,6 +1,6 @@
 # Spesifikasi final Manajemen Arsip Terpadu
 
-**Status** Siap menjadi acuan implementasi. Kotak kosong menandakan pekerjaan yang belum dibuktikan. Mulai dari [paket A0 dalam panduan eksekusi](../../../docs/elabel/eksekusi-arsip-bidang.md). [Keputusan lingkup dan struktur menu](../../../docs/elabel/rancangan-arsip-bidang.md) tetap berlaku.
+**Status** Implementasi A0–A5 telah diaudit secara independen ([laporan audit A0–A5](../../../docs/elabel/audit-arsip-bidang-a0-a5.md)). **Aktivasi pilot Bidang Aset dan Paket A6 ditahan** sampai tahap perbaikan [A5.1 — Hardening A0–A5](../../../docs/elabel/hardening-arsip-bidang-a5.1.md) lulus audit independen. Kotak kosong menandakan pekerjaan yang belum dibuktikan. Urutan utama tetap merujuk pada [panduan eksekusi](../../../docs/elabel/eksekusi-arsip-bidang.md) dan [keputusan lingkup dan struktur menu](../../../docs/elabel/rancangan-arsip-bidang.md).
 
 ## 1. Hasil yang dituju
 

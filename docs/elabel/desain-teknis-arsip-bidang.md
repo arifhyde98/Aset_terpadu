@@ -1,6 +1,6 @@
 # Desain teknis restrukturisasi Arsip Dinamis
 
-Dokumen ini mendampingi [spesifikasi fungsi](../../resources/features/arsip-bidang/requirements.md) dan [paket kerja](eksekusi-arsip-bidang.md). Seluruh nama baru di bawah adalah target implementasi. Acuan awal ialah commit 57231d8, [migration dinamis](../../database/migrations/2026_09_02_000001_create_dynamic_archives_tables.php) dan [rute eLABEL](../../routes/elabel.php). Bandingkan skema aktual lingkungan tujuan sebelum menulis migration.
+Dokumen ini mendampingi [spesifikasi fungsi](../../resources/features/arsip-bidang/requirements.md), [paket kerja](eksekusi-arsip-bidang.md), [laporan audit A0–A5](audit-arsip-bidang-a0-a5.md), dan [rancangan hardening A5.1](hardening-arsip-bidang-a5.1.md). Seluruh nama baru di bawah adalah target implementasi. Acuan awal ialah commit 57231d8, [migration dinamis](../../database/migrations/2026_09_02_000001_create_dynamic_archives_tables.php) dan [rute eLABEL](../../routes/elabel.php). Bandingkan skema aktual lingkungan tujuan sebelum menulis migration.
 
 ## Peta kode
 

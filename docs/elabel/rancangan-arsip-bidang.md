@@ -7,8 +7,10 @@
 | [Spesifikasi fitur](../../resources/features/arsip-bidang/requirements.md) | Cerita pengguna, alur, kriteria penerimaan dan pemetaan 32 submenu ke rute |
 | [Desain teknis](desain-teknis-arsip-bidang.md) | ERD, kontrak migration, tanggung jawab kelas, transaksi, file dan cache |
 | [Panduan eksekusi](eksekusi-arsip-bidang.md) | Urutan A0–A9, tes penerimaan, bukti, rilis dan pemulihan |
+| [Laporan Audit A0–A5](audit-arsip-bidang-a0-a5.md) | Hasil audit independen A0–A5 (keputusan tahan aktivasi & A6) |
+| [Rancangan Hardening A5.1](hardening-arsip-bidang-a5.1.md) | Rancangan perbaikan A5.1-A s/d A5.1-D sebelum pilot Bidang Aset & A6 |
 
-**Keputusan arsitektur.** Restrukturisasi Arsip Dinamis menjadi fondasi arsip umum di dalam SIPAT. Tidak ada aplikasi kedua. Sasaran awal ialah uji coba di Bidang Aset setelah A0–A5 lulus. Perluasan ke satu SKPD menunggu A9. Pemberkasan, stock opname, versi dokumen dan evaluasi retensi ditempatkan di halaman yang sudah direncanakan.
+**Keputusan arsitektur.** Restrukturisasi Arsip Dinamis menjadi fondasi arsip umum di dalam SIPAT. Tidak ada aplikasi kedua. Sasaran awal ialah uji coba di Bidang Aset setelah A0–A5 dan tahap perbaikan [A5.1](hardening-arsip-bidang-a5.1.md) lulus audit independen. Perluasan ke satu SKPD menunggu A9. Pemberkasan, stock opname, versi dokumen dan evaluasi retensi ditempatkan di halaman yang sudah direncanakan.
 
 | Tahap di dokumen ini | Paket kerja |
 |---|---|
