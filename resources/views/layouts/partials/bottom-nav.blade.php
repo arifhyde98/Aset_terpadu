@@ -2,6 +2,7 @@
     $isSipatActive = request()->routeIs('sipat.*') || (request()->routeIs('master.*') && !request()->routeIs('master.opd-mapping.*')) || (request()->routeIs('activities.*') && request('module') === 'sipat');
     $isErandisActive = request()->routeIs('erandis.*', 'vehicles.*', 'vehicle-types.*', 'opds.*', 'sub-opds.*', 'master.opd-mapping.*', 'maintenance.*', 'reports.*') || (request()->routeIs('activities.*') && request('module') !== 'sipat');
     $isElabelActive = request()->routeIs('elabel.*');
+    $isArchiveModuleActive = $isElabelActive && !request()->routeIs('elabel.dashboard');
 @endphp
 <!-- Bottom Navigation for Mobile -->
 <nav class="bottom-nav d-md-none" aria-label="Mobile Navigation">
@@ -25,10 +26,10 @@
         </a>
         
         @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
-        <!-- 4. eLABEL (Digital Arsip & Box) -->
-        <a href="{{ route('elabel.dashboard') }}" class="bottom-nav-item nav-item-elabel {{ $isElabelActive ? 'active' : '' }}">
+        <!-- 4. eLABEL (Digital Dokumen & Box) -->
+        <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="bottom-nav-item nav-item-elabel {{ $isElabelActive ? 'active' : '' }}">
             <i class="bi bi-archive{{ $isElabelActive ? '-fill' : '' }}"></i>
-            <span>eLABEL</span>
+            <span>Arsip</span>
         </a>
         @endif
         
@@ -121,13 +122,13 @@
                 </div>
                 @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
                 <div class="col-6">
-                    <a href="{{ route('elabel.dashboard') }}" class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dashboard') ? 'active-elabel' : '' }}">
+                    <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dashboard') ? 'active-elabel' : '' }}">
                         <div class="dash-icon-box bg-success bg-opacity-10 text-success rounded-2 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
                             <i class="bi bi-box-seam-fill"></i>
                         </div>
                         <div class="lh-1 text-truncate">
-                            <span class="d-block fw-bold small text-dark">eLABEL</span>
-                            <small class="text-secondary" style="font-size: 0.65rem;">Arsip & Box</small>
+                            <span class="d-block fw-bold small text-dark">Dashboard Arsip</span>
+                            <small class="text-secondary" style="font-size: 0.65rem;">Dokumen & Box</small>
                         </div>
                     </a>
                 </div>
@@ -210,93 +211,33 @@
             </div>
 
             @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
-            <!-- 4. MODUL ELABEL (Digital Arsip & Box) -->
+            <!-- 4. MODUL ELABEL (Digital Dokumen & Box) -->
             <div class="accordion-item border rounded-3 mb-2 overflow-hidden module-item-elabel">
                 <h2 class="accordion-header" id="headingMobileElabel">
-                    <button class="accordion-button py-2.5 px-3 {{ $isElabelActive ? '' : 'collapsed' }}" type="button" data-bs-toggle="collapse" data-bs-target="#collapseMobileElabel" aria-expanded="{{ $isElabelActive ? 'true' : 'false' }}">
+                    <button class="accordion-button py-2.5 px-3 {{ $isArchiveModuleActive ? '' : 'collapsed' }}" type="button" data-bs-toggle="collapse" data-bs-target="#collapseMobileElabel" aria-expanded="{{ $isArchiveModuleActive ? 'true' : 'false' }}">
                         <div class="d-flex align-items-center gap-2">
                             <span class="badge bg-info text-white rounded-pill p-1.5"><i class="bi bi-archive-fill"></i></span>
                             <div class="lh-1">
-                                <span class="fw-bold fs-6 text-dark d-block">MODUL ELABEL</span>
-                                <small class="text-secondary" style="font-size: 0.68rem;">BPKB, Sertifikat & Box Arsip</small>
+                                <span class="fw-bold fs-6 text-dark d-block">MANAJEMEN ARSIP</span>
+                                <small class="text-secondary" style="font-size: 0.68rem;">Katalog, box, layanan & digitalisasi</small>
                             </div>
                         </div>
                     </button>
                 </h2>
-                <div id="collapseMobileElabel" class="accordion-collapse collapse {{ $isElabelActive ? 'show' : '' }}" data-bs-parent="#mobileModulesAccordion">
+                <div id="collapseMobileElabel" class="accordion-collapse collapse {{ $isArchiveModuleActive ? 'show' : '' }}" data-bs-parent="#mobileModulesAccordion">
                     <div class="accordion-body p-2 bg-light bg-opacity-50">
                         <div class="list-group list-group-flush rounded-2 overflow-hidden border-0">
-                            <!-- BPKB -->
-                            <div class="text-muted fw-bold px-2 pt-1 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">Dokumen BPKB</div>
-                            <a href="{{ route('elabel.bpkb.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb') || (Request::is('elabel/bpkb/*') && !Request::is('elabel/bpkb-deleted*')) ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-card-checklist me-2 text-primary"></i> Katalog BPKB
-                            </a>
-                            <a href="{{ route('elabel.peminjaman.index', ['loan_type' => 'pinjam_fisik']) }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/peminjaman*') && request('loan_type') === 'pinjam_fisik' ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-arrow-left-right me-2 text-warning"></i> BPKB Dipinjamkan
-                            </a>
-                            <a href="{{ route('elabel.bpkb-deleted.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb-deleted*') ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-box-arrow-right me-2 text-danger"></i> BPKB Keluar
-                            </a>
-                            <a href="{{ route('elabel.boxes.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/boxes*') ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-box-seam me-2 text-primary"></i> Box BPKB
-                            </a>
-
-                            <!-- Sertifikat -->
-                            <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">Sertifikat Tanah</div>
-                            <a href="{{ route('elabel.sertifikat.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/sertifikat') || (Request::is('elabel/sertifikat/*') && !Request::is('elabel/sertifikat-boxes*')) ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-patch-check-fill me-2 text-success"></i> Katalog Sertifikat
-                            </a>
-                            <a href="{{ route('elabel.sertifikat-boxes.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/sertifikat-boxes*') ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-archive me-2 text-success"></i> Box Sertifikat Tanah
-                            </a>
-
-                            <!-- Surat & Layanan -->
-                            <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">Surat Penyerahan & Layanan</div>
-                            <a href="{{ route('elabel.surat-penyerahan.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/surat-penyerahan') || (Request::is('elabel/surat-penyerahan/*') && !Request::is('elabel/surat-penyerahan-boxes*')) ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-file-earmark-text me-2 text-warning"></i> Surat Penyerahan
-                            </a>
-                            <a href="{{ route('elabel.surat-penyerahan-boxes.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/surat-penyerahan-boxes*') ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-folder2-open me-2 text-warning"></i> Box Surat Penyerahan
-                            </a>
-                            <a href="{{ route('elabel.peminjaman.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/peminjaman*') ? 'active-sub-elabel' : '' }}">
-                                <i class="bi bi-clock-history me-2 text-info"></i> Request Scan & Pinjam
-                            </a>
-
-                            @if(!empty($sidebarDynamicArchiveTypes) && $sidebarDynamicArchiveTypes->isNotEmpty())
-                                @foreach($sidebarDynamicArchiveTypes as $type)
-                                    @php
-                                        $currentTypeId = request('type_id') ?? (isset($item) && $item instanceof \App\Models\Elabel\Dynamic\ArchiveItem ? $item->archive_type_id : (isset($box) && $box instanceof \App\Models\Elabel\Dynamic\ArchiveBox ? $box->archive_type_id : null));
-                                        $isThisTypeActive = (Request::is('elabel/dynamic/items*') && $currentTypeId == $type->id)
-                                                         || (Request::is('elabel/dynamic/boxes*') && $currentTypeId == $type->id);
-                                        $badgeColor = in_array($type->warna_badge, ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'dark']) ? $type->warna_badge : 'primary';
-                                        $iconClass = !empty($type->icon) ? $type->icon : 'bi-folder2';
-                                    @endphp
-                                    <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">{{ $type->nama }}</div>
-                                    <a href="{{ route('elabel.dynamic.items.index', ['type_id' => $type->id]) }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/dynamic/items*') && $currentTypeId == $type->id ? 'active-sub-elabel' : '' }}">
-                                        <i class="bi {{ $iconClass }} me-2 text-{{ $badgeColor }}"></i> Katalog {{ $type->kode ?: 'Berkas' }}
-                                    </a>
-                                    <a href="{{ route('elabel.dynamic.boxes.index', ['type_id' => $type->id]) }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/dynamic/boxes*') && $currentTypeId == $type->id ? 'active-sub-elabel' : '' }}">
-                                        <i class="bi bi-box-seam me-2 text-{{ $badgeColor }}"></i> Box {{ $type->kode ?: 'Arsip' }}
+                            @foreach($archiveGroups as $group)
+                                <div class="text-muted fw-bold px-2 pt-2 pb-1 small text-uppercase">
+                                    <i class="bi {{ $group['icon'] }} me-1 text-info"></i> {{ $group['title'] }}
+                                </div>
+                                @foreach($group['links'] as $link)
+                                    <a href="{{ $link['url'] }}" @if($link['active']) aria-current="page" @endif
+                                       class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ $link['active'] ? 'active-sub-elabel' : '' }}">
+                                        <i class="bi {{ $link['icon'] }} me-2"></i> {{ $link['label'] }}
                                     </a>
                                 @endforeach
-                            @endif
-
-                            <!-- Pengaturan Arsip Dinamis (Hanya Superadmin) -->
-                            @if(auth()->check() && auth()->user()?->role === \App\Enums\UserRole::SUPERADMIN)
-                                <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">Pengaturan Arsip Dinamis</div>
-                                <a href="{{ route('elabel.dynamic.types.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/dynamic/types*') ? 'active-sub-elabel' : '' }}">
-                                    <i class="bi bi-sliders me-2 text-success"></i> Master Kategori & Form
-                                </a>
-                                <a href="{{ route('elabel.dynamic.items.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/dynamic/items*') && !request()->filled('type_id') && empty($currentTypeId) ? 'active-sub-elabel' : '' }}">
-                                    <i class="bi bi-folder2-open me-2 text-primary"></i> Semua Berkas
-                                </a>
-                                <a href="{{ route('elabel.dynamic.boxes.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/dynamic/boxes*') && !request()->filled('type_id') && empty($currentTypeId) ? 'active-sub-elabel' : '' }}">
-                                    <i class="bi bi-box-seam me-2 text-warning"></i> Manajemen Box
-                                </a>
-                                <a href="{{ route('elabel.dynamic.loans.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/dynamic/loans*') ? 'active-sub-elabel' : '' }}">
-                                    <i class="bi bi-arrow-left-right me-2 text-info"></i> Layanan Peminjaman
-                                </a>
-                            @endif
+                            @endforeach
                         </div>
                     </div>
                 </div>
@@ -307,7 +248,7 @@
             <div class="accordion-item border rounded-3 mb-3 overflow-hidden">
                 <h2 class="accordion-header" id="headingMobileSystem">
                     @php
-                        $isMasterMobileActive = request()->routeIs('opds.*', 'sub-opds.*', 'master.wilayah.*', 'status-proses.*', 'vehicle-types.*', 'master.import.*', 'elabel.dynamic.types.*');
+                        $isMasterMobileActive = request()->routeIs('opds.*', 'sub-opds.*', 'master.wilayah.*', 'status-proses.*', 'vehicle-types.*', 'master.import.*');
                         $isSystemActive = request()->routeIs('users.*', 'settings.*', 'reports.settings.*', 'settings.reports.*', 'master.kop-settings.*') || (request()->routeIs('activities.*') && request('module') !== 'sipat');
                     @endphp
 
@@ -348,9 +289,11 @@
                                     <a href="{{ route('vehicle-types.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ request()->routeIs('vehicle-types.*') ? 'active rounded' : '' }}">
                                         <i class="bi bi-car-front me-2 text-warning"></i> Jenis Kendaraan
                                     </a>
-                                    <a href="{{ route('elabel.dynamic.types.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ request()->routeIs('elabel.dynamic.types.*') ? 'active rounded' : '' }}">
-                                        <i class="bi bi-sliders me-2 text-warning"></i> Kategori Form Arsip
-                                    </a>
+                                    @if(auth()->user()->role === \App\Enums\UserRole::SUPERADMIN)
+                                        <a href="{{ route('elabel.dynamic.types.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ request()->routeIs('elabel.dynamic.types.*') ? 'active rounded' : '' }}">
+                                            <i class="bi bi-sliders me-2 text-warning"></i> Kategori Form Arsip
+                                        </a>
+                                    @endif
 
                                     <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">Integrasi & Import</div>
                                     <a href="{{ route('master.import.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ request()->routeIs('master.import.*') ? 'active rounded' : '' }}">

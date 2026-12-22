@@ -44,13 +44,9 @@ class AppServiceProvider extends ServiceProvider
         // Modul Bangunan KIB C Observer
         \App\Models\Bangunan::observe(\App\Observers\BangunanObserver::class);
 
-        // View Composer for Sidebar & Mobile Nav (Universal Dynamic Archive Types)
-        \Illuminate\Support\Facades\View::composer(
-            ['layouts.partials.sidebar', 'layouts.partials.bottom-nav'],
-            function ($view) {
-                $types = app(\App\Services\Elabel\DynamicArchiveService::class)->getActiveTypesForSidebar(auth()->user());
-                $view->with('sidebarDynamicArchiveTypes', $types);
-            }
-        );
+        \Illuminate\Support\Facades\View::composer('layouts.app', function ($view) {
+            $navigation = app(\App\Services\Elabel\ArchiveNavigation::class);
+            $view->with('archiveGroups', $navigation->groups(request(), $view->getData()));
+        });
     }
 }

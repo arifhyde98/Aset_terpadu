@@ -29,10 +29,10 @@
     <div class="sidebar-body px-2 py-3">
         <!-- 1. DASHBOARD UTAMA (COLLAPSIBLE GROUP FOR ALL 4 DASHBOARDS) -->
         <div class="module-group module-sipat mb-2">
-            <a class="module-header {{ Request::is('home') || Request::is('sipat/dashboard*') || Request::is('elabel/dashboard*') || Request::is('erandis/dashboard*') ? '' : 'collapsed' }}" 
+            <a class="module-header {{ Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'erandis/dashboard*') ? '' : 'collapsed' }}"
                data-bs-toggle="collapse" 
                data-bs-target="#moduleDashboardGroup" 
-               aria-expanded="{{ Request::is('home') || Request::is('sipat/dashboard*') || Request::is('elabel/dashboard*') || Request::is('erandis/dashboard*') ? 'true' : 'false' }}"
+               aria-expanded="{{ Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'erandis/dashboard*') ? 'true' : 'false' }}"
                data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="DASHBOARD UTAMA">
                 <div class="module-header-title">
                     <i class="bi bi-grid-1x2-fill module-icon text-primary"></i>
@@ -40,7 +40,7 @@
                 </div>
                 <i class="bi bi-chevron-down chevron-icon"></i>
             </a>
-            <div id="moduleDashboardGroup" class="collapse {{ Request::is('home') || Request::is('sipat/dashboard*') || Request::is('elabel/dashboard*') || Request::is('erandis/dashboard*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+            <div id="moduleDashboardGroup" class="collapse {{ Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'erandis/dashboard*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
                 <ul class="submenu-list py-1">
                     <li class="{{ Request::is('home') ? 'active' : '' }}">
                         <a href="{{ route('home') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Utama (Ringkasan Terpadu)">
@@ -56,9 +56,9 @@
                     </li>
                     @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
                     <li class="{{ Request::is('elabel/dashboard*') ? 'active' : '' }}">
-                        <a href="{{ route('elabel.dashboard') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard eLABEL">
+                        <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Arsip">
                             <i class="bi bi-box-seam-fill text-success"></i>
-                            <span>Dashboard eLABEL</span>
+                            <span>Dashboard Arsip</span>
                         </a>
                     </li>
                     @endif
@@ -287,222 +287,41 @@
             @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
             <!-- MODUL: ELABEL (Light Blue/Cyan Accent) -->
             <div class="module-group module-elabel">
-                <a class="module-header {{ Request::is('elabel*') ? '' : 'collapsed' }}" 
+                <a class="module-header {{ request()->routeIs('elabel.*') && !request()->routeIs('elabel.dashboard') ? '' : 'collapsed' }}"
                    data-bs-toggle="collapse" 
                    data-bs-target="#moduleElabel" 
-                   aria-expanded="{{ Request::is('elabel*') ? 'true' : 'false' }}"
-                   data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="ELABEL">
+                   aria-expanded="{{ request()->routeIs('elabel.*') && !request()->routeIs('elabel.dashboard') ? 'true' : 'false' }}"
+                   data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="Manajemen Arsip">
                     <div class="module-header-title">
                         <i class="bi bi-archive-fill module-icon text-info"></i>
                         <span class="module-name">MANAJEMEN ARSIP</span>
                     </div>
                     <i class="bi bi-chevron-down chevron-icon"></i>
                 </a>
-                <div id="moduleElabel" class="collapse {{ Request::is('elabel*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
-                    
-                    <!-- Nested Submenu 1: Dokumen BPKB -->
-                    @php
-                        $isBpkbPinjamFisikActive = Request::is('elabel/peminjaman*') && request('loan_type') === 'pinjam_fisik';
-                        $isBpkbGroupOpen = Request::is('elabel/bpkb*', 'elabel/boxes*') || $isBpkbPinjamFisikActive;
-                    @endphp
-                    <div class="nested-group">
-                        <a class="nested-header {{ $isBpkbGroupOpen ? '' : 'collapsed' }}"
-                           data-bs-toggle="collapse"
-                           href="#elabelSubBpkb"
-                           role="button"
-                           aria-expanded="{{ $isBpkbGroupOpen ? 'true' : 'false' }}">
-                            <span><i class="bi bi-card-heading me-1 text-primary"></i> DOKUMEN BPKB</span>
-                            <i class="bi bi-chevron-down nested-chevron"></i>
-                        </a>
-                        <div id="elabelSubBpkb" class="collapse {{ $isBpkbGroupOpen ? 'show' : '' }}">
-                            <ul class="submenu-list">
-                                <li class="{{ Request::is('elabel/bpkb') || Request::is('elabel/bpkb/*') && !Request::is('elabel/bpkb-deleted*') ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.bpkb.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Katalog BPKB Kendaraan">
-                                        <i class="bi bi-card-checklist"></i>
-                                        <span>Katalog BPKB</span>
-                                    </a>
-                                </li>
-                                <li class="{{ $isBpkbPinjamFisikActive ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.peminjaman.index', ['loan_type' => 'pinjam_fisik']) }}" data-bs-toggle="tooltip" data-bs-placement="right" title="BPKB Sedang Dipinjamkan (Fisik)">
-                                        <i class="bi bi-arrow-left-right"></i>
-                                        <span>BPKB Dipinjamkan</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('elabel/bpkb-deleted*') ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.bpkb-deleted.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="BPKB Keluar">
-                                        <i class="bi bi-box-arrow-right"></i>
-                                        <span>BPKB Keluar</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('elabel/boxes*') ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.boxes.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Box & Lokasi Rak BPKB">
-                                        <i class="bi bi-box-seam"></i>
-                                        <span>Box BPKB</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('elabel/bpkb-smart-extractor*') ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.bpkb.smart-extractor.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Smart BPKB PDF Folder Scanner">
-                                        <i class="bi bi-folder-symlink-fill text-info"></i>
-                                        <span>Smart Folder Scanner</span>
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
-
-                    <!-- Nested Submenu 2: Sertifikat Tanah -->
-                    <div class="nested-group">
-                        <a class="nested-header {{ Request::is('elabel/sertifikat*') ? '' : 'collapsed' }}"
-                           data-bs-toggle="collapse"
-                           href="#elabelSubSertifikat"
-                           role="button"
-                           aria-expanded="{{ Request::is('elabel/sertifikat*') ? 'true' : 'false' }}">
-                            <span><i class="bi bi-patch-check me-1 text-success"></i> SERTIFIKAT TANAH</span>
-                            <i class="bi bi-chevron-down nested-chevron"></i>
-                        </a>
-                        <div id="elabelSubSertifikat" class="collapse {{ Request::is('elabel/sertifikat*') ? 'show' : '' }}">
-                            <ul class="submenu-list">
-                                <li class="{{ Request::is('elabel/sertifikat') || Request::is('elabel/sertifikat/*') && !Request::is('elabel/sertifikat-boxes*') ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.sertifikat.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Katalog Sertifikat Tanah">
-                                        <i class="bi bi-patch-check-fill"></i>
-                                        <span>Katalog Sertifikat</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('elabel/sertifikat-boxes*') ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.sertifikat-boxes.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Box Sertifikat Tanah">
-                                        <i class="bi bi-archive"></i>
-                                        <span>Box Sertifikat Tanah</span>
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
-
-                    <!-- Nested Submenu 3: Surat Penyerahan & Layanan -->
-                    @php
-                        $isSuratGroupOpen = Request::is('elabel/surat-penyerahan*') || (Request::is('elabel/peminjaman*') && request('loan_type') !== 'pinjam_fisik');
-                    @endphp
-                    <div class="nested-group">
-                        <a class="nested-header {{ $isSuratGroupOpen ? '' : 'collapsed' }}"
-                           data-bs-toggle="collapse"
-                           href="#elabelSubSurat"
-                           role="button"
-                           aria-expanded="{{ $isSuratGroupOpen ? 'true' : 'false' }}">
-                            <span><i class="bi bi-folder-symlink me-1 text-warning"></i> SURAT PENYERAHAN</span>
-                            <i class="bi bi-chevron-down nested-chevron"></i>
-                        </a>
-                        <div id="elabelSubSurat" class="collapse {{ $isSuratGroupOpen ? 'show' : '' }}">
-                            <ul class="submenu-list">
-                                <li class="{{ Request::is('elabel/surat-penyerahan') || Request::is('elabel/surat-penyerahan/*') && !Request::is('elabel/surat-penyerahan-boxes*') ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.surat-penyerahan.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Surat Penyerahan Arsip">
-                                        <i class="bi bi-file-earmark-text"></i>
-                                        <span>Surat Penyerahan</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('elabel/surat-penyerahan-boxes*') ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.surat-penyerahan-boxes.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Box Surat Penyerahan">
-                                        <i class="bi bi-folder2-open"></i>
-                                        <span>Box Surat Penyerahan</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('elabel/peminjaman*') && request('loan_type') !== 'pinjam_fisik' ? 'active' : '' }}">
-                                    <a href="{{ route('elabel.peminjaman.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Peminjaman & Riwayat">
-                                        <i class="bi bi-clock-history"></i>
-                                        <span>Request Scan & Pinjam</span>
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
-
-                    <!-- Loop Otomatis: Menu & Submenu Mandiri per Kategori Arsip Dinamis (seperti BPKB & Sertifikat) -->
-                    @if(!empty($sidebarDynamicArchiveTypes) && $sidebarDynamicArchiveTypes->isNotEmpty())
-                        @foreach($sidebarDynamicArchiveTypes as $type)
-                            @php
-                                $currentTypeId = request('type_id') ?? (isset($item) && $item instanceof \App\Models\Elabel\Dynamic\ArchiveItem ? $item->archive_type_id : (isset($box) && $box instanceof \App\Models\Elabel\Dynamic\ArchiveBox ? $box->archive_type_id : null));
-                                $typeCollapseId = 'elabelSubDynamicType_' . $type->id;
-                                $isThisTypeActive = (Request::is('elabel/dynamic/items*') && $currentTypeId == $type->id)
-                                                 || (Request::is('elabel/dynamic/boxes*') && $currentTypeId == $type->id);
-                                $badgeColor = in_array($type->warna_badge, ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'dark']) ? $type->warna_badge : 'primary';
-                                $iconClass = !empty($type->icon) ? $type->icon : 'bi-folder2';
-                            @endphp
-                            <div class="nested-group">
-                                <a class="nested-header {{ $isThisTypeActive ? '' : 'collapsed' }}"
-                                   data-bs-toggle="collapse"
-                                   href="#{{ $typeCollapseId }}"
-                                   role="button"
-                                   aria-expanded="{{ $isThisTypeActive ? 'true' : 'false' }}">
-                                    <span><i class="bi {{ $iconClass }} me-1 text-{{ $badgeColor }}"></i> {{ strtoupper($type->nama) }}</span>
-                                    <i class="bi bi-chevron-down nested-chevron"></i>
-                                </a>
-                                <div id="{{ $typeCollapseId }}" class="collapse {{ $isThisTypeActive ? 'show' : '' }}">
-                                    <ul class="submenu-list">
-                                        <li class="{{ Request::is('elabel/dynamic/items*') && $currentTypeId == $type->id ? 'active' : '' }}">
-                                            <a href="{{ route('elabel.dynamic.items.index', ['type_id' => $type->id]) }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Katalog Berkas {{ $type->nama }}">
-                                                <i class="bi bi-folder2-open"></i>
-                                                <span>Katalog {{ $type->kode ?: 'Berkas' }}</span>
-                                            </a>
-                                        </li>
-                                        <li class="{{ Request::is('elabel/dynamic/boxes*') && $currentTypeId == $type->id ? 'active' : '' }}">
-                                            <a href="{{ route('elabel.dynamic.boxes.index', ['type_id' => $type->id]) }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Box Arsip {{ $type->nama }}">
-                                                <i class="bi bi-box-seam"></i>
-                                                <span>Box {{ $type->kode ?: 'Arsip' }}</span>
-                                            </a>
-                                        </li>
-                                    </ul>
-                                </div>
-                            </div>
-                        @endforeach
-                    @endif
-
-                    <!-- Nested Submenu Khusus Pengaturan: ARSIP DINAMIS (Hanya Superadmin) -->
-                    @if(auth()->check() && auth()->user()?->role === \App\Enums\UserRole::SUPERADMIN)
-                        @php
-                            $isDynamicSettingsActive = Request::is('elabel/dynamic/types*') 
-                                || Request::is('elabel/dynamic/loans*') 
-                                || (Request::is('elabel/dynamic/items*') && !request()->filled('type_id') && empty($currentTypeId))
-                                || (Request::is('elabel/dynamic/boxes*') && !request()->filled('type_id') && empty($currentTypeId));
-                        @endphp
+                <div id="moduleElabel" class="collapse {{ request()->routeIs('elabel.*') && !request()->routeIs('elabel.dashboard') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+                    @foreach($archiveGroups as $key => $group)
                         <div class="nested-group">
-                            <a class="nested-header {{ $isDynamicSettingsActive ? '' : 'collapsed' }}"
-                               data-bs-toggle="collapse"
-                               href="#elabelSubDynamicConfig"
-                               role="button"
-                               aria-expanded="{{ $isDynamicSettingsActive ? 'true' : 'false' }}">
-                                <span><i class="bi bi-sliders me-1 text-secondary"></i> ARSIP DINAMIS</span>
+                            <a class="nested-header {{ $group['active'] ? '' : 'collapsed' }}"
+                               data-bs-toggle="collapse" href="#archive-{{ $key }}" role="button"
+                               aria-controls="archive-{{ $key }}" aria-expanded="{{ $group['active'] ? 'true' : 'false' }}">
+                                <span><i class="bi {{ $group['icon'] }} me-1 text-info"></i> {{ $group['title'] }}</span>
                                 <i class="bi bi-chevron-down nested-chevron"></i>
                             </a>
-                            <div id="elabelSubDynamicConfig" class="collapse {{ $isDynamicSettingsActive ? 'show' : '' }}">
+                            <div id="archive-{{ $key }}" class="collapse {{ $group['active'] ? 'show' : '' }}">
                                 <ul class="submenu-list">
-                                    <li class="{{ Request::is('elabel/dynamic/types*') ? 'active' : '' }}">
-                                        <a href="{{ route('elabel.dynamic.types.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Master Kategori & Form Builder">
-                                            <i class="bi bi-sliders text-success"></i>
-                                            <span>Master Kategori & Form</span>
-                                        </a>
-                                    </li>
-                                    <li class="{{ Request::is('elabel/dynamic/items*') && !request()->filled('type_id') && empty($currentTypeId) ? 'active' : '' }}">
-                                        <a href="{{ route('elabel.dynamic.items.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Semua Berkas Arsip Dinamis">
-                                            <i class="bi bi-folder2-open text-primary"></i>
-                                            <span>Semua Berkas</span>
-                                        </a>
-                                    </li>
-                                    <li class="{{ Request::is('elabel/dynamic/boxes*') && !request()->filled('type_id') && empty($currentTypeId) ? 'active' : '' }}">
-                                        <a href="{{ route('elabel.dynamic.boxes.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Manajemen Seluruh Box Arsip Dinamis">
-                                            <i class="bi bi-box-seam text-warning"></i>
-                                            <span>Manajemen Box</span>
-                                        </a>
-                                    </li>
-                                    <li class="{{ Request::is('elabel/dynamic/loans*') ? 'active' : '' }}">
-                                        <a href="{{ route('elabel.dynamic.loans.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Layanan Peminjaman & Scan Digital">
-                                            <i class="bi bi-arrow-left-right text-info"></i>
-                                            <span>Layanan Peminjaman</span>
-                                        </a>
-                                    </li>
+                                    @foreach($group['links'] as $link)
+                                        <li class="{{ $link['active'] ? 'active' : '' }}">
+                                            <a href="{{ $link['url'] }}" data-bs-toggle="tooltip" data-bs-placement="right"
+                                               title="{{ $link['label'] }}" @if($link['active']) aria-current="page" @endif>
+                                                <i class="bi {{ $link['icon'] }}"></i>
+                                                <span>{{ $link['label'] }}</span>
+                                            </a>
+                                        </li>
+                                    @endforeach
                                 </ul>
                             </div>
                         </div>
-                    @endif
-
+                    @endforeach
                 </div>
             </div>
             @endif
@@ -510,7 +329,7 @@
             @if(auth()->check() && in_array(auth()->user()->role->value, ['superadmin', 'admin']))
                 <!-- MODUL: MASTER DATA TERPADU (Purple/Indigo Accent) -->
                 @php
-                    $isMasterActive = Request::is('opds*', 'sub-opds*', 'master-data/wilayah*', 'master-data/nama-aset*', 'master-data/status-proses*', 'vehicle-types*', 'master-data/import*', 'elabel/dynamic/types*');
+                    $isMasterActive = Request::is('opds*', 'sub-opds*', 'master-data/wilayah*', 'master-data/nama-aset*', 'master-data/status-proses*', 'vehicle-types*', 'master-data/import*');
                 @endphp
                 <div class="module-group module-master">
                     <a class="module-header {{ $isMasterActive ? '' : 'collapsed' }}" 
@@ -578,15 +397,15 @@
 
                         <!-- Submenu 3: Klasifikasi & Referensi -->
                         <div class="nested-group">
-                            <a class="nested-header {{ Request::is('master-data/nama-aset*', 'master-data/status-proses*', 'vehicle-types*', 'elabel/dynamic/types*') ? '' : 'collapsed' }}"
+                            <a class="nested-header {{ Request::is('master-data/nama-aset*', 'master-data/status-proses*', 'vehicle-types*') ? '' : 'collapsed' }}"
                                data-bs-toggle="collapse"
                                href="#masterSubKlasifikasi"
                                role="button"
-                               aria-expanded="{{ Request::is('master-data/nama-aset*', 'master-data/status-proses*', 'vehicle-types*', 'elabel/dynamic/types*') ? 'true' : 'false' }}">
+                               aria-expanded="{{ Request::is('master-data/nama-aset*', 'master-data/status-proses*', 'vehicle-types*') ? 'true' : 'false' }}">
                                 <span><i class="bi bi-tags me-1 text-warning"></i> KLASIFIKASI & JENIS</span>
                                 <i class="bi bi-chevron-down nested-chevron"></i>
                             </a>
-                            <div id="masterSubKlasifikasi" class="collapse {{ Request::is('master-data/nama-aset*', 'master-data/status-proses*', 'vehicle-types*', 'elabel/dynamic/types*') ? 'show' : '' }}">
+                            <div id="masterSubKlasifikasi" class="collapse {{ Request::is('master-data/nama-aset*', 'master-data/status-proses*', 'vehicle-types*') ? 'show' : '' }}">
                                 <ul class="submenu-list">
                                     <li class="{{ Request::is('master-data/nama-aset*') ? 'active' : '' }}">
                                         <a href="{{ route('master.nama-aset.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Master Nama Aset Tanah (KIB A)">
@@ -606,12 +425,14 @@
                                             <span>Jenis Kendaraan</span>
                                         </a>
                                     </li>
-                                    <li class="{{ Request::is('elabel/dynamic/types*') ? 'active' : '' }}">
-                                        <a href="{{ route('elabel.dynamic.types.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Master Kategori & Form Builder Arsip Dinamis">
-                                            <i class="bi bi-sliders"></i>
-                                            <span>Kategori Form Arsip</span>
-                                        </a>
-                                    </li>
+                                    @if(auth()->user()->role === \App\Enums\UserRole::SUPERADMIN)
+                                        <li class="{{ Request::is('elabel/dynamic/types*') ? 'active' : '' }}">
+                                            <a href="{{ route('elabel.dynamic.types.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Master Kategori & Form Builder Arsip Dinamis">
+                                                <i class="bi bi-sliders"></i>
+                                                <span>Kategori Form Arsip</span>
+                                            </a>
+                                        </li>
+                                    @endif
                                 </ul>
                             </div>
                         </div>

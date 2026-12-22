@@ -23,7 +23,7 @@
             </a>
             @if($isElabelAdmin ?? false)
             <a href="{{ route('elabel.dashboard') }}" class="btn btn-sm btn-outline-info fw-semibold border shadow-sm text-nowrap px-2.5 py-1.5">
-                <i class="bi bi-archive me-1"></i> Katalog eLABEL
+                <i class="bi bi-archive me-1"></i> Dashboard Arsip
             </a>
             @endif
             <a href="{{ route('erandis.dashboard') }}" class="btn btn-sm btn-outline-warning fw-semibold text-dark border shadow-sm text-nowrap px-2.5 py-1.5">

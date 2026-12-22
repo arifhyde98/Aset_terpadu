@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Dashboard eLABEL')
+@section('title', 'Dashboard Arsip')
 
 @section('content')
 <div class="container-fluid px-0">
@@ -11,10 +11,10 @@
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb mb-1 small">
                     <li class="breadcrumb-item"><a href="{{ route('home') }}" class="text-decoration-none text-secondary">SIPAT Terpadu</a></li>
-                    <li class="breadcrumb-item active text-navy fw-medium" aria-current="page">Dashboard eLABEL</li>
+                    <li class="breadcrumb-item active text-navy fw-medium" aria-current="page">Dashboard Arsip</li>
                 </ol>
             </nav>
-            <h4 class="fw-bold text-navy mb-0">Dashboard Manajemen Arsip (eLABEL)</h4>
+            <h4 class="fw-bold text-navy mb-0">Dashboard Arsip</h4>
         </div>
         <div class="action-toolbar d-flex flex-wrap gap-2">
             @if(in_array(auth()->user()->role->value, ['superadmin', 'admin']))
