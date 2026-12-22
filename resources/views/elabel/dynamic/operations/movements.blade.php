@@ -11,6 +11,7 @@
         <div class="col-12 col-lg-4">
             <form method="POST" action="{{ route('elabel.dynamic.movements.store') }}" class="card border-0 shadow-sm rounded-4 p-3">
                 @csrf
+                <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                 <h6 class="fw-bold text-navy mb-3">Catat Pemindahan</h6>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Dokumen Fisik</label>

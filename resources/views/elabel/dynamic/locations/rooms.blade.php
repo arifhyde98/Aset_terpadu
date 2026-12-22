@@ -13,6 +13,7 @@
         <div class="col-12 col-lg-4">
             <form method="POST" action="{{ route('elabel.dynamic.rooms.store') }}" class="card border-0 shadow-sm rounded-4 p-3">
                 @csrf
+                <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                 <h6 class="fw-bold text-navy mb-3">Tambah Ruangan</h6>
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Kode Ruangan</label>

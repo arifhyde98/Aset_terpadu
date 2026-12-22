@@ -43,8 +43,9 @@ class ArchiveGrantTest extends TestCase
         $petugasB = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
 
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
-        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Lain', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Lain', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id, $unitB->id]);
 
         $unitService = app(ArchiveUnitService::class);
         $unitService->syncMembers($unitA, [$petugasA->id], $superadmin);
@@ -63,7 +64,7 @@ class ArchiveGrantTest extends TestCase
             'nomor_dokumen' => 'RHS-001',
             'nama_dokumen' => 'Dokumen Rahasia Negara',
             'file' => UploadedFile::fake()->createWithContent('rahasia.pdf', self::PDF),
-        ], ['Accept' => 'application/json'])->assertCreated();
+        ], ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitA->id])->assertCreated();
 
         $item = ArchiveItem::findOrFail((int) $res->json('data.id'));
         $version = ArchiveAttachment::where('archive_item_id', $item->id)->firstOrFail();
@@ -84,6 +85,7 @@ class ArchiveGrantTest extends TestCase
 
         // 2. Non-Superadmin tidak boleh mengatur grant dokumen rahasia
         $this->actingAs($petugasA)
+            ->withHeader('X-Archive-Unit-Id', (string) $unitA->id)
             ->putJson(route('elabel.dynamic.items.grants.sync', $item), [
                 'user_id' => $petugasA->id,
                 'abilities' => ['view_metadata'],
@@ -93,6 +95,7 @@ class ArchiveGrantTest extends TestCase
         // 3. Grant tidak boleh melampaui batas unit (Petugas B di Unit B ditolak 422)
         $this->actingAs($superadmin)
             ->withSession([ArchiveUnitContext::SESSION_KEY => $unitA->id])
+            ->withHeader('X-Archive-Unit-Id', (string) $unitA->id)
             ->putJson(route('elabel.dynamic.items.grants.sync', $item), [
                 'user_id' => $petugasB->id,
                 'abilities' => ['view_metadata'],
@@ -102,6 +105,7 @@ class ArchiveGrantTest extends TestCase
         // 4. Superadmin memberi hanya view_metadata kepada Petugas A
         $this->actingAs($superadmin)
             ->withSession([ArchiveUnitContext::SESSION_KEY => $unitA->id])
+            ->withHeader('X-Archive-Unit-Id', (string) $unitA->id)
             ->putJson(route('elabel.dynamic.items.grants.sync', $item), [
                 'user_id' => $petugasA->id,
                 'abilities' => ['view_metadata'],
@@ -115,14 +119,17 @@ class ArchiveGrantTest extends TestCase
         $this->assertStringContainsString('Dokumen Rahasia Negara', $csvAfter);
 
         $this->actingAs($petugasA)->get(route('elabel.dynamic.items.versions.download', [$item, $version]))->assertForbidden();
-        $this->actingAs($petugasA)->patchJson(route('elabel.dynamic.catalog.update', $item), [
-            'lock_version' => 1,
-            'nama_dokumen' => 'Tidak Boleh Edit',
-        ])->assertForbidden();
+        $this->actingAs($petugasA)
+            ->withHeader('X-Archive-Unit-Id', (string) $unitA->id)
+            ->patchJson(route('elabel.dynamic.catalog.update', $item), [
+                'lock_version' => 1,
+                'nama_dokumen' => 'Tidak Boleh Edit',
+            ])->assertForbidden();
 
         // 5. Cabut grant -> akses langsung tertutup kembali
         $this->actingAs($superadmin)
             ->withSession([ArchiveUnitContext::SESSION_KEY => $unitA->id])
+            ->withHeader('X-Archive-Unit-Id', (string) $unitA->id)
             ->putJson(route('elabel.dynamic.items.grants.sync', $item), [
                 'user_id' => $petugasA->id,
                 'abilities' => [],

@@ -16,7 +16,8 @@ class ArchiveUnitService
 {
     public function __construct(
         private ArchiveEventLogger $events,
-        private ArchiveTypeQuery $typeQuery
+        private ArchiveTypeQuery $typeQuery,
+        private ArchiveSchemaReadiness $schemaReadiness
     ) {}
 
     /**
@@ -27,12 +28,13 @@ class ArchiveUnitService
     public function createUnit(array $data, User $actor): ArchiveUnit
     {
         return DB::transaction(function () use ($data, $actor): ArchiveUnit {
+            // activated_at tidak boleh diisi lewat createUnit; wajib lewat activateUnit eksplisit
             $unit = ArchiveUnit::create([
                 'opd_id' => (int) $data['opd_id'],
                 'kode' => strtoupper(trim((string) $data['kode'])),
                 'nama' => trim((string) $data['nama']),
                 'active' => (bool) ($data['active'] ?? true),
-                'activated_at' => ! empty($data['activated_at']) ? $data['activated_at'] : null,
+                'activated_at' => null,
             ]);
 
             $this->events->log(
@@ -53,6 +55,63 @@ class ArchiveUnitService
             DB::afterCommit(fn () => $this->typeQuery->invalidateCache());
 
             return $unit;
+        });
+    }
+
+    /**
+     * Aktivasi eksplisit unit pengelola arsip oleh Superadmin (terkunci & idempoten).
+     *
+     * Aktivasi bersamaan tidak boleh menimpa timestamp awal atau menghasilkan event ganda.
+     *
+     * @return array{unit: ArchiveUnit, already_activated: bool}
+     */
+    public function activateUnit(ArchiveUnit $unit, User $actor): array
+    {
+        if (! $this->schemaReadiness->isOperationalReady()) {
+            throw ValidationException::withMessages([
+                'schema' => ['Struktur database operasional Arsip Bidang (A2–A5) belum lengkap. Jalankan seluruh migrasi terlebih dahulu sebelum mengaktivasi unit.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($unit, $actor): array {
+            $locked = ArchiveUnit::whereKey($unit->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->activated_at !== null) {
+                return [
+                    'unit' => $locked->load('opd'),
+                    'already_activated' => true,
+                ];
+            }
+
+            if (! $locked->active) {
+                throw ValidationException::withMessages([
+                    'unit' => ['Unit pengelola arsip yang berstatus nonaktif tidak dapat diaktivasi.'],
+                ]);
+            }
+
+            $now = now()->utc();
+            $locked->update(['activated_at' => $now]);
+
+            $this->events->log(
+                action: 'unit_activated',
+                subjectType: ArchiveUnit::class,
+                subjectId: $locked->id,
+                unitId: $locked->id,
+                oldData: ['activated_at' => null],
+                newData: [
+                    'kode' => $locked->kode,
+                    'nama' => $locked->nama,
+                    'activated_at' => $now->toIso8601String(),
+                ],
+                actor: $actor
+            );
+
+            DB::afterCommit(fn () => $this->typeQuery->invalidateCache());
+
+            return [
+                'unit' => $locked->fresh('opd'),
+                'already_activated' => false,
+            ];
         });
     }
 

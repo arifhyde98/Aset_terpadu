@@ -38,7 +38,7 @@ class ArchiveUnit extends Model
 
     protected $casts = [
         'active' => 'boolean',
-        'activated_at' => 'datetime',
+        'activated_at' => \App\Casts\UtcDatetimeCast::class,
     ];
 
     public function opd(): BelongsTo

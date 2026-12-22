@@ -42,13 +42,26 @@
                                     @else
                                         <span class="badge bg-secondary-subtle text-secondary">Nonaktif</span>
                                     @endif
+                                    @if($unit->activated_at)
+                                        <span class="badge bg-info-subtle text-info ms-1">Diaktivasi {{ $unit->activated_at->timezone('Asia/Makassar')->format('d/m/Y') }}</span>
+                                    @else
+                                        <span class="badge bg-warning-subtle text-warning ms-1">Belum Diaktivasi</span>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge bg-primary-subtle text-primary">
                                         {{ $unit->activeMemberships->count() }} petugas
                                     </span>
                                 </td>
-                                <td class="text-end pe-3">
+                                <td class="text-end pe-3 text-nowrap">
+                                    @if($unit->active && !$unit->activated_at)
+                                        <button type="button"
+                                                class="btn btn-outline-success btn-sm me-1"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalActivateUnit-{{ $unit->id }}">
+                                            <i class="bi bi-check-circle me-1"></i>Aktivasi Unit
+                                        </button>
+                                    @endif
                                     <button type="button"
                                             class="btn btn-outline-primary btn-sm"
                                             data-bs-toggle="modal"
@@ -111,8 +124,33 @@
     </div>
 </div>
 
-{{-- Modal Penugasan Anggota per Unit --}}
+{{-- Modal Penugasan Anggota & Konfirmasi Aktivasi per Unit --}}
 @foreach($units as $unit)
+    @if($unit->active && !$unit->activated_at)
+        <div class="modal fade" id="modalActivateUnit-{{ $unit->id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <form method="POST" action="{{ route('elabel.dynamic.units.activate', $unit) }}" class="modal-content">
+                    @csrf
+                    <div class="modal-header">
+                        <h6 class="modal-title fw-bold text-navy">Konfirmasi Aktivasi Unit</h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small mb-2">
+                            Anda akan mengaktivasi unit <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> secara permanen (penanda <code>activated_at</code> tidak akan dihapus meskipun sakelar fitur dimatikan).
+                        </p>
+                        <p class="small text-secondary mb-0">
+                            Pastikan unit ini sudah didaftarkan pada <code>ARSIP_BIDANG_PILOT_UNITS</code> sebelum dibuka untuk operasional.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-success btn-sm">Ya, Aktivasi Unit</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
     @php
         $assignedIds = $unit->activeMemberships->pluck('user_id')->all();
     @endphp

@@ -67,6 +67,14 @@ class Opd extends Model
     }
 
     /**
+     * Mendapatkan daftar seluruh akun pengguna pada OPD ini.
+     */
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class, 'opd_id');
+    }
+
+    /**
      * Mendapatkan daftar Aset Tanah (SIPAT / KIB A) milik OPD ini.
      */
     public function asetTanahs(): HasMany

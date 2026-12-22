@@ -90,12 +90,21 @@ class ArchiveTypeQuery
      */
     protected function fetchActiveTypes(?int $unitId = null): Collection
     {
+        $hasUnitColumn = \Illuminate\Support\Facades\Schema::hasColumn('archive_types', 'unit_id');
         $query = ArchiveType::active()->orderBy('nama', 'asc');
 
         if ($unitId !== null && $unitId > 0) {
+            if (! $hasUnitColumn) {
+                return collect();
+            }
             $query->where('unit_id', $unitId);
         }
 
-        return $query->get(['id', 'unit_id', 'kode', 'nama', 'icon', 'warna_badge', 'is_active']);
+        $columns = ['id', 'kode', 'nama', 'icon', 'warna_badge', 'is_active'];
+        if ($hasUnitColumn) {
+            $columns[] = 'unit_id';
+        }
+
+        return $query->get($columns);
     }
 }

@@ -133,6 +133,30 @@ class ArchiveUnitController extends Controller implements HasMiddleware
             ->with('success', "Penugasan anggota untuk unit {$unit->nama} berhasil diperbarui.");
     }
 
+    public function activate(Request $request, ArchiveUnit $unit): RedirectResponse|JsonResponse
+    {
+        Gate::authorize('activate', $unit);
+
+        $result = $this->unitService->activateUnit($unit, $request->user());
+        $activatedUnit = $result['unit'];
+        $already = $result['already_activated'];
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $activatedUnit,
+                'already_activated' => $already,
+            ]);
+        }
+
+        $message = $already
+            ? "Unit pengelola arsip {$activatedUnit->nama} sudah aktif sebelumnya."
+            : "Unit pengelola arsip {$activatedUnit->nama} berhasil diaktivasi.";
+
+        return redirect()
+            ->route('elabel.dynamic.units.index')
+            ->with($already ? 'info' : 'success', $message);
+    }
+
     public function selectActiveUnit(SelectActiveArchiveUnitRequest $request): RedirectResponse|JsonResponse
     {
         $unitId = (int) $request->validated()['unit_id'];

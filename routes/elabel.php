@@ -7,13 +7,14 @@ Route::prefix('elabel')->name('elabel.')->middleware(['auth', 'role:superadmin,a
     Route::get('dashboard', [\App\Http\Controllers\Elabel\ElabelDashboardController::class, 'index'])->name('dashboard');
 });
 
-// ===== ARSIP BIDANG (Dibatasi Sakelar Fitur archive.feature) =====
+// ===== ARSIP BIDANG (Dibatasi Sakelar Fitur archive.feature & Kesiapan Skema archive.schema) =====
 Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'archive.feature'])->group(function () {
     Route::post('active-unit', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'selectActiveUnit'])
-        ->middleware('role:superadmin,admin,admin_arsip')
+        ->middleware(['archive.schema:operational', 'role:superadmin,admin,admin_arsip'])
         ->name('active-unit');
 
-    Route::middleware('role:superadmin')->group(function () {
+    // Persiapan Unit Pengelola Arsip (cukup prasyarat skema A2)
+    Route::middleware(['archive.schema:preparation', 'role:superadmin'])->group(function () {
         Route::get('units', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'index'])->name('units.index');
         Route::post('units', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'store'])->name('units.store');
         Route::patch('units/{unit}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'update'])->whereNumber('unit')->name('units.update');
@@ -21,8 +22,14 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
         Route::put('units/{unit}/members', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'syncMembers'])->whereNumber('unit')->name('units.members.sync');
     });
 
-    // A3 · Kategori Dinamis, Form Builder Berversi, Struktur Lokasi Fisik, Label & Konfigurasi Penyimpanan
-    Route::middleware(['role:superadmin,admin,admin_arsip', 'archive.unit:required'])->group(function () {
+    // Aktivasi Eksplisit Unit Pengelola Arsip (wajib skema operasional lengkap A2–A5)
+    Route::post('units/{unit}/activate', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'activate'])
+        ->middleware(['archive.schema:operational', 'role:superadmin'])
+        ->whereNumber('unit')
+        ->name('units.activate');
+
+    // A3–A5 · Operasional Arsip Bidang (wajib skema operasional lengkap A2–A5 & unit pilot teraktivasi)
+    Route::middleware(['archive.schema:operational', 'role:superadmin,admin,admin_arsip', 'archive.unit:required'])->group(function () {
         // Menu 08 · Kategori Dinamis
         Route::get('categories', [\App\Http\Controllers\Elabel\Dynamic\ArchiveFormBuilderController::class, 'categoriesIndex'])->name('categories.index');
 

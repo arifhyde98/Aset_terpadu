@@ -39,9 +39,18 @@ class ElabelDashboardController extends Controller implements HasMiddleware
     {
         $user = $request->user();
         if ($user && $user->role === \App\Enums\UserRole::ADMIN_ARSIP) {
+            $schemaReadiness = app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
+            if (! $schemaReadiness->isOperationalReady()) {
+                return view('elabel.dashboard-unit', [
+                    'accessibleUnits' => collect(),
+                    'activeUnit' => null,
+                    'summary' => app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit(null),
+                ]);
+            }
+
             $unitContext = app(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
-            $accessibleUnits = $unitContext->accessibleUnits($user);
-            $activeUnit = $unitContext->resolveActiveUnit($request, $user);
+            $accessibleUnits = $unitContext->accessibleUnits($user, operationalOnly: true);
+            $activeUnit = $unitContext->resolveActiveUnit($request, $user, operationalOnly: true);
             $summary = app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit($activeUnit);
 
             return view('elabel.dashboard-unit', [

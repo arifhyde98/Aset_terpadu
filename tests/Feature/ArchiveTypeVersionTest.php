@@ -39,8 +39,9 @@ class ArchiveTypeVersionTest extends TestCase
         $petugasB = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
 
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
-        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Lain', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Lain', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id, $unitB->id]);
 
         $unitService = app(ArchiveUnitService::class);
         $unitService->syncMembers($unitA, [$petugasA->id], $superadmin);
@@ -62,6 +63,7 @@ class ArchiveTypeVersionTest extends TestCase
 
         // Terbitkan v2 lewat endpoint Form Builder oleh petugas Unit A
         $this->actingAs($petugasA)
+            ->withHeader('X-Archive-Unit-Id', (string) $unitA->id)
             ->postJson(route('elabel.dynamic.types.versions.store', $type), [
                 'schema_fields' => [
                     ['name' => 'tujuan', 'label' => 'Tujuan Perjalanan', 'type' => 'text', 'required' => true],
@@ -84,6 +86,7 @@ class ArchiveTypeVersionTest extends TestCase
 
         // Petugas Unit B tidak boleh menerbitkan versi untuk jenis milik Unit A
         $this->actingAs($petugasB)
+            ->withHeader('X-Archive-Unit-Id', (string) $unitB->id)
             ->postJson(route('elabel.dynamic.types.versions.store', $type), [
                 'schema_fields' => [
                     ['name' => 'tujuan', 'label' => 'Dibajak', 'type' => 'text', 'required' => true],
@@ -97,7 +100,8 @@ class ArchiveTypeVersionTest extends TestCase
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id]);
         app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
 
         $versionService = app(ArchiveTypeVersionService::class);

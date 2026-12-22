@@ -10,6 +10,7 @@
     <form method="POST" action="{{ route('elabel.dynamic.storage-settings.update') }}" class="card border-0 shadow-sm rounded-4 p-4" style="max-width: 640px;">
         @csrf
         @method('PUT')
+        <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
 
         <div class="mb-3">
             <label class="form-label small fw-semibold">Kapasitas Bawaan Box</label>

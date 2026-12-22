@@ -39,7 +39,7 @@ class ArchiveEvent extends Model
     protected $casts = [
         'old_data' => 'array',
         'new_data' => 'array',
-        'occurred_at' => 'datetime',
+        'occurred_at' => \App\Casts\UtcDatetimeCast::class,
     ];
 
     public function unit(): BelongsTo

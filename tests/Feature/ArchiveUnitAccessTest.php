@@ -118,8 +118,9 @@ class ArchiveUnitAccessTest extends TestCase
         $unassigned = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD Donggala', 'singkatan' => 'BPKAD']);
 
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
-        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Anggaran', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Anggaran', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id, $unitB->id]);
 
         $this->actingAs($superadmin)->putJson(route('elabel.dynamic.units.members.sync', $unitA), ['user_ids' => [$userA->id]])->assertOk();
         $this->actingAs($superadmin)->putJson(route('elabel.dynamic.units.members.sync', $unitB), ['user_ids' => [$userB->id]])->assertOk();

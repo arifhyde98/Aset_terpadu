@@ -13,6 +13,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(\App\Services\Elabel\ArchiveNavigation::class);
+        $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
     }
 

@@ -40,7 +40,8 @@ class ArchiveFileVersionTest extends TestCase
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id]);
         app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
 
         $type = app(ArchiveTypeVersionService::class)->createType($unitA, [
@@ -50,13 +51,15 @@ class ArchiveFileVersionTest extends TestCase
         ], $petugasA);
 
         // Daftar item 1 & item 2 elektronik (v1)
+        $headers = ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitA->id];
+
         $res1 = $this->actingAs($petugasA)->post(route('elabel.dynamic.register.store'), [
             'archive_type_id' => $type->id,
             'medium' => 'elektronik',
             'nomor_dokumen' => 'VER-001',
             'nama_dokumen' => 'Dokumen Satu',
             'file' => UploadedFile::fake()->createWithContent('dok1-v1.pdf', self::PDF_V1),
-        ], ['Accept' => 'application/json'])->assertCreated();
+        ], $headers)->assertCreated();
 
         $res2 = $this->actingAs($petugasA)->post(route('elabel.dynamic.register.store'), [
             'archive_type_id' => $type->id,
@@ -64,7 +67,7 @@ class ArchiveFileVersionTest extends TestCase
             'nomor_dokumen' => 'VER-002',
             'nama_dokumen' => 'Dokumen Dua',
             'file' => UploadedFile::fake()->createWithContent('dok2-v1.pdf', self::PDF_V1),
-        ], ['Accept' => 'application/json'])->assertCreated();
+        ], $headers)->assertCreated();
 
         $item1 = ArchiveItem::findOrFail((int) $res1->json('data.id'));
         $item2 = ArchiveItem::findOrFail((int) $res2->json('data.id'));
@@ -72,7 +75,7 @@ class ArchiveFileVersionTest extends TestCase
         // Unggah v2 untuk item 1
         $v2Res = $this->actingAs($petugasA)->post(route('elabel.dynamic.items.versions.store', $item1), [
             'file' => UploadedFile::fake()->createWithContent('dok1-v2.pdf', self::PDF_V2),
-        ], ['Accept' => 'application/json'])->assertCreated();
+        ], $headers)->assertCreated();
 
         $this->assertSame(2, $v2Res->json('data.version'));
         $this->assertSame(hash('sha256', self::PDF_V2), $v2Res->json('data.checksum'));
@@ -94,7 +97,7 @@ class ArchiveFileVersionTest extends TestCase
         $filesBefore = Storage::disk('local')->allFiles("dynamic/{$unitA->id}");
         $this->actingAs($petugasA)->post(route('elabel.dynamic.items.versions.store', $item1), [
             'file' => UploadedFile::fake()->createWithContent('spoofed.pdf', '<?php echo "evil";'),
-        ], ['Accept' => 'application/json'])->assertStatus(422);
+        ], $headers)->assertStatus(422);
         $this->assertSame($filesBefore, Storage::disk('local')->allFiles("dynamic/{$unitA->id}"));
 
         // Referensi lampiran silang (mencoba unduh lampiran item2 lewat URL item1) -> 404
@@ -109,7 +112,8 @@ class ArchiveFileVersionTest extends TestCase
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id]);
         app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
 
         $type = app(ArchiveTypeVersionService::class)->createType($unitA, [
@@ -124,7 +128,7 @@ class ArchiveFileVersionTest extends TestCase
             'nomor_dokumen' => 'RBK-001',
             'nama_dokumen' => 'Dokumen Rollback',
             'file' => UploadedFile::fake()->createWithContent('v1.pdf', self::PDF_V1),
-        ], ['Accept' => 'application/json'])->assertCreated();
+        ], ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitA->id])->assertCreated();
 
         $item = ArchiveItem::findOrFail((int) $res->json('data.id'));
         $v1 = ArchiveAttachment::where('archive_item_id', $item->id)->firstOrFail();

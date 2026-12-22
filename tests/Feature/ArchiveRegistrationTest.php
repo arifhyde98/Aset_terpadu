@@ -33,8 +33,9 @@ class ArchiveRegistrationTest extends TestCase
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
-        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Lain', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Lain', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id, $unitB->id]);
         app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
 
         $typeA = app(ArchiveTypeVersionService::class)->createType($unitA, [
@@ -60,8 +61,11 @@ class ArchiveRegistrationTest extends TestCase
             'active' => true,
         ]);
 
+        $headerA = ['X-Archive-Unit-Id' => (string) $unitA->id];
+        $multipartHeaders = ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitA->id];
+
         // 1. Valid: Fisik (box wajib, file opsional)
-        $this->actingAs($petugasA)->postJson(route('elabel.dynamic.register.store'), [
+        $this->actingAs($petugasA)->withHeaders($headerA)->postJson(route('elabel.dynamic.register.store'), [
             'archive_type_id' => $typeA->id,
             'medium' => 'fisik',
             'archive_box_id' => $boxA->id,
@@ -80,7 +84,7 @@ class ArchiveRegistrationTest extends TestCase
             'tahun_dokumen' => 2026,
             'metadata' => ['tujuan' => 'Rapat Daring'],
             'file' => UploadedFile::fake()->createWithContent('elektronik.pdf', self::PDF),
-        ], ['Accept' => 'application/json'])->assertCreated();
+        ], $multipartHeaders)->assertCreated();
 
         // 3. Valid: Keduanya (box dan file wajib)
         $this->actingAs($petugasA)->post(route('elabel.dynamic.register.store'), [
@@ -92,13 +96,13 @@ class ArchiveRegistrationTest extends TestCase
             'tahun_dokumen' => 2026,
             'metadata' => ['tujuan' => 'Audit Lapangan'],
             'file' => UploadedFile::fake()->createWithContent('dual.pdf', self::PDF),
-        ], ['Accept' => 'application/json'])->assertCreated();
+        ], $multipartHeaders)->assertCreated();
 
         $this->assertSame(3, ArchiveItem::forUnit($unitA->id)->count());
         $this->assertCount(2, Storage::disk('local')->allFiles("dynamic/{$unitA->id}"));
 
         // 4. Tiga contoh tidak sah ditolak tanpa sisa dokumen atau file
-        $this->actingAs($petugasA)->postJson(route('elabel.dynamic.register.store'), [
+        $this->actingAs($petugasA)->withHeaders($headerA)->postJson(route('elabel.dynamic.register.store'), [
             'archive_type_id' => $typeA->id,
             'medium' => 'elektronik',
             'nomor_dokumen' => 'ERR-001',
@@ -106,7 +110,7 @@ class ArchiveRegistrationTest extends TestCase
             'metadata' => ['tujuan' => 'Gagal'],
         ])->assertStatus(422);
 
-        $this->actingAs($petugasA)->postJson(route('elabel.dynamic.register.store'), [
+        $this->actingAs($petugasA)->withHeaders($headerA)->postJson(route('elabel.dynamic.register.store'), [
             'archive_type_id' => $typeA->id,
             'medium' => 'fisik',
             'nomor_dokumen' => 'ERR-002',
@@ -122,7 +126,7 @@ class ArchiveRegistrationTest extends TestCase
             'nama_dokumen' => 'Fisik Box Unit Lain',
             'metadata' => ['tujuan' => 'Gagal'],
             'file' => UploadedFile::fake()->createWithContent('should-cleanup.pdf', self::PDF),
-        ], ['Accept' => 'application/json'])->assertStatus(422);
+        ], $multipartHeaders)->assertStatus(422);
 
         // Tetap 3 dokumen dan 2 file (file dari percobaan box Unit B bersih dihapus)
         $this->assertSame(3, ArchiveItem::forUnit($unitA->id)->count());
@@ -142,7 +146,8 @@ class ArchiveRegistrationTest extends TestCase
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id]);
         app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
 
         $versionService = app(ArchiveTypeVersionService::class);
@@ -162,8 +167,10 @@ class ArchiveRegistrationTest extends TestCase
             'active' => true,
         ]);
 
+        $headerA = ['X-Archive-Unit-Id' => (string) $unitA->id];
+
         // Daftar ST-001 pada v1
-        $res = $this->actingAs($petugasA)->postJson(route('elabel.dynamic.register.store'), [
+        $res = $this->actingAs($petugasA)->withHeaders($headerA)->postJson(route('elabel.dynamic.register.store'), [
             'archive_type_id' => $type->id,
             'medium' => 'fisik',
             'archive_box_id' => $box->id,
@@ -181,27 +188,27 @@ class ArchiveRegistrationTest extends TestCase
         ], $petugasA);
 
         // Tolak kunci asing pada metadata
-        $this->actingAs($petugasA)->patchJson(route('elabel.dynamic.catalog.update', $itemId), [
+        $this->actingAs($petugasA)->withHeaders($headerA)->patchJson(route('elabel.dynamic.catalog.update', $itemId), [
             'lock_version' => 1,
             'metadata' => ['tujuan' => 'Donggala', 'kolom_liar' => 'hack'],
         ])->assertStatus(422);
 
         // ST-001 (v1) tetap bisa diperbarui tanpa mengisi tanggal_mulai (field baru v2)
-        $this->actingAs($petugasA)->patchJson(route('elabel.dynamic.catalog.update', $itemId), [
+        $this->actingAs($petugasA)->withHeaders($headerA)->patchJson(route('elabel.dynamic.catalog.update', $itemId), [
             'lock_version' => 1,
             'nama_dokumen' => 'Surat Tugas Lama Revisi',
             'metadata' => ['tujuan' => 'Donggala'],
         ])->assertOk()->assertJsonPath('data.lock_version', 2);
 
         // Optimistic lock: mencoba update lagi dengan lock_version lama (1) harus 409 Conflict
-        $this->actingAs($petugasA)->patchJson(route('elabel.dynamic.catalog.update', $itemId), [
+        $this->actingAs($petugasA)->withHeaders($headerA)->patchJson(route('elabel.dynamic.catalog.update', $itemId), [
             'lock_version' => 1,
             'nama_dokumen' => 'Konflik Suntingan',
             'metadata' => ['tujuan' => 'Konflik'],
         ])->assertStatus(409);
 
         // Dokumen baru ST-002 wajib memenuhi v2 (tanggal_mulai wajib)
-        $this->actingAs($petugasA)->postJson(route('elabel.dynamic.register.store'), [
+        $this->actingAs($petugasA)->withHeaders($headerA)->postJson(route('elabel.dynamic.register.store'), [
             'archive_type_id' => $type->id,
             'medium' => 'fisik',
             'archive_box_id' => $box->id,

@@ -143,7 +143,9 @@ class ArchiveTypeController extends Controller implements HasMiddleware
         }
 
         $nama = $type->nama;
-        \App\Models\Elabel\Dynamic\ArchiveTypeVersion::where('archive_type_id', $type->id)->delete();
+        if (\Illuminate\Support\Facades\Schema::hasTable('archive_type_versions')) {
+            \App\Models\Elabel\Dynamic\ArchiveTypeVersion::where('archive_type_id', $type->id)->delete();
+        }
         $type->delete();
 
         $this->archiveService->logActivity('delete', 'Master Jenis Arsip', "Menghapus jenis arsip: {$nama}", 'archive_type', $id);

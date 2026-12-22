@@ -43,4 +43,9 @@ class ArchiveUnitPolicy
     {
         return $user->role === UserRole::SUPERADMIN;
     }
+
+    public function activate(User $user, ArchiveUnit $unit): bool
+    {
+        return $user->role === UserRole::SUPERADMIN;
+    }
 }

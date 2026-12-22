@@ -15,6 +15,7 @@
     @else
         <form method="POST" action="{{ route('elabel.dynamic.register.store') }}" enctype="multipart/form-data" class="card border-0 shadow-sm rounded-4 p-4" style="max-width: 820px;">
             @csrf
+            <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
             <div class="row g-3">
                 <div class="col-12 col-md-6">
                     <label class="form-label small fw-semibold">Jenis Arsip</label>

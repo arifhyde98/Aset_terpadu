@@ -33,6 +33,7 @@
                                 @if($exit->restored_at === null)
                                     <form method="POST" action="{{ route('elabel.dynamic.exits.restore', $exit) }}" class="d-inline-flex gap-1 align-items-center">
                                         @csrf
+                                        <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                                         @if($exit->item?->medium !== 'elektronik')
                                             <select name="archive_box_id" class="form-select form-select-sm" style="width: auto;">
                                                 @foreach($boxes as $box)

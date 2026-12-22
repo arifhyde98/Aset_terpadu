@@ -37,10 +37,12 @@
                                 @if($loan->status_persetujuan === 'pending')
                                     <form method="POST" action="{{ route('elabel.dynamic.services.approve', $loan) }}" class="d-inline">
                                         @csrf
+                                        <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                                         <button type="submit" class="btn btn-sm btn-success">Setujui</button>
                                     </form>
                                     <form method="POST" action="{{ route('elabel.dynamic.services.reject', $loan) }}" class="d-inline">
                                         @csrf
+                                        <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Tolak</button>
                                     </form>
                                 @else

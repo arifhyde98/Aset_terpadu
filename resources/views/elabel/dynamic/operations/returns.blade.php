@@ -34,6 +34,7 @@
                             <td class="text-end pe-3">
                                 <form method="POST" action="{{ route('elabel.dynamic.services.returned', $loan) }}" class="d-inline-flex gap-1 align-items-center">
                                     @csrf
+                                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                                     <select name="return_condition" class="form-select form-select-sm" style="width: auto;">
                                         <option value="baik">Baik</option>
                                         <option value="rusak_ringan">Rusak Ringan</option>

@@ -28,10 +28,23 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\RestrictAdminArsip::class,
         ]);
+        $middleware->prependToPriorityList(
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \App\Http\Middleware\EnsureArchiveSchemaReady::class
+        );
+        $middleware->prependToPriorityList(
+            \App\Http\Middleware\EnsureArchiveSchemaReady::class,
+            \App\Http\Middleware\EnsureArchiveFeatureEnabled::class
+        );
+        $middleware->prependToPriorityList(
+            \App\Http\Middleware\EnsureArchiveFeatureEnabled::class,
+            \App\Http\Middleware\CheckRole::class
+        );
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
             'sso'  => \App\Http\Middleware\SsoAuthenticate::class,
             'archive.feature' => \App\Http\Middleware\EnsureArchiveFeatureEnabled::class,
+            'archive.schema' => \App\Http\Middleware\EnsureArchiveSchemaReady::class,
             'archive.unit' => \App\Http\Middleware\ResolveArchiveUnit::class,
         ]);
     })

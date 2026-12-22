@@ -32,24 +32,31 @@ class ArchiveLocationTest extends TestCase
         $petugasB = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
 
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
-        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Anggaran', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Anggaran', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id, $unitB->id]);
 
         $unitService = app(ArchiveUnitService::class);
         $unitService->syncMembers($unitA, [$petugasA->id], $superadmin);
         $unitService->syncMembers($unitB, [$petugasB->id], $superadmin);
 
+        $headerA = ['X-Archive-Unit-Id' => (string) $unitA->id];
+        $headerB = ['X-Archive-Unit-Id' => (string) $unitB->id];
+
         // 1. Tambah Ruangan di Unit A & cek kode unik per unit
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->postJson(route('elabel.dynamic.rooms.store'), ['kode' => 'R-01', 'nama' => 'Ruang Aset'])
             ->assertCreated();
 
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->postJson(route('elabel.dynamic.rooms.store'), ['kode' => 'R-01', 'nama' => 'Duplikat'])
             ->assertStatus(422);
 
         // Kode sama di Unit B tetap boleh
         $this->actingAs($petugasB)
+            ->withHeaders($headerB)
             ->postJson(route('elabel.dynamic.rooms.store'), ['kode' => 'R-01', 'nama' => 'Ruang Anggaran'])
             ->assertCreated();
 
@@ -57,6 +64,7 @@ class ArchiveLocationTest extends TestCase
 
         // 2. Tambah Rak di Ruangan Unit A
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->postJson(route('elabel.dynamic.racks.store'), ['room_id' => $roomA->id, 'kode' => 'RAK-A', 'levels' => 4])
             ->assertCreated();
 
@@ -64,10 +72,12 @@ class ArchiveLocationTest extends TestCase
 
         // Ruangan yang masih berisi rak aktif tidak dapat dinonaktifkan atau dihapus
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->patchJson(route('elabel.dynamic.rooms.update', $roomA), ['active' => false])
             ->assertStatus(422);
 
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->deleteJson(route('elabel.dynamic.rooms.destroy', $roomA))
             ->assertStatus(422);
 
@@ -86,19 +96,23 @@ class ArchiveLocationTest extends TestCase
 
         // Rak yang ditempati box tingkat 3 tidak boleh diturunkan menjadi 2 tingkat atau dinonaktifkan
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->patchJson(route('elabel.dynamic.racks.update', $rackA), ['levels' => 2])
             ->assertStatus(422);
 
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->patchJson(route('elabel.dynamic.racks.update', $rackA), ['active' => false])
             ->assertStatus(422);
 
         // Tambah Map pada Box A & uji kode unik dalam box
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->postJson(route('elabel.dynamic.folders.store'), ['archive_box_id' => $boxA->id, 'kode' => 'MAP-01', 'nama' => 'Map Satu'])
             ->assertCreated();
 
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->postJson(route('elabel.dynamic.folders.store'), ['archive_box_id' => $boxA->id, 'kode' => 'MAP-01', 'nama' => 'Map Duplikat'])
             ->assertStatus(422);
 
@@ -106,10 +120,12 @@ class ArchiveLocationTest extends TestCase
 
         // 4. Isolasi lintas unit: Petugas Unit B tidak dapat membuat/mengubah lokasi milik Unit A
         $this->actingAs($petugasB)
+            ->withHeaders($headerB)
             ->postJson(route('elabel.dynamic.racks.store'), ['room_id' => $roomA->id, 'kode' => 'RAK-B', 'levels' => 3])
             ->assertStatus(422);
 
         $this->actingAs($petugasB)
+            ->withHeaders($headerB)
             ->patchJson(route('elabel.dynamic.folders.update', $folderA), ['nama' => 'Dibajak B'])
             ->assertStatus(422);
 
@@ -123,13 +139,17 @@ class ArchiveLocationTest extends TestCase
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
-        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id]);
         app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
 
         $systemMax = (int) config('archives.storage.max_upload_bytes', 20 * 1024 * 1024);
 
+        $headerA = ['X-Archive-Unit-Id' => (string) $unitA->id];
+
         // Melebihi batas sistem -> ditolak 422
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->putJson(route('elabel.dynamic.storage-settings.update'), [
                 'capacity_default' => 80,
                 'label_format' => 'standard',
@@ -139,6 +159,7 @@ class ArchiveLocationTest extends TestCase
 
         // Di bawah batas sistem -> berhasil
         $this->actingAs($petugasA)
+            ->withHeaders($headerA)
             ->putJson(route('elabel.dynamic.storage-settings.update'), [
                 'capacity_default' => 80,
                 'label_format' => 'compact',

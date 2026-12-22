@@ -177,8 +177,8 @@ class OpdController extends Controller implements HasMiddleware
      */
     public function destroy(Opd $opd): \Illuminate\Http\RedirectResponse
     {
-        // Proteksi khusus dependensi Unit Pengelola Arsip (Arsip Bidang)
-        if ($opd->archiveUnits()->exists()) {
+        // Proteksi khusus dependensi Unit Pengelola Arsip (kompatibel skema lama & tetap aktif saat fitur dimatikan)
+        if (\Illuminate\Support\Facades\Schema::hasTable('archive_units') && $opd->archiveUnits()->exists()) {
             return redirect()->route('opds.index')
                 ->with('error', 'OPD tidak dapat dihapus karena masih menaungi Unit Pengelola Arsip aktif/historis. Nonaktifkan atau pindahkan unit arsip terkait terlebih dahulu.');
         }
@@ -213,17 +213,21 @@ class OpdController extends Controller implements HasMiddleware
      */
     public function truncate(): \Illuminate\Http\RedirectResponse
     {
-        // Hanya ambil OPD yang benar-benar kosong (tanpa aset tanah, bangunan, kendaraan, sertifikat, bpkb, sub-opd, atau user)
-        $opdsToDelete = \App\Models\Opd::whereDoesntHave('vehicles')
+        // Hanya ambil OPD yang benar-benar kosong (tanpa aset tanah, bangunan, kendaraan, sertifikat, bpkb, sub-opd, user, atau unit arsip)
+        $opdsQuery = \App\Models\Opd::whereDoesntHave('vehicles')
             ->whereDoesntHave('ebmdVehicles')
             ->whereDoesntHave('asetTanahs')
             ->whereDoesntHave('bangunans')
             ->whereDoesntHave('elabelSertifikats')
             ->whereDoesntHave('elabelBpkbs')
             ->whereDoesntHave('subOpds')
-            ->whereDoesntHave('users')
-            ->whereDoesntHave('archiveUnits')
-            ->get();
+            ->whereDoesntHave('users');
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('archive_units')) {
+            $opdsQuery->whereDoesntHave('archiveUnits');
+        }
+
+        $opdsToDelete = $opdsQuery->get();
 
         $count = $opdsToDelete->count();
 

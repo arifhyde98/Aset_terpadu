@@ -70,7 +70,8 @@ class ArchiveRoleBoundaryTest extends TestCase
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $adminArsip = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
         $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
-        $unit = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'BID-ASET', 'nama' => 'Bidang Aset', 'active' => true]);
+        $unit = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'BID-ASET', 'nama' => 'Bidang Aset', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unit->id]);
 
         // Seed data katalog khusus untuk memastikan tidak pernah muncul di dashboard admin_arsip
         $box = ElabelBox::create(['box_code' => 'BOX-BPKB-BOUNDARY', 'created_by' => $superadmin->id, 'vehicle_type' => 'R4']);

@@ -11,92 +11,129 @@ use Illuminate\Support\Collection;
 /**
  * Pengelola konteks unit pengelola arsip aktif per pengguna dan per permintaan.
  *
- * Penugasan selalu diverifikasi ulang langsung ke database pada setiap permintaan
- * sehingga pencabutan akses berlaku segera meskipun sesi masih terbuka atau cache hangat.
+ * Penugasan, status aktif unit, aktivasi eksplisit (activated_at), kesiapan skema,
+ * dan daftar unit pilot selalu diverifikasi ulang pada setiap permintaan.
+ * Bila pilihan unit gugur, pengguna wajib memilih ulang dan sistem tidak pernah
+ * melakukan perpindahan otomatis ke unit lain pada pengiriman formulir lama.
  */
 class ArchiveUnitContext
 {
     public const SESSION_KEY = 'archive_active_unit_id';
 
-    public function __construct(private ArchiveEventLogger $events) {}
+    public const SESSION_MAP_KEY = 'archive_active_unit_by_user';
+
+    public const SESSION_RESELECT_MAP_KEY = 'archive_unit_reselect_by_user';
+
+    public function __construct(
+        private ArchiveEventLogger $events,
+        private ArchiveFeatureFlag $features,
+        private ArchiveSchemaReadiness $schemaReadiness
+    ) {}
 
     /**
-     * Ambil daftar unit pengelola arsip aktif yang diizinkan untuk pengguna (kueri segar ke DB).
+     * Periksa apakah sebuah unit memenuhi seluruh syarat operasional Arsip Bidang:
+     * skema operasional siap, sakelar global aktif, unit aktif, sudah diaktivasi eksplisit,
+     * dan masuk daftar unit pilot.
+     */
+    public function isUnitOperational(ArchiveUnit $unit): bool
+    {
+        return $this->schemaReadiness->isOperationalReady()
+            && $this->features->isEnabled()
+            && $unit->active
+            && $unit->activated_at !== null
+            && $this->features->isUnitEnabled((int) $unit->id);
+    }
+
+    /**
+     * Ambil daftar unit pengelola arsip yang diizinkan untuk pengguna (kueri segar ke DB).
      *
      * @return Collection<int, ArchiveUnit>
      */
-    public function accessibleUnits(?User $user): Collection
+    public function accessibleUnits(?User $user, bool $operationalOnly = true): Collection
     {
-        if (! $user) {
+        if (! $user || ! $this->schemaReadiness->isPreparationReady()) {
             return collect();
         }
 
+        if ($operationalOnly && ! $this->schemaReadiness->isOperationalReady()) {
+            return collect();
+        }
+
+        $query = ArchiveUnit::with('opd')->active()->orderBy('nama');
+
         if ($user->role === UserRole::SUPERADMIN) {
-            return ArchiveUnit::with('opd')
-                ->active()
-                ->orderBy('nama')
-                ->get();
-        }
-
-        if (in_array($user->role, [UserRole::ADMIN, UserRole::ADMIN_ARSIP], true)) {
-            return ArchiveUnit::with('opd')
-                ->active()
-                ->whereHas('activeMemberships', static function ($query) use ($user): void {
-                    $query->where('user_id', $user->id);
+            $units = $query->get();
+        } elseif (in_array($user->role, [UserRole::ADMIN, UserRole::ADMIN_ARSIP], true)) {
+            $units = $query
+                ->whereHas('activeMemberships', static function ($q) use ($user): void {
+                    $q->where('user_id', $user->id);
                 })
-                ->orderBy('nama')
                 ->get();
+        } else {
+            return collect();
         }
 
-        return collect();
+        if (! $operationalOnly) {
+            return $units;
+        }
+
+        return $units
+            ->filter(fn (ArchiveUnit $unit): bool => $this->isUnitOperational($unit))
+            ->values();
     }
 
     /**
      * Periksa apakah pengguna memiliki akses aktif ke unit tertentu.
      */
-    public function hasAccessToUnit(?User $user, int $unitId): bool
+    public function hasAccessToUnit(?User $user, int $unitId, bool $operationalOnly = true): bool
     {
-        if (! $user || $unitId <= 0) {
+        if (! $user || $unitId <= 0 || ! $this->schemaReadiness->isPreparationReady()) {
             return false;
         }
 
-        if ($user->role === UserRole::SUPERADMIN) {
-            return ArchiveUnit::active()->whereKey($unitId)->exists();
+        if ($operationalOnly && ! $this->schemaReadiness->isOperationalReady()) {
+            return false;
         }
 
-        if (in_array($user->role, [UserRole::ADMIN, UserRole::ADMIN_ARSIP], true)) {
-            return ArchiveUnit::active()
-                ->whereKey($unitId)
-                ->whereHas('activeMemberships', static function ($query) use ($user): void {
-                    $query->where('user_id', $user->id);
-                })
-                ->exists();
+        $unit = ArchiveUnit::active()->whereKey($unitId)->first();
+        if (! $unit) {
+            return false;
         }
 
-        return false;
+        $hasRoleAccess = $user->role === UserRole::SUPERADMIN
+            || (in_array($user->role, [UserRole::ADMIN, UserRole::ADMIN_ARSIP], true)
+                && $unit->activeMemberships()->where('user_id', $user->id)->exists());
+
+        if (! $hasRoleAccess) {
+            return false;
+        }
+
+        return $operationalOnly ? $this->isUnitOperational($unit) : true;
     }
 
     /**
      * Resolusi unit aktif untuk permintaan saat ini.
      *
-     * - Jika tepat 1 unit diizinkan: pilih otomatis.
-     * - Jika > 1 unit: gunakan pilihan sesi yang masih sah; jika belum memilih, kembalikan null.
-     * - Jika penugasan unit pada sesi sudah dicabut: hapus dari sesi dan kembalikan null.
+     * Tidak pernah mengisi activated_at secara otomatis.
+     * - Jika pilihan sesi sebelumnya gugur: tandai perlu pilih ulang (reselectRequired)
+     *   sehingga sistem TIDAK pernah diam-diam berpindah otomatis ke unit tersisa.
+     * - Jika tepat 1 unit operasional & tidak dalam status perlu pilih ulang: pilih otomatis.
      */
-    public function resolveActiveUnit(Request $request, ?User $user = null): ?ArchiveUnit
+    public function resolveActiveUnit(Request $request, ?User $user = null, bool $operationalOnly = true): ?ArchiveUnit
     {
         $resolvedUser = $user ?? $request->user();
-        $units = $this->accessibleUnits($resolvedUser);
+        $units = $this->accessibleUnits($resolvedUser, $operationalOnly);
+
+        $selectedId = $this->readSessionSelection($request, $resolvedUser);
 
         if ($units->isEmpty()) {
-            if ($request->hasSession()) {
-                $request->session()->forget(self::SESSION_KEY);
+            if ($selectedId > 0) {
+                $this->markReselectRequired($request, $resolvedUser);
             }
+            $this->clearSessionSelection($request, $resolvedUser);
 
             return null;
         }
-
-        $selectedId = $request->hasSession() ? (int) $request->session()->get(self::SESSION_KEY, 0) : 0;
 
         if ($selectedId > 0) {
             $matched = $units->firstWhere('id', $selectedId);
@@ -104,17 +141,21 @@ class ArchiveUnitContext
                 return $matched;
             }
 
-            // Penugasan unit sebelumnya sudah dicabut atau unit dinonaktifkan
-            if ($request->hasSession()) {
-                $request->session()->forget(self::SESSION_KEY);
-            }
+            // Pilihan unit sebelumnya gugur (dicabut, nonaktif, atau dikeluarkan dari pilot):
+            // hapus pilihan dan tandai pengguna wajib memilih ulang secara eksplisit.
+            $this->clearSessionSelection($request, $resolvedUser);
+            $this->markReselectRequired($request, $resolvedUser);
+
+            return null;
+        }
+
+        if ($this->isReselectRequired($request, $resolvedUser)) {
+            return null;
         }
 
         if ($units->count() === 1) {
             $single = $units->first();
-            if ($request->hasSession()) {
-                $request->session()->put(self::SESSION_KEY, $single->id);
-            }
+            $this->writeSessionSelection($request, $resolvedUser, (int) $single->id);
 
             return $single;
         }
@@ -123,18 +164,23 @@ class ArchiveUnitContext
     }
 
     /**
-     * Tetapkan unit aktif pilihan pengguna setelah memvalidasi ulang penugasan di server.
+     * Tetapkan unit aktif pilihan pengguna setelah memvalidasi ulang penugasan, aktivasi, dan daftar pilot di server.
      */
     public function setActiveUnit(Request $request, User $user, int $unitId): ?ArchiveUnit
     {
-        if (! $this->hasAccessToUnit($user, $unitId)) {
+        if (! $this->hasAccessToUnit($user, $unitId, operationalOnly: true)) {
+            $hasMembershipOnly = $this->hasAccessToUnit($user, $unitId, operationalOnly: false);
+
             $this->events->log(
-                action: 'active_unit_denied',
+                action: $hasMembershipOnly ? 'pilot_unit_denied' : 'active_unit_denied',
                 subjectType: ArchiveUnit::class,
                 subjectId: $unitId,
                 unitId: null,
                 oldData: null,
-                newData: ['requested_unit_id' => $unitId],
+                newData: [
+                    'requested_unit_id' => $unitId,
+                    'reason' => $hasMembershipOnly ? 'unit_not_pilot_or_not_activated' : 'no_unit_membership',
+                ],
                 actor: $user
             );
 
@@ -146,10 +192,9 @@ class ArchiveUnitContext
             return null;
         }
 
-        $previousUnitId = $request->hasSession() ? $request->session()->get(self::SESSION_KEY) : null;
-        if ($request->hasSession()) {
-            $request->session()->put(self::SESSION_KEY, $unit->id);
-        }
+        $previousUnitId = $this->readSessionSelection($request, $user) ?: null;
+        $this->writeSessionSelection($request, $user, (int) $unit->id);
+        $this->clearReselectRequired($request, $user);
 
         $this->events->log(
             action: 'active_unit_selected',
@@ -162,5 +207,78 @@ class ArchiveUnitContext
         );
 
         return $unit;
+    }
+
+    public function isReselectRequired(Request $request, ?User $user): bool
+    {
+        if (! $request->hasSession() || ! $user) {
+            return false;
+        }
+
+        $map = (array) $request->session()->get(self::SESSION_RESELECT_MAP_KEY, []);
+
+        return (bool) ($map[$user->id] ?? false);
+    }
+
+    private function markReselectRequired(Request $request, ?User $user): void
+    {
+        if (! $request->hasSession() || ! $user) {
+            return;
+        }
+
+        $map = (array) $request->session()->get(self::SESSION_RESELECT_MAP_KEY, []);
+        $map[$user->id] = true;
+        $request->session()->put(self::SESSION_RESELECT_MAP_KEY, $map);
+    }
+
+    private function clearReselectRequired(Request $request, User $user): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+
+        $map = (array) $request->session()->get(self::SESSION_RESELECT_MAP_KEY, []);
+        unset($map[$user->id]);
+        $request->session()->put(self::SESSION_RESELECT_MAP_KEY, $map);
+    }
+
+    private function readSessionSelection(Request $request, ?User $user): int
+    {
+        if (! $request->hasSession() || ! $user) {
+            return 0;
+        }
+
+        $map = (array) $request->session()->get(self::SESSION_MAP_KEY, []);
+        if (array_key_exists($user->id, $map)) {
+            return (int) $map[$user->id];
+        }
+
+        return (int) $request->session()->get(self::SESSION_KEY, 0);
+    }
+
+    private function writeSessionSelection(Request $request, User $user, int $unitId): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+
+        $map = (array) $request->session()->get(self::SESSION_MAP_KEY, []);
+        $map[$user->id] = $unitId;
+        $request->session()->put(self::SESSION_MAP_KEY, $map);
+    }
+
+    private function clearSessionSelection(Request $request, ?User $user): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+
+        if ($user) {
+            $map = (array) $request->session()->get(self::SESSION_MAP_KEY, []);
+            unset($map[$user->id]);
+            $request->session()->put(self::SESSION_MAP_KEY, $map);
+        }
+
+        $request->session()->forget(self::SESSION_KEY);
     }
 }
