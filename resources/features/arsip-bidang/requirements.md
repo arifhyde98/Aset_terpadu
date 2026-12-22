@@ -1,0 +1,114 @@
+# Spesifikasi final Manajemen Arsip Terpadu
+
+**Status** Siap menjadi acuan implementasi. Kotak kosong menandakan pekerjaan yang belum dibuktikan. Mulai dari [paket A0 dalam panduan eksekusi](../../../docs/elabel/eksekusi-arsip-bidang.md). [Keputusan lingkup dan struktur menu](../../../docs/elabel/rancangan-arsip-bidang.md) tetap berlaku.
+
+## 1. Hasil yang dituju
+
+Prioritas P0 ialah menjaga data lama dan membatasi akses. Prioritas P1 ialah mengoperasikan satu unit Bidang Aset dari registrasi sampai pengembalian. Prioritas P2 ialah memperluas kapasitas dan layanan kantor. Semua pekerjaan berada di SIPAT Terpadu, modul eLABEL. Kode paket di bawah menunjukkan urutan pekerjaan, bukan versi yang sudah dirilis.
+
+Arsip Bidang meneruskan Arsip Dinamis. Pertahankan identitas data, lima tabel inti, URL dan satu dashboard. BPKB, sertifikat dan surat penyerahan mempertahankan jalur tulis masing-masing. Data ketiganya hanya ditampilkan lewat tautan dan ringkasan yang diizinkan. Tidak ada penyalinan ke archive_items, perubahan lokasi berkas khusus, atau pemberian akses otomatis bagi Admin Arsip.
+
+### Cerita pengguna dan kriteria penerimaan
+
+- [ ] Sebagai Superadmin, saya menugaskan dua petugas pada dua unit di satu OPD. Setiap petugas hanya dapat menemukan, membuka, mencetak atau mengunduh data yang diizinkan. Pencabutan penugasan berlaku pada permintaan berikutnya, termasuk hasil ekspor yang sudah jadi.
+- [ ] Sebagai Admin Aset, saya tetap membuka tiga katalog khusus dan melakukan pekerjaan sebelumnya. Penugasan Arsip Bidang hanya membatasi pekerjaan di arsip umum.
+- [ ] Sebagai Admin Arsip, saya membuat jenis Surat Tugas, menerbitkan formulir, mendaftarkan tiga bentuk dokumen, menemukan map atau file dan melihat riwayat. Perubahan form berikutnya tidak mengubah data lama.
+- [ ] Sebagai petugas, saya dapat mengelompokkan dokumen satu kegiatan dan mengecek kelengkapan, meminjamkan, menerima kembali serta mencocokkan isi box. Dua petugas tidak dapat mengambil slot atau dokumen terakhir secara bersamaan.
+- [ ] Sebagai pengelola, saya memperoleh laporan dengan filter, total, waktu cetak, unit, kop dan pejabat sesuai konfigurasi SIPAT. Baris Excel dan PDF sesuai dengan layar untuk izin dan waktu data yang sama.
+- [ ] Sebagai pemeriksa berwenang, saya dapat menelusuri perubahan, versi, alasan keluar, dan keputusan retensi tanpa membuka isi dokumen di luar izin saya.
+
+### Alur pengguna
+
+```mermaid
+flowchart TD
+    A[Login] --> B[Dashboard Arsip sesuai izin]
+    B --> C{Pilih pekerjaan}
+    C --> D[Katalog khusus sesuai izin]
+    D --> E[Halaman asli dan aturan lama]
+    C --> F[Pilih unit dan jenis aktif]
+    F --> G[Isi form sesuai versi]
+    G --> H{Bentuk}
+    H -->|Fisik| I[Box wajib dan map opsional]
+    H -->|Elektronik| J[Unggah file utama]
+    H -->|Keduanya| K[Box dan file utama]
+    I --> L[Validasi dan registrasi]
+    J --> L
+    K --> L
+    L --> M[Katalog dan berkas kegiatan]
+    M --> N[Layanan dan pengembalian]
+    M --> O[Inventaris dan evaluasi retensi]
+```
+
+### Alur sistem dan data
+
+```mermaid
+flowchart TD
+    A[Request] --> B[Autentikasi dan akses rute]
+    B --> C[Unit aktif dan Policy]
+    C --> D[Form Request dan controller]
+    D --> E[Service memeriksa referensi dan file privat]
+    E --> F[Transaksi dan kunci data terkait]
+    F --> G[Model dan audit perubahan]
+    G --> H{Commit berhasil}
+    H -->|Ya| I[Observer setelah commit]
+    I --> J[Invalidasi cache unit dan antrean]
+    H -->|Tidak| K[Rollback dan bersihkan hanya file baru]
+    C -->|Ditolak| L[Hentikan tanpa data]
+```
+
+## 2. Peta pekerjaan untuk 32 submenu
+
+Kode paket mengacu pada panduan eksekusi. URI relatif di kolom tujuan memakai awalan `/elabel/dynamic/`. GET menjadi metode bawaan. Tanda “lama” menunjukkan tujuan yang dipertahankan. Rute baru harus memiliki nama `elabel.dynamic.*`, didaftarkan sebelum parameter bebas dan menggunakan batas angka untuk ID. Gunakan [rute aktual](../../../routes/elabel.php) sebagai kontrak bagi tautan lama. Setiap baris harus dapat diuji dari sidebar, topbar dan mobile. Menu yang belum siap tetap tersembunyi.
+
+| ID | Kelompok dan submenu | Paket | Tujuan dan syarat lulus |
+|---|---|---|---|
+| 01 | Registrasi Arsip · Tambah Arsip | A4 | items/create dan POST items lama. Pilih jenis aktif dan bentuk, validasi lokasi dan file. Jika belum ada jenis, tampilkan tindakan sesuai izin. |
+| 02 | Registrasi Arsip · Import Massal | A7 | imports, POST imports/preview dan POST imports/{id}/commit. Templat per versi, kesalahan per baris dan simulasi tanpa menulis dokumen. |
+| 03 | Registrasi Arsip · Upload Massal | A7 | uploads dan POST uploads. Cocokkan nomor register dalam unit, tampilkan konflik, jangan timpa file. |
+| 04 | Katalog Dokumen · Seluruh Arsip | A4 | items lama dengan filter unit, nomor, nama, tahun, jenis, bentuk dan akses. Pilihan sumber khusus hanya untuk pengguna lama yang berizin, buka katalog asal. Tab Berkas Kegiatan masuk A6. |
+| 05 | Katalog Dokumen · Katalog BPKB | A0 | elabel.bpkb.index lama, detail dan tombol asli tetap bekerja. |
+| 06 | Katalog Dokumen · Katalog Sertifikat | A0 | elabel.sertifikat.index lama, tautan NIBAR tetap bekerja. |
+| 07 | Katalog Dokumen · Surat Penyerahan | A0 | elabel.surat-penyerahan.index lama, tanpa perubahan form. |
+| 08 | Katalog Dokumen · Kategori Dinamis | A3 | categories menampilkan jenis aktif yang diizinkan. Klik menuju items?type_id={id} dan pertahankan filter saat berpindah halaman. |
+| 09 | Penyimpanan Fisik · Manajemen Ruangan | A3 | rooms, POST rooms, PATCH rooms/{id}. Kode unik per unit, nonaktifkan hanya jika kosong. |
+| 10 | Penyimpanan Fisik · Manajemen Rak | A3 | racks, POST racks, PATCH racks/{id}. Ruangan satu unit, nomor tingkat tervalidasi. |
+| 11 | Penyimpanan Fisik · Manajemen Box | A3 | boxes lama. Pilih jenis, rak, tingkat, kapasitas. Pertahankan pintasan box khusus. Tab Stock Opname masuk A6. |
+| 12 | Penyimpanan Fisik · Manajemen Map | A3 | folders, POST folders, PATCH folders/{id}. Wajib satu box, kode unik dalam box. |
+| 13 | Penyimpanan Fisik · Cetak Label | A3 | labels dan boxes/{id}/label lama. Cetak kode lokasi dan QR ke halaman login terlindungi, tanpa isi dokumen. |
+| 14 | Penyimpanan Fisik · Pemindahan Arsip | A5 | movements dan POST movements. Catat asal, tujuan, petugas, waktu dan alasan. Tolak lintas unit atau box penuh. |
+| 15 | Layanan Arsip · Permintaan Dokumen | A5 | loans dan POST loans lama. Permintaan scan atau pinjam dari detail, pilih sumber BPKB bila berizin. |
+| 16 | Layanan Arsip · Peminjaman Fisik | A5 | loans?jenis_layanan=pinjam_fisik. Tambah filter server. POST loans/{id}/approve atau reject hanya saat pending. |
+| 17 | Layanan Arsip · Sedang Dipinjam | A5 | loans?jenis_layanan=pinjam_fisik&status=approved. Tampilkan tenggat dan pinjaman aktif saja. |
+| 18 | Layanan Arsip · Pengembalian | A5 | returns menampilkan yang masih dipinjam, POST loans/{id}/returned lama mencatat petugas, waktu dan kondisi. |
+| 19 | Layanan Arsip · Riwayat Layanan | A5 | loans dengan filter waktu, jenis dan status termasuk returned. Pertahankan pintasan riwayat BPKB. |
+| 20 | Arsip Keluar · Dokumen Keluar | A5 | exits dan POST items/{id}/exit. Alasan wajib, berkas dan riwayat tersimpan. BPKB Keluar tetap ke elabel.bpkb-deleted.index. |
+| 21 | Arsip Keluar · Pemulihan Arsip | A5 | exits?state=open dan POST exits/{id}/restore. Periksa lokasi dan duplikasi, cegah pemulihan berulang. |
+| 22 | Digitalisasi · Smart Folder Scanner | A0 | elabel.bpkb.smart-extractor.index lama. Hanya BPKB sesuai hak akses. |
+| 23 | Digitalisasi · Verifikasi OCR | A0 | elabel.bpkb.index?ocr_status=pending lama. Persetujuan OCR tetap di jalur BPKB. |
+| 24 | Digitalisasi · Belum Digitalisasi | A4 | items?digital=missing. Tampilkan fisik tanpa file utama, bedakan file rusak dari belum dipindai. |
+| 25 | Laporan · Rekapitulasi Arsip | A7 | reports/items. Rekap jenis, tahun, unit, status, bentuk. Tab evaluasi retensi masuk A8. |
+| 26 | Laporan · Laporan Penyimpanan | A7 | reports/storage. Kapasitas, slot terpakai, sisa dan selisih stock opname. |
+| 27 | Laporan · Laporan Peminjaman | A7 | reports/loans. Aktif, jatuh tempo, terlambat, kembali dan ditolak. |
+| 28 | Laporan · Riwayat Aktivitas | A5 | reports/activity. Cari objek, petugas, aksi dan tanggal, batasi isi sesuai izin. |
+| 29 | Pengaturan · Unit Pengelola Arsip | A2 | units, POST units, PATCH units/{id}, PUT units/{id}/members. Superadmin mengelola unit dan penugasan. |
+| 30 | Pengaturan · Master Jenis Arsip | A3 | types lama. CRUD dengan Policy per unit, cegah penghapusan jenis terpakai. |
+| 31 | Pengaturan · Form Builder | A3 | forms dan POST types/{id}/versions. Pratinjau, validasi dan terbitkan versi baru. |
+| 32 | Pengaturan · Konfigurasi Penyimpanan | A3 | storage-settings dan PUT storage-settings. Nilai bawaan kapasitas, format label dan batas unggahan per unit di bawah batas sistem. |
+
+Dashboard Arsip tetap di `elabel.dashboard`. Untuk Admin Arsip gunakan cabang khusus sebelum query lama. Tampilkan hanya jumlah dokumen unit, kelengkapan digital, pinjaman aktif dan kapasitas. Pertahankan izin tindakan diagnosis, pembersihan log dan resolusi duplikat khusus. Pertahankan akses lama ke `elabel.peminjaman.index` dengan filter `loan_type` dan `status` BPKB, terpisah dari nilai status pinjaman dinamis.
+
+## 3. Hak akses dan perilaku operasional
+
+- Superadmin dapat memilih unit aktif. Admin Aset dan Admin Arsip bekerja dalam unit penugasan aktif. Saat hanya ada satu unit, pilih otomatis. Jika beberapa, pengguna memilih satu dan server memvalidasi ulang setiap permintaan. Tanpa unit, tampilkan keadaan kosong dan tolak tindakan. Izin arsip khusus Admin Aset tetap independen.
+- Untuk Admin Arsip, izinkan hanya rute akun yang diperlukan, logout, dashboard terbatas, dan fungsi arsip umum yang diizinkan. Uji landing, login biasa, SSO, beranda, pencarian terpadu, asisten AI, API, halaman print, file, pekerjaan antrean dan ekspor. Jangan menambahkan Admin Arsip ke middleware induk eLABEL secara menyeluruh. Pisahkan grup dashboard dan grup dinamis, pertahankan middleware rute khusus. Samakan pemeriksaan pada controller, kebijakan dan menu.
+- Tingkat akses internal unit menjadi bawaan. Untuk terbatas, rahasia dan sangat rahasia, perlu pemberian izin per objek serta unit aktif. Bedakan izin metadata, baca file, unduh, edit dan pinjam. Untuk dua tingkat terakhir batasi pemberian izin kepada Superadmin. Jangan tampilkan isi, hasil pencarian, hitungan atau relasi yang ditolak. Superadmin tetap tunduk pada aturan dokumen sensitif, uji pengecualian CheckRole yang ada. Tingkat ini rancangan teknis internal yang perlu dipadankan dengan kebijakan instansi.
+- Form menyimpan kunci stabil, label, tipe, wajib, opsi dan urutan. Validasi ulang metadata di server dengan versi tersimpan, tolak kunci asing, batasi tipe, panjang, jumlah dan ukuran. Gunakan daftar ikon aman. Dokumen baru mengambil versi terbit terbaru, dokumen lama memakai versi asal. Terapkan pembatasan saat cetak, ekspor dan pencarian juga.
+- Alur pinjam fisik memakai pending → approved → returned atau pending → rejected. Scan berakhir pada approved atau rejected, tanpa mengubah lokasi atau status fisik. Persetujuan tidak otomatis memberi akses unduh. Jaga slot box untuk dokumen yang dipinjam. Penyerahan keluar, pemindahan dan pinjaman diblokir bila saling bertentangan. Keluar tidak menghapus arsip.
+- Pisahkan kondisi digital, ketersediaan fisik dan fase aktif atau inaktif. Status layanan dihitung dari transaksi, jangan menerima status bebas pada input. Simpan waktu transaksi dalam UTC dan tampilkan dalam Asia/Makassar. Tanggal target berbentuk tanggal lokal. Terlambat jika lewat tanggal target dan belum kembali.
+- Gunakan Blade dan komponen SIPAT, Vite, tema instansi dan dialog konfirmasi tunggal. Pesan gagal mempertahankan input aman. Sediakan keadaan kosong, indikator proses, navigasi keyboard dan tampilan mobile. Gunakan paginasi server, filter yang bertahan, dan ekspor terotorisasi dengan penanganan teks yang berpotensi menjadi formula.
+
+## 4. Batas penerapan kantor
+
+Penerapan pertama mengelola dokumen yang telah diterima atau selesai. Disposisi, tanda tangan elektronik, OCR umum dan pemusnahan otomatis tidak masuk rilis ini. Keputusan retensi, tingkat keamanan, pejabat berwenang dan format laporan disahkan instansi sebelum fitur terkait digunakan. Cakupan satu SKPD dibuktikan melalui uji dua unit, pemulihan dan beban. Jangan menjanjikan kapasitas berdasarkan hitungan dokumen saja.
+
+Lanjut ke [desain teknis dan ERD](../../../docs/elabel/desain-teknis-arsip-bidang.md) serta [urutan pelaksanaan](../../../docs/elabel/eksekusi-arsip-bidang.md).

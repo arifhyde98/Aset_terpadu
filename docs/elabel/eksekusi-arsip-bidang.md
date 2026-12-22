@@ -1,0 +1,112 @@
+# Panduan eksekusi Manajemen Arsip Terpadu
+
+**Mulai dengan A0.** Status seluruh paket masih direncanakan. Satu paket dapat terdiri dari beberapa pull request kecil. Jangan mengaktifkan fitur untuk data kantor hanya karena migration berhasil.
+
+- [Batas perubahan dan matriks regresi](rancangan-arsip-bidang.md)
+- [Spesifikasi, alur dan 32 tujuan menu](../../resources/features/arsip-bidang/requirements.md)
+- [Peta kode, ERD, migration dan transaksi](desain-teknis-arsip-bidang.md)
+
+## A0 · Inventaris dan pembuktian pemulihan
+
+Pengembang dan pengelola server menyiapkan pembanding sebelum perubahan, tes regresi yang dapat diulang dan bukti pemulihan. Tidak ada perubahan pada data kantor.
+
+- [ ] Catat commit, perubahan lokal, versi PHP, database, panjang kolom role, disk, antrean, jadwal backup dan rute. Simpan bukti tanpa kredensial dan identitas dokumen di lokasi internal yang aksesnya dibatasi.
+- [ ] Siapkan salinan kerja tersendiri, database kosong untuk tes, salinan tersanitasi untuk simulasi peningkatan versi, penyimpanan terisolasi, cache array, antrean sync dan email lokal. Lepas integrasi eksternal. Pastikan konfigurasi efektif benar termasuk cache konfigurasi. Periksa phpunit.xml yang saat ini menunjuk MySQL e_randis_php_testing. Pastikan akun pengujian hanya dapat mengubah database uji.
+- [ ] Buat perintah baca-saja `php artisan archive:inventory` dengan keluaran jumlah per tabel, referensi hilang, referensi bersama, berkas tanpa referensi dan konflik lokal/publik. Batasi pemindaian ke lokasi arsip. Tambahkan tes data kosong, file contoh dan path ambigu. Jangan hapus satu berkas publik yang sudah ditemukan di workspace.
+- [ ] Tambahkan tes awal navigasi dan perlindungan sertifikat serta surat penyerahan. Jalankan tes BPKB yang sudah ada dan catat kegagalan awal. Bandingkan daftar rute berdasarkan nama, metode, URI dan middleware, termasuk 27 rute dinamis pada acuan awal.
+- [ ] Perbaiki cakupan di config/backup.php untuk direktori privat dinamis. Pastikan direktori ada pada penyiapan instalasi sebelum backup, termasuk saat konfigurasi di-cache. Uji instalasi tanpa arsip dan setelah unggahan pertama. Periksa isi arsip hasil backup penuh dan uji pemulihan terisolasi. Jangan menjalankan pembersihan backup produksi.
+- [ ] Kriteria selesai mencakup hasil pemulihan database dan file utama, lampiran, serta tiga katalog khusus yang cocok. Semua perbedaan kondisi awal dicatat dan diputuskan sebelum perubahan berikutnya.
+
+### Perintah awal
+
+Dari akar proyek, periksa lingkungan tanpa menulis data aplikasi. Daftar rute berikut ditampilkan ke terminal.
+
+```bash
+git status --short
+git rev-parse HEAD
+php -v
+composer --version
+php artisan route:list --path=elabel -v
+php artisan route:list --path=elabel/dynamic --json
+```
+
+Setelah lingkungan **khusus pengujian** siap, pasang dependensi pengembangan dari lockfile bila diperlukan. Jalankan perintah berikut di salinan uji tersebut. Jika PHPUnit belum terpasang atau migrasi awal proyek tidak lengkap, catat masalahnya, pulihkan skema uji yang disetujui, dan ulangi. Jangan beralih ke koneksi aplikasi aktif.
+
+```bash
+composer install --no-interaction --prefer-dist
+composer check-platform-reqs
+php artisan migrate:status --env=testing
+php artisan migrate --pretend --env=testing
+vendor/bin/phpunit --filter 'Elabel|Archive'
+```
+
+Periksa SQL dan koneksi efektif sebelum menjalankan migration yang ditinjau di database uji. Setelah perubahan setiap paket, jalankan ulang tes terarah dan seluruh suite. Perintah inventaris baru hanya tersedia setelah dikerjakan di A0.
+
+```bash
+php artisan migrate --env=testing
+php artisan route:list --path=elabel -v
+vendor/bin/phpunit --filter 'Elabel|Archive'
+vendor/bin/phpunit
+npm run build
+git diff --check
+```
+
+## Urutan paket implementasi
+
+Keterangan pemilik menyatakan fungsi kerja, bukan kebutuhan tim terpisah. Pengembang mengerjakan setiap paket, petugas Bidang Aset memeriksa alur dan pengelola server memeriksa pemulihan. Buat kelas tes di tests/Feature. Nama tes di bawah adalah target baru. Pastikan tes benar-benar ditemukan dan dijalankan.
+
+| Paket dan prasyarat | Perubahan dan hasil minimum | Bukti lulus |
+|---|---|---|
+| A1 setelah A0 | Tambah config/archives.php dengan ARSIP_BIDANG_ENABLED=false. Pisahkan menu per kelompok, fallback kategori dan pembatasan rute baru. Gunakan pembacaan config di kode. | ArchiveNavigationTest dan ArchiveFeatureFlagTest. Tiga navigasi, 0 dan 2 jenis, menu aktif, kegagalan kategori, rute langsung saat fitur mati. |
+| A2 setelah A1 | Buat unit, penugasan, audit dan konteks izin. Tambah role, layar akun, menu 29, dashboard terbatas dan pembatas lintas modul. Jangan aktifkan akun nyata. | ArchiveUnitAccessTest, ArchiveRoleBoundaryTest. Dua unit, akun tanpa unit, OPD, KPB, admin, superadmin, sesi setelah penugasan dicabut, SSO dan cache hangat. |
+| A3 setelah A2 | Versi jenis, Form Builder, struktur ruangan sampai map, konfigurasi, label. Lindungi FK dan integritas unit. Menu 08–13 dan 30–32. | ArchiveSchemaUpgradeTest, ArchiveTypeVersionTest dan ArchiveLocationTest. Instalasi baru, peningkatan, form lama tetap terbaca, kode unik, ruang terisi tak dapat dihapus. |
+| A4 setelah A3 | Registrasi, pencarian, hak per objek, file privat berversi, unduhan, filter belum digital. Menu 01, 04 dan 24. | ArchiveRegistrationTest, ArchiveFileVersionTest dan ArchiveGrantTest. Tiga bentuk, unggahan gagal, rollback, referensi lampiran salah, metadata sensitif dan ekspor terlarang. |
+| A5 setelah A4 | Perpindahan, peminjaman, pengembalian, keluar, pulih, audit dan riwayat. Menu 14–21 dan 28. | ArchiveLoanConcurrencyTest, ArchiveMovementTest dan ArchiveExitTest. Dua koneksi database nyata, dua persetujuan atau pengembalian, slot terakhir, dokumen keluar tidak dapat dipinjam, riwayat terjaga. |
+| A6 setelah A5 | Tambah tab Berkas Kegiatan dan Stock Opname dalam menu 04 dan 11. Pindai QR, simpan hasil lengkap, dipinjam, salah lokasi, rusak atau tidak ditemukan. | ArchiveDossierTest dan ArchiveInventoryTest. Hubungan antardokumen sesuai izin. Membatalkan relasi tidak menghapus sumber. Penutupan pemeriksaan mengunci hasil. |
+| A7 setelah A5 dan A6 | Impor, unggah massal, ekspor, laporan, indikator dashboard dan antrean. Menu 02, 03 dan 25–27. | ArchiveBatchTest dan ArchiveReportTest. Uji ulang pekerjaan tanpa duplikasi, pembatalan izin di tengah proses, kesesuaian total dan cetak, pengujian beban. |
+| A8 setelah A7 | Aturan retensi di Master Jenis Arsip dan tinjauan di Rekapitulasi Arsip. Tampilkan aktif, inaktif, ditahan, usulan dan keputusan. | ArchiveRetentionTest. Aturan kosong atau penahanan memblokir keputusan lanjutan. Tidak ada penghapusan otomatis. Gunakan data simulasi sampai kebijakan disahkan. |
+| A9 setelah A8 | Uji penerimaan kantor, pemulihan setelah data masuk dan simulasi penambahan bidang kedua. | Seluruh matriks lulus, hasil pemulihan dicatat, tidak ada perubahan tak terduga pada tiga arsip khusus, pengelola menyetujui perluasan. |
+
+Fitur lama 05–07 dan 22–23 diuji sejak A0 pada setiap paket. A0–A5 merupakan batas minimum uji coba satu unit dengan layanan dasar. A6–A8 boleh tetap nonaktif sampai siap. A9 merupakan syarat perluasan. Tampilkan hanya tautan yang dapat digunakan. Jangan menunda akses lama sampai semua paket selesai.
+
+### Aturan aktivasi per unit
+
+Gunakan `config/archives.php` untuk membaca sakelar dan daftar ID unit pilot. Daftar kosong menutup akses baru. Status fitur melekat pada unit pengelola, bukan pada OPD pemilik dokumen. Semua operasi dinamis lama dan baru melewati satu pemeriksaan cakupan. Tandai unit yang telah beralih dengan `activated_at`. Menonaktifkan sakelar tidak menghapus penanda tersebut. Tampilkan data baru hanya lewat pembaca yang memahami versi dan izin. Tolak akses objek yang sudah dialihkan dari jalur lama yang belum kompatibel.
+
+Uji A0–A5 dengan U01–U07 dan U10 untuk fungsi yang sudah tersedia. Setelah A4 ulangi pemulihan dengan dua versi file. A6 menambah pemberkasan dan inventaris U08. A7 menambah U09 serta uji beban. A8 menyelesaikan U08. A9 mengulang seluruh skenario dengan dua unit.
+
+## Skenario penerimaan yang dapat diulang
+
+Siapkan unit contoh A dan B dalam satu OPD, satu admin per unit, satu admin tanpa penugasan, satu Admin Aset dengan penugasan A, satu Superadmin, OPD, dan KPB. Gunakan nomor serta berkas sintetis. Jalankan di browser desktop dan mobile serta tes server langsung.
+
+| ID | Langkah | Hasil yang dicatat |
+|---|---|---|
+| U01 | Matikan sakelar, masuk sebagai Admin Aset, buka setiap pintasan lama dan catat jumlah serta file contoh. Ulangi dengan sakelar aktif. | Tautan lama tersedia dan data khusus sama. Kegagalan memuat kategori tidak mematikan halaman lain. |
+| U02 | Buat Surat Tugas v1 di A, isi nomor ST-001, terbitkan v2 dengan tambahan field wajib. Buka dan edit ST-001, lalu daftar ST-002. | ST-001 tetap memakai v1. ST-002 memerlukan field baru. Nonaktifkan jenis dan periksa riwayatnya. |
+| U03 | Daftarkan tiga bentuk dokumen. Coba elektronik tanpa file, fisik tanpa box, dan fisik dengan box B. | Tiga contoh sah berhasil. Tiga contoh salah ditolak tanpa sisa dokumen atau unggahan. |
+| U04 | Masuk B, coba pencarian, daftar, detail, tautan file, QR, laporan, versi, ekspor dan riwayat A. Cabut penugasan A saat sesi masih terbuka. | Tidak ada metadata, file atau hitungan lintas unit. Tolak akses berikutnya dan catat peristiwa. |
+| U05 | Dua petugas mencoba slot terakhir dan meminjam dokumen yang sama. Kembalikan, keluarkan, isi penuh box asal lalu pulihkan. | Tepat satu slot dan satu pinjaman. Riwayat tetap utuh. Pemulihan memerlukan lokasi valid. |
+| U06 | Ganti file lalu simulasikan disk gagal dan transaksi gagal. Pulihkan backup terpisah setelah versi yang sah tersimpan. | File asli tetap terbaca, versi baru sah dapat dibuka, tidak ada referensi rusak atau kehilangan file khusus. |
+| U07 | Jalankan hanya operasi dinamis, bandingkan ulang katalog BPKB, sertifikat dan surat penyerahan. Uji alur ketiganya secara terpisah. | Nol selisih akibat operasi dinamis. Semua alur lama tetap lulus. |
+| U08 | Buat berkas kegiatan, tautkan arsip khusus berizin, lalu buka sebagai Admin Arsip. Lakukan inventaris dan tinjau retensi tanpa dasar aturan. | Rujukan khusus tidak bocor. Selisih inventaris tercatat. Tidak ada pemusnahan atau perpindahan otomatis. |
+| U09 | Ulangi batch yang sama, periksa penanganan baris salah dan cocokkan hasil laporan. | Tidak ada duplikasi. Total tiap status dan unit bisa direkonsiliasi. |
+| U10 | Matikan fitur ketika ada pinjaman aktif dan pekerjaan antrean. Buka akses lama dan aktifkan kembali. | Tidak ada penulisan latar belakang, hilangnya versi, akses role baru ke modul lain atau transaksi ganda. |
+
+**Target uji awal yang diusulkan.** Gunakan 10.000 metadata sintetis untuk pilot dan 100.000 sebelum perluasan, 20 pengguna serentak selama 15 menit. Ukur p95 daftar dan pencarian terindeks dengan 25 baris per halaman, target masing-masing maksimal 2 detik di lingkungan setara tujuan. Catat ukuran file, laju unggah, ruang backup dan waktu pemulihan terpisah. Periksa rencana query dan pertumbuhan jumlah query saat ukuran halaman berubah. Target ini harus dikalibrasi terhadap server dan beban nyata. Hentikan perluasan bila ada data salah, akses lintas unit atau kehilangan file.
+
+## Rilis, penghentian dan bukti
+
+1. Sebelum rilis, simpan versi aplikasi, konfigurasi aman, daftar perubahan skema, snapshot database dan berkas yang konsisten, hasil restore serta hasil tes. Tinjau SQL, ruang disk, izin direktori, antrean dan waktu penguncian. Jangan menjalankan migration mundur yang membuang data.
+2. Rilis skema tambahan dan kode kompatibel dengan fitur mati. Perbarui cache konfigurasi dan muat ulang worker sesuai prosedur server. Uji rute lama. Aktifkan hanya untuk unit pilot dengan daftar unit yang diizinkan server. Pengguna di luar pilot tidak boleh mengakses data baru lewat endpoint lama.
+3. Jika ada kebocoran, data tak cocok, layanan lama gagal atau backup gagal, bekukan tulisan dan worker Arsip Bidang. Nonaktifkan sakelar, cabut sesi Admin Arsip dan pertahankan pembatasan rute. Untuk objek yang sudah memakai skema baru, blokir jalur tulis lama hingga aman. BPKB, sertifikat dan surat penyerahan tetap beroperasi.
+4. Gunakan versi kompatibel terakhir. Jangan turunkan kode ke versi yang belum mengenali role baru. Pulihkan salinan terisolasi, rekonsiliasi transaksi setelah backup, lakukan pemulihan selektif bila perlu, ulangi U01–U10 yang relevan. Catat hasil sebelum mengaktifkan kembali.
+5. Perbarui status paket dan rujukan arsitektur di AI_HANDOVER.md dan PROJECT_MASTER.md saat implementasi benar-benar selesai. Gunakan checklist berikut untuk setiap paket.
+
+### Salinan catatan pelaksanaan per paket
+
+- [ ] ID paket, commit pembanding, commit hasil, penanggung jawab dan lingkungan dicatat.
+- [ ] Daftar perubahan skema dan rute ditinjau. Tidak ada perubahan tak terencana pada modul lama.
+- [ ] Tes terkait, suite penuh dan build dicatat beserta jumlah lulus, gagal dan dilewati.
+- [ ] Bukti uji browser, akses per role, audit dan keutuhan data dilampirkan tanpa data sensitif.
+- [ ] Pemulihan dan penghentian diuji sesuai dampak paket. Catat batas pemulihan yang disetujui pengelola.
+- [ ] Keputusan lanjut atau tahan, alasan, tanggal dan pemeriksa dicatat.

@@ -1,14 +1,35 @@
-# Rancangan Manajemen Arsip Bidang Aset
+# Rencana final penerapan Manajemen Arsip Terpadu
 
-Status dokumen ini adalah rancangan pengembangan. Hak akses aplikasi yang berjalan belum berubah.
+**Mulai dari [A0 · Inventaris dan pembuktian pemulihan](eksekusi-arsip-bidang.md).** Rencana ini siap dikerjakan. Implementasi dan kelulusan pengujian belum dinyatakan. Hak akses aplikasi yang berjalan belum berubah.
+
+| Dokumen pelaksanaan | Gunakan untuk |
+|---|---|
+| [Spesifikasi fitur](../../resources/features/arsip-bidang/requirements.md) | Cerita pengguna, alur, kriteria penerimaan dan pemetaan 32 submenu ke rute |
+| [Desain teknis](desain-teknis-arsip-bidang.md) | ERD, kontrak migration, tanggung jawab kelas, transaksi, file dan cache |
+| [Panduan eksekusi](eksekusi-arsip-bidang.md) | Urutan A0–A9, tes penerimaan, bukti, rilis dan pemulihan |
+
+**Keputusan arsitektur.** Restrukturisasi Arsip Dinamis menjadi fondasi arsip umum di dalam SIPAT. Tidak ada aplikasi kedua. Sasaran awal ialah uji coba di Bidang Aset setelah A0–A5 lulus. Perluasan ke satu SKPD menunggu A9. Pemberkasan, stock opname, versi dokumen dan evaluasi retensi ditempatkan di halaman yang sudah direncanakan.
+
+| Tahap di dokumen ini | Paket kerja |
+|---|---|
+| 0 · Kondisi awal | A0 |
+| 1 · Batas perubahan | A1 dan pemeriksaan pada setiap migration |
+| 2 · Hak akses | A2 dan pengujian izin setiap paket |
+| 3 · Fungsi operasional | A3–A8 |
+| 4 · Regresi | Setiap paket |
+| 5 · Rilis dan pemulihan | Pilot setelah A5 dan perluasan setelah A9 |
 
 ## Keputusan lingkup
 
-- Arsip Bidang adalah modul tambahan di SIPAT Terpadu. Pintu masuknya berada di menu Manajemen Arsip.
+- Arsip Bidang melanjutkan modul Arsip Dinamis di SIPAT Terpadu. Pintu masuknya berada di menu Manajemen Arsip.
 - Pengguna awal berada di Bidang Aset. Struktur data harus bisa menampung bidang lain dalam satu SKPD.
 - Admin Aset tetap dapat mengelola arsip. Tambahkan peran khusus Admin Arsip.
 - Sistem mendukung arsip fisik, dokumen elektronik, serta dokumen yang memiliki kedua bentuk.
 - Pengelola dapat menambah, melihat, mengubah, dan menghapus jenis surat melalui Master Jenis Arsip dan mengatur kolomnya melalui Form Builder.
+
+## Titik awal
+
+Arsip Dinamis belum digunakan secara operasional menurut pengelola. Gunakan kembali kode dan lima tabel dinamis yang relevan untuk Arsip Bidang. Tidak perlu membuat modul duplikat atau merencanakan migrasi massal dokumen. Bedakan kondisi belum digunakan dengan hasil inventaris data. Simpan temuan sampai pemiliknya dapat memastikan kegunaannya.
 
 ## Struktur menu yang disepakati
 
@@ -86,7 +107,7 @@ Ketiga arsip lama tetap menggunakan formulir, tabel, berkas, aturan box, label, 
 
 Seluruh rancangan berikut berlaku untuk Arsip Bidang. Admin Arsip tidak otomatis mendapat akses ke tiga arsip lama, termasuk melalui statistik, pencarian, tautan langsung, dan unduhan.
 
-## Usulan pembagian kewenangan
+## Pembagian kewenangan untuk implementasi
 
 | Kegiatan | Superadmin | Admin Aset | Admin Arsip |
 |---|---|---|---|
@@ -100,7 +121,7 @@ OPD dan KPB tetap mengikuti izin yang ada. Izin menghapus jenis surat tidak memb
 
 ## Unit pengelola
 
-Gunakan master OPD yang ada sebagai induk SKPD. Usulkan unit pengelola arsip di bawah OPD dan relasi penugasan pengguna ke unit tersebut. Mulai dengan satu unit Bidang Aset. Setiap jenis surat, box, dan dokumen memiliki unit pengelola. Layanan mengikuti unit dokumen.
+Gunakan master OPD yang ada sebagai induk SKPD. Buat unit pengelola arsip di bawah OPD dan relasi penugasan pengguna ke unit tersebut. Mulai dengan satu unit Bidang Aset. Setiap jenis surat, box, dan dokumen memiliki unit pengelola. Layanan mengikuti unit dokumen.
 
 Bedakan unit pengelola dengan OPD asal atau pemilik dokumen. Misalnya, surat usulan dari Dinas Pendidikan dapat disimpan oleh Bidang Aset. Mengubah lokasi penyimpanan tidak mengubah OPD pemilik.
 
@@ -123,10 +144,55 @@ Gunakan archive_types dan schema_fields yang sudah ada. Contoh jenis Surat Tugas
 
 Alur contoh dimulai saat Admin Arsip membuat jenis Surat Tugas. Petugas memilih jenis tersebut, melengkapi metadata, lalu mengunggah dokumen atau mencatat lokasi sesuai bentuknya. Dokumen muncul dalam katalog unit. Hanya arsip dengan fisik yang bisa dipinjam secara fisik.
 
-## Urutan implementasi dan pengujian
+## Tahapan pengembangan dan syarat rilis
 
-1. Petakan unit dan data arsip dinamis yang akan digunakan oleh Arsip Bidang tanpa mengubah OPD pemilik. Tinjau data yang belum dapat dipetakan sebelum mengaktifkan batas akses.
-2. Tambahkan admin_arsip pada UserRole, periksa skema kolom role, form akun, otorisasi rute dan tujuan setelah login. Arahkan Admin Arsip ke Dashboard Arsip dengan ringkasan terbatas pada unit penugasannya. Uji akses langsung ke modul lain, termasuk halaman yang hanya memeriksa login.
-3. Terapkan cakupan unit pada kategori, dokumen, box, layanan, file, dan statistik. Uji dua unit dengan akun berbeda serta akun tanpa penugasan. Verifikasi akses admin lama tetap sesuai.
-4. Aktifkan CRUD jenis surat dan registrasi tiga bentuk dokumen. Uji penggantian label form, penonaktifan kategori, peminjaman fisik, dan unduhan.
-5. Uji regresi tautan, hak akses, dan alur ketiga arsip lama. Pastikan perubahan jenis surat, box, dan data Arsip Bidang tidak memengaruhi ketiganya.
+Setiap tahap menghasilkan perubahan kecil yang bisa diuji terpisah. Gunakan lingkungan uji dengan database, penyimpanan berkas, cache, dan antrean terpisah. Siapkan data contoh tanpa identitas asli. Catat versi aplikasi, hasil uji, dan selisih terhadap kondisi awal sebelum melanjutkan.
+
+### 0. Catat kondisi awal dan buktikan pemulihan
+
+- Periksa jumlah baris secara baca-saja di `archive_types`, `archive_boxes`, `archive_items`, `archive_attachments`, dan `archive_loans` pada lingkungan tujuan. Cocokkan referensi file utama dan lampiran dengan disk lokal dan publik. Jika kosong, lewati pemetaan data lama. Jika ada isinya, pisahkan daftar temuan untuk ditinjau tanpa menghapus atau memasukkannya otomatis ke unit tertentu.
+- Saat rancangan disusun, workspace berisi satu berkas di `storage/app/public/dynamic`. Status dan keterkaitannya dengan database belum diketahui. Direktori ini termasuk dalam cakupan `app/public` pada konfigurasi backup. Periksa juga apakah akses langsung ke berkas lama dibatasi.
+- [DynamicArchiveService](../../app/Services/Elabel/DynamicArchiveService.php) menulis ke `dynamic/` pada disk [local](../../config/filesystems.php), yaitu `storage/app/private/dynamic`. [Konfigurasi backup](../../config/backup.php) mencakup `app/public` dan `app/private/elabel`. Tambahkan cakupan direktori privat dinamis sebelum menerima dokumen pertama. Pastikan jadwal backup lama tetap berhasil pada instalasi tanpa direktori tersebut.
+- Pulihkan backup penuh database dan berkas ke lingkungan terisolasi. Uji satu dokumen dinamis contoh beserta lampiran dan contoh dari setiap katalog lama. Cocokkan jumlah data, relasi, ukuran dan checksum berkas. Catat waktu pemulihan dan hasil buka dokumen. Backup database saja tidak mencakup file.
+- Catat daftar rute, izin, isi katalog, status pinjaman, isi box, dan referensi berkas khusus sebelum perubahan. Jalankan matriks regresi di bawah sebagai pembanding.
+
+### 1. Pisahkan perubahan dan lindungi menu lama
+
+- Tambahkan sakelar fitur Arsip Bidang yang awalnya nonaktif. Terapkan pada rute baru, menu, statistik tambahan, tugas latar belakang, dan penugasan peran baru. Saat nonaktif pertahankan akses lama. Pisahkan kondisi fitur dari pemeriksaan izin pengguna.
+- Gunakan [ArchiveNavigation](../../app/Services/Elabel/ArchiveNavigation.php) untuk tiga tampilan. Pisahkan penyusunan tautan per kelompok. Jika pemuatan kategori dinamis gagal, catat kegagalan dan tampilkan menu statis yang diizinkan. Jangan memberikan akses tambahan saat pemeriksaan izin gagal.
+- Gunakan migration baru yang menambah struktur unit dan relasi pada tabel dinamis. Jangan menyunting migration yang sudah dijalankan, mereset database bersama, atau mengubah tabel arsip khusus. Uji instalasi baru dan peningkatan versi lama. Tambahkan batasan wajib setelah referensi valid.
+- Pisahkan validasi masukan dalam Form Request, otorisasi per objek dalam Policy, dan operasi penyimpanan serta layanan dalam kelas sesuai tanggung jawabnya. Gunakan rute bernama dan pertahankan URL lama. Hindari perubahan umum pada model OPD atau pengguna yang dapat mengubah cakupan modul lain.
+
+### 2. Batasi akses sebelum mengaktifkan akun
+
+- Verifikasi tipe kolom role, enum UserRole, form akun, penugasan, dan tujuan login. Batasi `admin_arsip` pada fungsi yang diizinkan. Periksa juga rute yang saat ini hanya memerlukan login. Jangan memasukkan role baru ke seluruh grup rute eLABEL.
+- Dashboard Arsip untuk Admin Arsip hanya mengambil statistik unit yang diizinkan. Terapkan batas unit sebelum mengambil data, termasuk pencarian global, lampiran, laporan, ekspor, cache, dan proses latar belakang. Akun tanpa penugasan tidak melihat data unit mana pun.
+- Lulus jika dua akun dengan unit berbeda hanya dapat membuka objek unit masing-masing, izin dicabut segera setelah penugasan berakhir, dan hak Superadmin, Admin Aset, OPD serta KPB tetap sesuai kondisi awal.
+
+### 3. Bangun alur arsip dinamis dari awal sampai selesai
+
+1. Selesaikan satu alur Surat Tugas dari jenis dan form, registrasi, lokasi atau unggahan, katalog hingga unduhan. Uji tiga bentuk dokumen dan perubahan versi formulir.
+2. Simpan unggahan di disk privat dengan nama unik buatan aplikasi. Validasi isi, format, batas ukuran dan kewenangan. Periksa hasil penyimpanan sebelum menyimpan referensi. Saat mengganti berkas, pertahankan versi lama sampai transaksi database berhasil. Bersihkan hanya file baru milik operasi yang gagal. Uji kegagalan tulis dan pembatalan transaksi.
+3. Lindungi relasi kategori, box, dokumen, lampiran dan pinjaman dari penghapusan berantai pada [skema awal](../../database/migrations/2026_09_02_000001_create_dynamic_archives_tables.php). Nonaktifkan kategori yang dipakai. Pisahkan pengeluaran, pemulihan, dan penghapusan permanen. Uji bahwa riwayat tetap terbaca.
+4. Validasi unit, kategori dan kapasitas box di server. Gunakan transaksi dan penguncian saat mengisi slot terakhir, menyetujui pinjaman dan mencatat pengembalian. Uji dua permintaan bersamaan pada mesin database setara produksi. Hanya satu boleh memperoleh slot atau pinjaman yang sama.
+5. Lanjutkan ke impor, unggah massal, laporan, dan digitalisasi setelah alur tunggal lulus. Uji simulasi impor, pelaporan baris gagal, serta pengulangan proses tanpa duplikasi.
+
+### 4. Matriks regresi sebelum setiap rilis
+
+| Area | Bukti yang harus lulus di lingkungan uji |
+|---|---|
+| BPKB | Katalog, PDF, pemilihan box, OCR, pinjam dan kembali, keluar dan restore tetap berfungsi. Jalankan pengujian ElabelBpkb dan ElabelLoanIntegrity yang ada. |
+| Sertifikat tanah | Pendaftaran dari aset SIPAT dengan NIBAR, validasi status, tautan PDF, box, label, merge dan split tetap sesuai. |
+| Surat Penyerahan | Tambah, edit, PDF dan penempatan box berdasarkan lokasi tetap sesuai. Perubahan jenis surat dinamis tidak mengubah formulir ini. |
+| Modul lain | Login dan halaman utama tiap role, SIPAT tanah, kendaraan eRANDIS, bangunan, master OPD, pencarian dan backup tetap berjalan. |
+| Menu dan izin | Jalankan ElabelAccessControlTest dan tambah tes navigasi permanen untuk sidebar, topbar, mobile, kategori kosong, gangguan kategori dan menu aktif. Uji sakelar aktif dan nonaktif. |
+| Keutuhan data | Setelah menjalankan hanya operasi Arsip Bidang, bandingkan kembali ID, relasi, status, lokasi dan checksum file ketiga katalog khusus. Selisih yang tidak dijelaskan menghentikan rilis. |
+
+### 5. Rilis terbatas dan pemulihan
+
+- Mulai di Bidang Aset setelah pemeriksaan A0–A5 dan regresi pilot lulus. Pantau kegagalan unggahan, unduhan, akses, antrean, dashboard dan backup penuh pertama. Jangan perluas ke bidang lain bila ada selisih data atau kegagalan izin.
+- Bila terjadi gangguan, hentikan operasi tulis dan tugas baru Arsip Bidang, nonaktifkan fiturnya, dan tangguhkan akses akun baru. Pastikan akses lama tetap berjalan. Simpan log dan catat transaksi sejak rilis.
+- Jika perlu kembali ke versi aplikasi lama, pastikan versi tersebut dapat membaca nilai role dan data yang tersimpan. Jangan mengembalikan aplikasi yang belum mengenal `admin_arsip` selama masih ada akun dengan nilai itu. Pertahankan tabel tambahan dan data yang sudah masuk.
+- Jika data rusak, pulihkan salinan terisolasi dan bandingkan dengan transaksi setelah backup. Pulihkan hanya objek terdampak setelah peninjauan. Hindari menimpa database bersama yang memuat perubahan terbaru modul lain. Ulangi matriks regresi sebelum membuka kembali fitur.
+
+Rujukan teknis untuk implementasi meliputi [panduan otorisasi OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) dan [panduan unggahan berkas OWASP](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
