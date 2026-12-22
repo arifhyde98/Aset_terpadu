@@ -52,6 +52,29 @@ class ElabelBpkbFileTest extends TestCase
         }
     }
 
+    public function test_inaccessible_loan_parent_does_not_report_a_missing_attachment(): void
+    {
+        $path = 'elabel/loans/ba_pinjam/receipt.pdf';
+        $disk = Storage::disk('local');
+        $disk->put($path, self::PDF);
+        $parent = $disk->path('elabel/loans');
+
+        try {
+            chmod($parent, 0000);
+            clearstatcache();
+            if (is_executable($parent)) {
+                $this->markTestSkipped('Akun uji dapat melewati pembatasan izin direktori.');
+            }
+            $this->assertSame('PERMISSION_DENIED', $this->files->auditPdf($path, BpkbFileService::BA)['status']);
+        } finally {
+            chmod($parent, 0700);
+            clearstatcache();
+        }
+        $this->assertSame('VALID', $this->files->auditPdf($path, BpkbFileService::BA)['status']);
+        $disk->delete($path);
+        $this->assertSame('MISSING', $this->files->auditPdf($path, BpkbFileService::BA)['status']);
+    }
+
     public function test_invalid_missing_external_and_denied_paths(): void
     {
         $path = 'elabel/bpkb/a.pdf';

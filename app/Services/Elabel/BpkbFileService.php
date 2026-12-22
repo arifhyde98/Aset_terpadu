@@ -64,14 +64,26 @@ class BpkbFileService
         foreach ($locations as $dir) {
             foreach (['local', 'public'] as $disk) {
                 $relative = $dir.'/'.basename($path);
-                $file = Storage::disk($disk)->path($relative);
-                if (is_link($file) || is_link(dirname($file))) {
-                    return ['status' => 'CONFLICT'];
+                $storage = Storage::disk($disk);
+                $directory = $storage->path('');
+                // A protected ancestor can make is_dir() on its children return false.
+                foreach (explode('/', $dir) as $segment) {
+                    if (is_dir($directory) && ! is_executable($directory)) {
+                        $denied = true;
+                        continue 2;
+                    }
+                    $directory = rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$segment;
+                    if (is_link($directory)) {
+                        return ['status' => 'CONFLICT'];
+                    }
                 }
-                if (is_dir(dirname($file)) && ! is_executable(dirname($file))) {
+                if (is_dir($directory) && ! is_executable($directory)) {
                     $denied = true;
-
                     continue;
+                }
+                $file = $storage->path($relative);
+                if (is_link($file)) {
+                    return ['status' => 'CONFLICT'];
                 }
                 if (! is_file($file)) {
                     continue;
