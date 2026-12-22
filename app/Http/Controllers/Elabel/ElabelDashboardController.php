@@ -30,12 +30,26 @@ class ElabelDashboardController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('auth'),
-            new Middleware('role:superadmin,admin'),
+            new Middleware('role:superadmin,admin,admin_arsip', only: ['index']),
+            new Middleware('role:superadmin,admin', except: ['index']),
         ];
     }
 
-    public function index(): View
+    public function index(Request $request): View
     {
+        $user = $request->user();
+        if ($user && $user->role === \App\Enums\UserRole::ADMIN_ARSIP) {
+            $unitContext = app(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
+            $accessibleUnits = $unitContext->accessibleUnits($user);
+            $activeUnit = $unitContext->resolveActiveUnit($request, $user);
+            $summary = app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit($activeUnit);
+
+            return view('elabel.dashboard-unit', [
+                'accessibleUnits' => $accessibleUnits,
+                'activeUnit' => $activeUnit,
+                'summary' => $summary,
+            ]);
+        }
         $bpkbBoxCount = ElabelBox::count();
         $sertifikatBoxCount = ElabelSertifikatBox::count();
         $suratPenyerahanBoxCount = ElabelSuratPenyerahanBox::count();

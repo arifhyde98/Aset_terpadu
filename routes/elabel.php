@@ -2,10 +2,88 @@
 
 use Illuminate\Support\Facades\Route;
 
+// ===== DASHBOARD ARSIP (Cabang Terbatas untuk Admin Arsip) =====
+Route::prefix('elabel')->name('elabel.')->middleware(['auth', 'role:superadmin,admin,admin_arsip'])->group(function () {
+    Route::get('dashboard', [\App\Http\Controllers\Elabel\ElabelDashboardController::class, 'index'])->name('dashboard');
+});
+
+// ===== ARSIP BIDANG (Dibatasi Sakelar Fitur archive.feature) =====
+Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'archive.feature'])->group(function () {
+    Route::post('active-unit', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'selectActiveUnit'])
+        ->middleware('role:superadmin,admin,admin_arsip')
+        ->name('active-unit');
+
+    Route::middleware('role:superadmin')->group(function () {
+        Route::get('units', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'index'])->name('units.index');
+        Route::post('units', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'store'])->name('units.store');
+        Route::patch('units/{unit}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'update'])->whereNumber('unit')->name('units.update');
+        Route::get('units/{unit}/members', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'members'])->whereNumber('unit')->name('units.members');
+        Route::put('units/{unit}/members', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'syncMembers'])->whereNumber('unit')->name('units.members.sync');
+    });
+
+    // A3 · Kategori Dinamis, Form Builder Berversi, Struktur Lokasi Fisik, Label & Konfigurasi Penyimpanan
+    Route::middleware(['role:superadmin,admin,admin_arsip', 'archive.unit:required'])->group(function () {
+        // Menu 08 · Kategori Dinamis
+        Route::get('categories', [\App\Http\Controllers\Elabel\Dynamic\ArchiveFormBuilderController::class, 'categoriesIndex'])->name('categories.index');
+
+        // Menu 09 · Manajemen Ruangan
+        Route::get('rooms', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'roomsIndex'])->name('rooms.index');
+        Route::post('rooms', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'roomsStore'])->name('rooms.store');
+        Route::patch('rooms/{room}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'roomsUpdate'])->whereNumber('room')->name('rooms.update');
+        Route::delete('rooms/{room}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'roomsDestroy'])->whereNumber('room')->name('rooms.destroy');
+
+        // Menu 10 · Manajemen Rak
+        Route::get('racks', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'racksIndex'])->name('racks.index');
+        Route::post('racks', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'racksStore'])->name('racks.store');
+        Route::patch('racks/{rack}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'racksUpdate'])->whereNumber('rack')->name('racks.update');
+
+        // Menu 12 · Manajemen Map
+        Route::get('folders', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'foldersIndex'])->name('folders.index');
+        Route::post('folders', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'foldersStore'])->name('folders.store');
+        Route::patch('folders/{folder}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'foldersUpdate'])->whereNumber('folder')->name('folders.update');
+
+        // Menu 13 · Cetak Label
+        Route::get('labels', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'labelsIndex'])->name('labels.index');
+
+        // Menu 31 · Form Builder & Penerbitan Versi
+        Route::get('forms', [\App\Http\Controllers\Elabel\Dynamic\ArchiveFormBuilderController::class, 'formsIndex'])->name('forms.index');
+        Route::post('types/{type}/versions', [\App\Http\Controllers\Elabel\Dynamic\ArchiveFormBuilderController::class, 'publishVersion'])->whereNumber('type')->name('types.versions.store');
+
+        // Menu 32 · Konfigurasi Penyimpanan
+        Route::get('storage-settings', [\App\Http\Controllers\Elabel\Dynamic\ArchiveStorageSettingController::class, 'index'])->name('storage-settings.index');
+        Route::put('storage-settings', [\App\Http\Controllers\Elabel\Dynamic\ArchiveStorageSettingController::class, 'update'])->name('storage-settings.update');
+
+        // A4 · Registrasi (Menu 01), Katalog & Belum Digitalisasi (Menu 04 & 24), Versi File Privat & Grants
+        Route::get('register', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'create'])->name('register.create');
+        Route::post('register', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'store'])->name('register.store');
+        Route::get('catalog', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'index'])->name('catalog.index');
+        Route::get('catalog/export', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'exportCsv'])->name('catalog.export');
+        Route::get('catalog/{item}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'show'])->whereNumber('item')->name('catalog.show');
+        Route::patch('catalog/{item}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'update'])->whereNumber('item')->name('catalog.update');
+        Route::get('items/{item}/versions', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'versions'])->whereNumber('item')->name('items.versions.index');
+        Route::post('items/{item}/versions', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'uploadVersion'])->whereNumber('item')->name('items.versions.store');
+        Route::get('items/{item}/versions/{version}/download', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'downloadVersion'])->whereNumber(['item', 'version'])->name('items.versions.download');
+        Route::put('items/{item}/grants', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'syncGrants'])->whereNumber('item')->name('items.grants.sync');
+
+        // A5 · Perpindahan (Menu 14), Layanan & Pengembalian (Menu 15-19), Arsip Keluar & Pemulihan (Menu 20-21), Riwayat Aktivitas (Menu 28)
+        Route::get('movements', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'movementsIndex'])->name('movements.index');
+        Route::post('movements', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'movementsStore'])->name('movements.store');
+        Route::get('services', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'servicesIndex'])->name('services.index');
+        Route::post('services', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'servicesStore'])->name('services.store');
+        Route::post('services/{loan}/approve', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'servicesApprove'])->whereNumber('loan')->name('services.approve');
+        Route::post('services/{loan}/reject', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'servicesReject'])->whereNumber('loan')->name('services.reject');
+        Route::get('returns', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'returnsIndex'])->name('returns.index');
+        Route::post('services/{loan}/returned', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'servicesReturned'])->whereNumber('loan')->name('services.returned');
+        Route::get('exits', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'exitsIndex'])->name('exits.index');
+        Route::post('items/{item}/exit', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'exitItem'])->whereNumber('item')->name('items.exit');
+        Route::post('exits/{exit}/restore', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'restoreExit'])->whereNumber('exit')->name('exits.restore');
+        Route::get('reports/activity', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'activityIndex'])->name('reports.activity');
+    });
+});
+
 // ===== MODUL ELABEL (Khusus Superadmin & Admin Aset/BMD) =====
 Route::prefix('elabel')->name('elabel.')->middleware(['auth', 'role:superadmin,admin'])->group(function () {
-    // Dashboard
-    Route::get('dashboard', [\App\Http\Controllers\Elabel\ElabelDashboardController::class, 'index'])->name('dashboard');
+    // Dashboard Actions (Khusus Superadmin & Admin Aset)
     Route::post('dashboard/cleanup-logs', [\App\Http\Controllers\Elabel\ElabelDashboardController::class, 'cleanupActivityLogs'])->name('dashboard.cleanup-logs');
     
     // Diagnosis & Resolusi Duplikasi eLABEL

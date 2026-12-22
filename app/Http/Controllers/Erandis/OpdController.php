@@ -177,6 +177,12 @@ class OpdController extends Controller implements HasMiddleware
      */
     public function destroy(Opd $opd): \Illuminate\Http\RedirectResponse
     {
+        // Proteksi khusus dependensi Unit Pengelola Arsip (Arsip Bidang)
+        if ($opd->archiveUnits()->exists()) {
+            return redirect()->route('opds.index')
+                ->with('error', 'OPD tidak dapat dihapus karena masih menaungi Unit Pengelola Arsip aktif/historis. Nonaktifkan atau pindahkan unit arsip terkait terlebih dahulu.');
+        }
+
         // Proteksi: jangan hapus OPD jika masih memiliki keterkaitan data aset, arsip, sub-opd, atau pengguna
         if (
             $opd->asetTanahs()->exists() || 
@@ -216,6 +222,7 @@ class OpdController extends Controller implements HasMiddleware
             ->whereDoesntHave('elabelBpkbs')
             ->whereDoesntHave('subOpds')
             ->whereDoesntHave('users')
+            ->whereDoesntHave('archiveUnits')
             ->get();
 
         $count = $opdsToDelete->count();

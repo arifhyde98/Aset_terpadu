@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Enums\UserRole;
+use App\Services\Elabel\Dynamic\ArchiveEventLogger;
+use App\Services\Elabel\Dynamic\ArchiveFeatureFlag;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Middleware pembatas lintas modul khusus untuk peran Admin Arsip.
+ *
+ * Tidak mengubah perilaku role Superadmin, Admin Aset, OPD, KPB, maupun tamu.
+ * Untuk Admin Arsip, hanya mengizinkan rute akun yang diperlukan, logout,
+ * dashboard arsip terbatas, pemilihan unit aktif, dan fungsi arsip dinamis yang diizinkan.
+ */
+class RestrictAdminArsip
+{
+    /**
+     * Rute akun dasar yang selalu diizinkan untuk Admin Arsip.
+     *
+     * @var array<int, string>
+     */
+    private const ALLOWED_ACCOUNT_ROUTES = [
+        'logout',
+        'profile.index',
+        'profile.update',
+        'settings.admin-template',
+    ];
+
+    /**
+     * Rute arsip bidang yang diizinkan untuk Admin Arsip saat fitur aktif.
+     *
+     * @var array<int, string>
+     */
+    private const ALLOWED_ARCHIVE_ROUTES = [
+        'elabel.dashboard',
+        'elabel.dynamic.active-unit',
+        'elabel.dynamic.categories.index',
+        'elabel.dynamic.rooms.index',
+        'elabel.dynamic.rooms.store',
+        'elabel.dynamic.rooms.update',
+        'elabel.dynamic.rooms.destroy',
+        'elabel.dynamic.racks.index',
+        'elabel.dynamic.racks.store',
+        'elabel.dynamic.racks.update',
+        'elabel.dynamic.folders.index',
+        'elabel.dynamic.folders.store',
+        'elabel.dynamic.folders.update',
+        'elabel.dynamic.labels.index',
+        'elabel.dynamic.forms.index',
+        'elabel.dynamic.types.versions.store',
+        'elabel.dynamic.storage-settings.index',
+        'elabel.dynamic.storage-settings.update',
+        'elabel.dynamic.register.create',
+        'elabel.dynamic.register.store',
+        'elabel.dynamic.catalog.index',
+        'elabel.dynamic.catalog.export',
+        'elabel.dynamic.catalog.show',
+        'elabel.dynamic.catalog.update',
+        'elabel.dynamic.items.versions.index',
+        'elabel.dynamic.items.versions.store',
+        'elabel.dynamic.items.versions.download',
+        'elabel.dynamic.items.grants.sync',
+        'elabel.dynamic.movements.index',
+        'elabel.dynamic.movements.store',
+        'elabel.dynamic.services.index',
+        'elabel.dynamic.services.store',
+        'elabel.dynamic.services.approve',
+        'elabel.dynamic.services.reject',
+        'elabel.dynamic.returns.index',
+        'elabel.dynamic.services.returned',
+        'elabel.dynamic.exits.index',
+        'elabel.dynamic.items.exit',
+        'elabel.dynamic.exits.restore',
+        'elabel.dynamic.reports.activity',
+    ];
+
+    public function __construct(
+        private ArchiveFeatureFlag $features,
+        private ArchiveEventLogger $events
+    ) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $user = Auth::user();
+
+        if (! $user || $user->role !== UserRole::ADMIN_ARSIP) {
+            return $next($request);
+        }
+
+        $routeName = (string) ($request->route()?->getName() ?? '');
+
+        if (in_array($routeName, self::ALLOWED_ACCOUNT_ROUTES, true)) {
+            return $next($request);
+        }
+
+        // Tangani /home agar tidak terjadi redirect loop
+        if ($routeName === 'home') {
+            if ($this->features->isEnabled()) {
+                return redirect()->route('elabel.dashboard');
+            }
+
+            return $this->deny($request, 'Fitur Manajemen Arsip Bidang belum diaktifkan.');
+        }
+
+        if ($this->features->isEnabled() && in_array($routeName, self::ALLOWED_ARCHIVE_ROUTES, true)) {
+            return $next($request);
+        }
+
+        return $this->deny($request, 'Akses ditolak untuk peran Admin Arsip.');
+    }
+
+    private function deny(Request $request, string $message): Response
+    {
+        try {
+            $this->events->log(
+                action: 'role_boundary_denied',
+                subjectType: 'route',
+                subjectId: null,
+                unitId: null,
+                oldData: null,
+                newData: [
+                    'method' => $request->method(),
+                    'path' => '/'.ltrim($request->path(), '/'),
+                    'route' => $request->route()?->getName(),
+                ],
+                actor: $request->user()
+            );
+        } catch (\Throwable) {
+            // Jangan gagalkan respons 403 bila pencatatan event gagal
+        }
+
+        if ($request->expectsJson() || $request->is('api/*') || $request->is('ai/*') || $request->is('search/*')) {
+            return response()->json(['message' => $message], Response::HTTP_FORBIDDEN);
+        }
+
+        abort(Response::HTTP_FORBIDDEN, $message);
+    }
+}

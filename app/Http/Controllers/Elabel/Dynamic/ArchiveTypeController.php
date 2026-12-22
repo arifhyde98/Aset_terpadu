@@ -133,16 +133,17 @@ class ArchiveTypeController extends Controller implements HasMiddleware
 
     public function destroy(int $id): RedirectResponse
     {
-        $type = ArchiveType::withCount('items')->find($id);
+        $type = ArchiveType::withCount(['items', 'boxes'])->find($id);
         if (!$type) {
             return redirect()->route('elabel.dynamic.types.index')->with('error', 'Jenis arsip tidak ditemukan.');
         }
 
-        if ($type->items_count > 0) {
-            return redirect()->route('elabel.dynamic.types.index')->with('error', "Gagal menghapus jenis arsip '{$type->nama}' karena masih memiliki {$type->items_count} data arsip di dalamnya.");
+        if ($type->items_count > 0 || $type->boxes_count > 0) {
+            return redirect()->route('elabel.dynamic.types.index')->with('error', "Gagal menghapus jenis arsip '{$type->nama}' karena masih digunakan oleh {$type->items_count} dokumen dan {$type->boxes_count} box. Nonaktifkan jenis arsip untuk menjaga riwayat.");
         }
 
         $nama = $type->nama;
+        \App\Models\Elabel\Dynamic\ArchiveTypeVersion::where('archive_type_id', $type->id)->delete();
         $type->delete();
 
         $this->archiveService->logActivity('delete', 'Master Jenis Arsip', "Menghapus jenis arsip: {$nama}", 'archive_type', $id);

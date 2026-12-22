@@ -13,6 +13,7 @@ enum UserRole: string
 {
     case SUPERADMIN = 'superadmin';
     case ADMIN = 'admin';
+    case ADMIN_ARSIP = 'admin_arsip';
     case OPD = 'opd';
     case KPB = 'kpb'; // Kuasa Pengguna Barang (Sub-OPD / Puskesmas / UPTD)
 
@@ -26,6 +27,7 @@ enum UserRole: string
         return match($this) {
             self::SUPERADMIN => 'Super Admin',
             self::ADMIN => 'Admin Aset (BMD)',
+            self::ADMIN_ARSIP => 'Admin Arsip',
             self::OPD => 'Admin OPD (Pengguna Barang)',
             self::KPB => 'Operator KPB (Sub-OPD)',
         };

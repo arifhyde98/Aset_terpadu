@@ -121,6 +121,25 @@ class User extends Authenticatable
     }
 
     /**
+     * Daftar penugasan unit pengelola arsip milik pengguna.
+     */
+    public function archiveUnitMemberships(): HasMany
+    {
+        return $this->hasMany(\App\Models\Elabel\Dynamic\ArchiveUnitUser::class, 'user_id');
+    }
+
+    /**
+     * Daftar unit pengelola arsip aktif tempat pengguna ditugaskan.
+     */
+    public function activeArchiveUnits(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(\App\Models\Elabel\Dynamic\ArchiveUnit::class, 'archive_unit_users', 'user_id', 'unit_id')
+            ->wherePivotNull('revoked_at')
+            ->where('archive_units.active', true)
+            ->withPivot(['assigned_by', 'assigned_at', 'revoked_at']);
+    }
+
+    /**
      * Mendapatkan data Sub-OPD / KPB yang terkait dengan user ini (jika role adalah KPB).
      * 
      * @return \Illuminate\Database\Eloquent\Relations\BelongsTo

@@ -31,15 +31,30 @@ class ArchiveItem extends Model
 {
     use HasFactory;
 
+    public const MEDIUMS = ['fisik', 'elektronik', 'keduanya'];
+
+    public const ACCESS_LEVELS = ['internal', 'terbatas', 'rahasia', 'sangat_rahasia'];
+
+    public const LIFECYCLES = ['aktif', 'inaktif', 'keluar'];
+
     protected $table = 'archive_items';
 
     protected $fillable = [
+        'unit_id',
+        'register_no',
         'archive_type_id',
+        'type_version_id',
         'archive_box_id',
+        'folder_id',
         'opd_id',
         'nomor_dokumen',
         'nama_dokumen',
         'tahun_dokumen',
+        'medium',
+        'access_level',
+        'lifecycle',
+        'registered_at',
+        'lock_version',
         'metadata',
         'file_scan_pdf',
         'status',
@@ -50,7 +65,52 @@ class ArchiveItem extends Model
     protected $casts = [
         'metadata' => 'array',
         'tahun_dokumen' => 'integer',
+        'lock_version' => 'integer',
+        'registered_at' => 'datetime',
     ];
+
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(ArchiveUnit::class, 'unit_id');
+    }
+
+    public function typeVersion(): BelongsTo
+    {
+        return $this->belongsTo(ArchiveTypeVersion::class, 'type_version_id');
+    }
+
+    public function folder(): BelongsTo
+    {
+        return $this->belongsTo(ArchiveFolder::class, 'folder_id');
+    }
+
+    public function grants(): HasMany
+    {
+        return $this->hasMany(ArchiveItemGrant::class, 'archive_item_id');
+    }
+
+    public function activeGrants(): HasMany
+    {
+        return $this->grants()->active();
+    }
+
+    public function primaryVersions(): HasMany
+    {
+        return $this->attachments()
+            ->where('kind', 'primary')
+            ->whereNotNull('verified_at')
+            ->orderByDesc('version');
+    }
+
+    public function isSensitive(): bool
+    {
+        return in_array($this->access_level, ['terbatas', 'rahasia', 'sangat_rahasia'], true);
+    }
+
+    public function scopeForUnit($query, int $unitId)
+    {
+        return $query->where('unit_id', $unitId);
+    }
 
     public function archiveType(): BelongsTo
     {

@@ -91,6 +91,14 @@ class Opd extends Model
     }
 
     /**
+     * Mendapatkan daftar Unit Pengelola Arsip di bawah OPD ini.
+     */
+    public function archiveUnits(): HasMany
+    {
+        return $this->hasMany(\App\Models\Elabel\Dynamic\ArchiveUnit::class, 'opd_id');
+    }
+
+    /**
      * Mendapatkan daftar BPKB e-Label milik OPD ini.
      */
     public function elabelBpkbs(): HasMany

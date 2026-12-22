@@ -72,7 +72,9 @@
     </div>
 
     @include('layouts.partials.bottom-nav')
-    @include('layouts.partials.ai-floating-widget')
+    @if(auth()->check() && auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
+        @include('layouts.partials.ai-floating-widget')
+    @endif
     @include('layouts.partials.template-selector-modal')
     @include('components.pdf-viewer-modal')
 

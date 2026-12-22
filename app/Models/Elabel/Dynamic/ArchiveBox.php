@@ -30,19 +30,54 @@ class ArchiveBox extends Model
     protected $table = 'archive_boxes';
 
     protected $fillable = [
+        'unit_id',
         'archive_type_id',
+        'rack_id',
+        'shelf_no',
         'nomor_box',
         'barcode_code',
         'lokasi_rak',
         'tahun',
         'kapasitas_maksimal',
+        'active',
         'keterangan',
         'created_by',
     ];
 
+    protected $casts = [
+        'shelf_no' => 'integer',
+        'kapasitas_maksimal' => 'integer',
+        'active' => 'boolean',
+    ];
+
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(ArchiveUnit::class, 'unit_id');
+    }
+
+    public function rack(): BelongsTo
+    {
+        return $this->belongsTo(ArchiveRack::class, 'rack_id');
+    }
+
+    public function folders(): HasMany
+    {
+        return $this->hasMany(ArchiveFolder::class, 'archive_box_id');
+    }
+
+    public function activeFolders(): HasMany
+    {
+        return $this->folders()->where('active', true);
+    }
+
     public function archiveType(): BelongsTo
     {
         return $this->belongsTo(ArchiveType::class, 'archive_type_id');
+    }
+
+    public function scopeForUnit($query, int $unitId)
+    {
+        return $query->where('unit_id', $unitId);
     }
 
     public function creator(): BelongsTo

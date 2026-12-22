@@ -1,0 +1,268 @@
+<?php
+
+namespace App\Services\Elabel\Dynamic;
+
+use App\Models\Elabel\Dynamic\ArchiveAttachment;
+use App\Models\Elabel\Dynamic\ArchiveItem;
+use App\Models\Elabel\Dynamic\ArchiveUnit;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+/**
+ * Layanan penyimpanan dan pemversian berkas privat Arsip Bidang.
+ *
+ * Seluruh berkas disimpan di disk `local` pada `dynamic/{unit_id}/{uuid}.{ext}`,
+ * divalidasi ekstensi + magic bytes + batas ukuran, dan diberi checksum SHA-256.
+ * Kegagalan transaksi hanya menghapus berkas percobaan baru tanpa mengganggu versi lama.
+ */
+class ArchiveFileService
+{
+    /**
+     * Peta ekstensi diizinkan => MIME yang sah pada A4.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private const ALLOWED_TYPES = [
+        'pdf' => ['application/pdf'],
+        'jpg' => ['image/jpeg'],
+        'jpeg' => ['image/jpeg'],
+        'png' => ['image/png'],
+    ];
+
+    public function __construct(
+        private ArchiveStorageService $storageSettings,
+        private ArchiveEventLogger $events
+    ) {}
+
+    /**
+     * Validasi berkas unggahan (ekstensi, ukuran terhadap batas unit & sistem, serta magic bytes).
+     *
+     * @return array{extension: string, mime: string, size: int, original_name: string}
+     */
+    public function validateUpload(UploadedFile $file, ArchiveUnit $unit, string $fieldKey = 'file'): array
+    {
+        if (! $file->isValid()) {
+            throw ValidationException::withMessages([
+                $fieldKey => ['Berkas gagal diunggah atau tidak valid.'],
+            ]);
+        }
+
+        $extension = strtolower((string) $file->getClientOriginalExtension());
+        if (! array_key_exists($extension, self::ALLOWED_TYPES)) {
+            throw ValidationException::withMessages([
+                $fieldKey => ['Format berkas tidak diizinkan. Hanya PDF, JPG, JPEG, dan PNG yang diperbolehkan.'],
+            ]);
+        }
+
+        $systemMax = (int) config('archives.storage.max_upload_bytes', 20 * 1024 * 1024);
+        $unitSetting = $this->storageSettings->getSettingsForUnit($unit);
+        $effectiveMax = min($systemMax, (int) $unitSetting->max_upload_bytes);
+
+        $size = (int) $file->getSize();
+        if ($size <= 0 || $size > $effectiveMax) {
+            throw ValidationException::withMessages([
+                $fieldKey => ["Ukuran berkas tidak valid atau melebihi batas maksimal ({$effectiveMax} byte)."],
+            ]);
+        }
+
+        $realPath = $file->getRealPath();
+        $header = ($realPath && is_readable($realPath)) ? (string) file_get_contents($realPath, false, null, 0, 16) : '';
+
+        if (! $this->matchesMagicBytes($extension, $header)) {
+            throw ValidationException::withMessages([
+                $fieldKey => ['Isi berkas tidak cocok dengan format ekstensi yang dinyatakan.'],
+            ]);
+        }
+
+        $detectedMime = $file->getMimeType() ?: self::ALLOWED_TYPES[$extension][0];
+
+        return [
+            'extension' => $extension,
+            'mime' => $detectedMime,
+            'size' => $size,
+            'original_name' => mb_substr((string) $file->getClientOriginalName(), 0, 255),
+        ];
+    }
+
+    /**
+     * Tulis berkas tervalidasi ke disk privat `local` pada `dynamic/{unit_id}/{uuid}.{ext}` dan verifikasi checksum.
+     *
+     * @return array{disk: string, path: string, size: int, checksum: string, mime: string, extension: string, original_name: string}
+     */
+    public function writePrivateFile(UploadedFile $file, ArchiveUnit $unit, string $fieldKey = 'file'): array
+    {
+        $meta = $this->validateUpload($file, $unit, $fieldKey);
+        $diskName = (string) config('archives.storage.disk', 'local');
+        $baseDir = trim((string) config('archives.storage.directory', 'dynamic'), '/');
+        $relativePath = "{$baseDir}/{$unit->id}/".(string) Str::uuid().'.'.$meta['extension'];
+
+        $stream = fopen($file->getRealPath(), 'rb');
+        if ($stream === false) {
+            throw new RuntimeException('Gagal membaca berkas sumber unggahan.');
+        }
+
+        try {
+            $written = Storage::disk($diskName)->put($relativePath, $stream, 'private');
+        } finally {
+            fclose($stream);
+        }
+
+        if (! $written || ! Storage::disk($diskName)->exists($relativePath)) {
+            throw new RuntimeException('Gagal menulis berkas ke penyimpanan privat.');
+        }
+
+        $storedSize = (int) Storage::disk($diskName)->size($relativePath);
+        if ($storedSize <= 0) {
+            Storage::disk($diskName)->delete($relativePath);
+            throw new RuntimeException('Berkas tersimpan berukuran nol byte.');
+        }
+
+        $fullPath = Storage::disk($diskName)->path($relativePath);
+        $checksum = hash_file('sha256', $fullPath);
+        if ($checksum === false || strlen($checksum) !== 64) {
+            Storage::disk($diskName)->delete($relativePath);
+            throw new RuntimeException('Gagal menghitung checksum SHA-256 berkas.');
+        }
+
+        return [
+            'disk' => $diskName,
+            'path' => $relativePath,
+            'size' => $storedSize,
+            'checksum' => $checksum,
+            'mime' => $meta['mime'],
+            'extension' => $meta['extension'],
+            'original_name' => $meta['original_name'],
+        ];
+    }
+
+    /**
+     * Unggah versi baru berkas untuk dokumen yang sudah terdaftar secara transaksional.
+     * Versi lama tetap dipertahankan; kegagalan hanya menghapus file baru percobaan ini.
+     */
+    public function uploadVersion(
+        ArchiveItem $item,
+        ArchiveUnit $unit,
+        UploadedFile $file,
+        User $actor,
+        string $kind = 'primary',
+        string $logicalKey = 'main',
+        ?string $fieldName = null
+    ): ArchiveAttachment {
+        $written = $this->writePrivateFile($file, $unit, 'file');
+
+        try {
+            return DB::transaction(function () use ($item, $unit, $written, $actor, $kind, $logicalKey, $fieldName): ArchiveAttachment {
+                $lockedItem = ArchiveItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+
+                $nextVersion = (int) ArchiveAttachment::where('archive_item_id', $lockedItem->id)
+                    ->where('logical_key', $logicalKey)
+                    ->max('version') + 1;
+
+                $attachment = ArchiveAttachment::create([
+                    'archive_item_id' => $lockedItem->id,
+                    'kind' => $kind,
+                    'logical_key' => $logicalKey,
+                    'version' => $nextVersion,
+                    'field_name' => $fieldName,
+                    'file_title' => $written['original_name'],
+                    'file_path' => $written['path'],
+                    'disk' => $written['disk'],
+                    'file_type' => $written['extension'],
+                    'mime' => $written['mime'],
+                    'file_size' => $written['size'],
+                    'checksum' => $written['checksum'],
+                    'uploaded_by' => $actor->id,
+                    'verified_at' => now()->utc(),
+                ]);
+
+                if ($kind === 'primary' && $logicalKey === 'main') {
+                    $lockedItem->update(['file_scan_pdf' => $written['path']]);
+                }
+
+                $this->events->log(
+                    action: 'file_version_uploaded',
+                    subjectType: ArchiveAttachment::class,
+                    subjectId: $attachment->id,
+                    unitId: $unit->id,
+                    oldData: null,
+                    newData: [
+                        'archive_item_id' => $lockedItem->id,
+                        'kind' => $kind,
+                        'logical_key' => $logicalKey,
+                        'version' => $nextVersion,
+                        'checksum' => $written['checksum'],
+                        'file_size' => $written['size'],
+                    ],
+                    actor: $actor
+                );
+
+                return $attachment;
+            });
+        } catch (\Throwable $e) {
+            $this->cleanupPaths([[$written['disk'], $written['path']]]);
+            throw $e;
+        }
+    }
+
+    /**
+     * Verifikasi dan kembalikan lokasi fisik berkas untuk diunduh melalui controller terotorisasi.
+     *
+     * @return array{disk: string, path: string, full_path: string, filename: string, mime: string}
+     */
+    public function resolveDownloadTarget(ArchiveItem $item, ArchiveAttachment $attachment): array
+    {
+        if ((int) $attachment->archive_item_id !== (int) $item->id) {
+            abort(404, 'Versi berkas tidak ditemukan pada dokumen ini.');
+        }
+
+        if ($attachment->verified_at === null) {
+            abort(404, 'Versi berkas belum terverifikasi.');
+        }
+
+        $diskName = $attachment->disk ?: 'local';
+        if (! Storage::disk($diskName)->exists($attachment->file_path)) {
+            abort(404, 'Berkas fisik tidak ditemukan di penyimpanan privat.');
+        }
+
+        return [
+            'disk' => $diskName,
+            'path' => $attachment->file_path,
+            'full_path' => Storage::disk($diskName)->path($attachment->file_path),
+            'filename' => $attachment->file_title ?: basename($attachment->file_path),
+            'mime' => $attachment->mime ?: 'application/octet-stream',
+        ];
+    }
+
+    /**
+     * Bersihkan hanya daftar berkas baru hasil percobaan yang gagal.
+     *
+     * @param  array<int, array{0: string, 1: string}>  $files
+     */
+    public function cleanupPaths(array $files): void
+    {
+        foreach ($files as [$disk, $path]) {
+            try {
+                if (Storage::disk($disk)->exists($path)) {
+                    Storage::disk($disk)->delete($path);
+                }
+            } catch (\Throwable) {
+                // Abaikan error pembersihan sekunder
+            }
+        }
+    }
+
+    private function matchesMagicBytes(string $extension, string $header): bool
+    {
+        return match ($extension) {
+            'pdf' => str_starts_with($header, '%PDF-'),
+            'jpg', 'jpeg' => str_starts_with($header, "\xFF\xD8\xFF"),
+            'png' => str_starts_with($header, "\x89PNG\r\n\x1A\n"),
+            default => false,
+        };
+    }
+}

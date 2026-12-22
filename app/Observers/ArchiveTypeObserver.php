@@ -3,7 +3,7 @@
 namespace App\Observers;
 
 use App\Models\Elabel\Dynamic\ArchiveType;
-use App\Services\Elabel\DynamicArchiveService;
+use App\Services\Elabel\Dynamic\ArchiveTypeQuery;
 
 class ArchiveTypeObserver
 {
@@ -12,7 +12,7 @@ class ArchiveTypeObserver
      */
     public function created(ArchiveType $archiveType): void
     {
-        app(DynamicArchiveService::class)->invalidateSidebarCache();
+        app(ArchiveTypeQuery::class)->invalidateCache();
     }
 
     /**
@@ -20,7 +20,7 @@ class ArchiveTypeObserver
      */
     public function updated(ArchiveType $archiveType): void
     {
-        app(DynamicArchiveService::class)->invalidateSidebarCache();
+        app(ArchiveTypeQuery::class)->invalidateCache();
     }
 
     /**
@@ -28,6 +28,6 @@ class ArchiveTypeObserver
      */
     public function deleted(ArchiveType $archiveType): void
     {
-        app(DynamicArchiveService::class)->invalidateSidebarCache();
+        app(ArchiveTypeQuery::class)->invalidateCache();
     }
 }

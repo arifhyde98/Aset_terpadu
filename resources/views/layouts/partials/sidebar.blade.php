@@ -42,6 +42,7 @@
             </a>
             <div id="moduleDashboardGroup" class="collapse {{ Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'erandis/dashboard*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
                 <ul class="submenu-list py-1">
+                    @if(!auth()->check() || auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                     <li class="{{ Request::is('home') ? 'active' : '' }}">
                         <a href="{{ route('home') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Utama (Ringkasan Terpadu)">
                             <i class="bi bi-grid-1x2-fill text-primary"></i>
@@ -54,7 +55,8 @@
                             <span>Dashboard SIPAT</span>
                         </a>
                     </li>
-                    @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
+                    @endif
+                    @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
                     <li class="{{ Request::is('elabel/dashboard*') ? 'active' : '' }}">
                         <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Arsip">
                             <i class="bi bi-box-seam-fill text-success"></i>
@@ -62,12 +64,14 @@
                         </a>
                     </li>
                     @endif
+                    @if(!auth()->check() || auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                     <li class="{{ Request::is('erandis/dashboard*') ? 'active' : '' }}">
                         <a href="{{ route('erandis.dashboard') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard eRANDIS">
                             <i class="bi bi-car-front-fill text-warning"></i>
                             <span>Dashboard eRANDIS</span>
                         </a>
                     </li>
+                    @endif
                 </ul>
             </div>
         </div>

@@ -27,6 +27,7 @@ class ArchiveType extends Model
     protected $table = 'archive_types';
 
     protected $fillable = [
+        'unit_id',
         'kode',
         'nama',
         'deskripsi',
@@ -40,6 +41,21 @@ class ArchiveType extends Model
         'schema_fields' => 'array',
         'is_active' => 'boolean',
     ];
+
+    public function unit(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(ArchiveUnit::class, 'unit_id');
+    }
+
+    public function versions(): HasMany
+    {
+        return $this->hasMany(ArchiveTypeVersion::class, 'archive_type_id')->orderByDesc('version');
+    }
+
+    public function latestVersion(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(ArchiveTypeVersion::class, 'archive_type_id')->ofMany('version', 'max');
+    }
 
     public function boxes(): HasMany
     {
@@ -57,5 +73,10 @@ class ArchiveType extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    public function scopeForUnit($query, int $unitId)
+    {
+        return $query->where('unit_id', $unitId);
     }
 }

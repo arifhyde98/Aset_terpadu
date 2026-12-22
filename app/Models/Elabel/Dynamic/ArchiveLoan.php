@@ -47,6 +47,10 @@ class ArchiveLoan extends Model
         'jenis_layanan',
         'tanggal_pinjam',
         'tanggal_kembali',
+        'due_on',
+        'returned_at',
+        'returned_by',
+        'return_condition',
         'status_persetujuan',
         'keperluan',
         'catatan_admin',
@@ -57,8 +61,22 @@ class ArchiveLoan extends Model
     protected $casts = [
         'tanggal_pinjam' => 'date',
         'tanggal_kembali' => 'date',
+        'due_on' => 'date',
+        'returned_at' => 'datetime',
         'approved_at' => 'datetime',
     ];
+
+    public function returner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'returned_by');
+    }
+
+    public function isOverdue(): bool
+    {
+        return $this->status_persetujuan === 'approved'
+            && $this->due_on !== null
+            && $this->due_on->lt(now('Asia/Makassar')->startOfDay());
+    }
 
     public function item(): BelongsTo
     {

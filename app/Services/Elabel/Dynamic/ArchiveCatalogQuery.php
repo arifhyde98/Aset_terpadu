@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Services\Elabel\Dynamic;
+
+use App\Models\Elabel\Dynamic\ArchiveItem;
+use App\Models\Elabel\Dynamic\ArchiveUnit;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Query katalog dokumen Arsip Bidang yang selalu mematuhi batas unit
+ * dan aturan visibilitas dokumen sensitif (terbatas/rahasia/sangat rahasia).
+ */
+class ArchiveCatalogQuery
+{
+    /**
+     * Kueri dasar dokumen yang sah dilihat oleh pengguna pada unit aktif.
+     */
+    public function visibleTo(User $user, ArchiveUnit $unit): Builder
+    {
+        return ArchiveItem::query()
+            ->where('unit_id', $unit->id)
+            ->where(function (Builder $q) use ($user): void {
+                $q->where('access_level', 'internal')
+                    ->orWhereHas('activeGrants', static function (Builder $g) use ($user): void {
+                        $g->where('user_id', $user->id)
+                            ->where('ability', 'view_metadata');
+                    });
+            });
+    }
+
+    /**
+     * Terapkan filter pencarian katalog (Menu 04) dan filter belum digitalisasi (Menu 24).
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function filtered(User $user, ArchiveUnit $unit, array $filters = []): Builder
+    {
+        $query = $this->visibleTo($user, $unit);
+
+        if (! empty($filters['type_id'])) {
+            $query->where('archive_type_id', (int) $filters['type_id']);
+        }
+
+        if (! empty($filters['tahun'])) {
+            $query->where('tahun_dokumen', (int) $filters['tahun']);
+        }
+
+        if (! empty($filters['medium']) && in_array($filters['medium'], ArchiveItem::MEDIUMS, true)) {
+            $query->where('medium', $filters['medium']);
+        }
+
+        if (! empty($filters['access_level']) && in_array($filters['access_level'], ArchiveItem::ACCESS_LEVELS, true)) {
+            $query->where('access_level', $filters['access_level']);
+        }
+
+        if (! empty($filters['q'])) {
+            $keyword = trim((string) $filters['q']);
+            $query->where(function (Builder $q) use ($keyword): void {
+                $q->where('register_no', 'LIKE', "%{$keyword}%")
+                    ->orWhere('nomor_dokumen', 'LIKE', "%{$keyword}%")
+                    ->orWhere('nama_dokumen', 'LIKE', "%{$keyword}%");
+            });
+        }
+
+        // Menu 24 · Belum Digitalisasi: dokumen fisik/keduanya yang belum punya berkas digital valid
+        if (($filters['digital'] ?? null) === 'missing') {
+            $query->whereIn('medium', ['fisik', 'keduanya'])
+                ->where(function (Builder $q): void {
+                    $q->whereDoesntHave('primaryVersions')
+                        ->orWhereNull('file_scan_pdf')
+                        ->orWhere('file_scan_pdf', '');
+                });
+        }
+
+        return $query;
+    }
+
+    /**
+     * Bedakan kondisi digital dokumen: 'lengkap', 'belum_dipindai', atau 'berkas_rusak'.
+     */
+    public function digitalCondition(ArchiveItem $item): string
+    {
+        $latestPrimary = $item->primaryVersions->first();
+
+        if ($latestPrimary) {
+            $disk = $latestPrimary->disk ?: 'local';
+
+            return Storage::disk($disk)->exists($latestPrimary->file_path)
+                ? 'lengkap'
+                : 'berkas_rusak';
+        }
+
+        if (! empty($item->file_scan_pdf)) {
+            return Storage::disk('local')->exists($item->file_scan_pdf)
+                ? 'lengkap'
+                : 'berkas_rusak';
+        }
+
+        return 'belum_dipindai';
+    }
+}

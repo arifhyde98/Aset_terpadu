@@ -28,6 +28,7 @@ return [
                 'include' => [
                     storage_path('app/public'),
                     storage_path('app/private/elabel'),
+                    storage_path('app/private/dynamic'),
                 ],
 
                 /*

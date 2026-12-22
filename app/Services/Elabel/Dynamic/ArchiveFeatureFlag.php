@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Services\Elabel\Dynamic;
+
+/**
+ * Pembaca terpusat konfigurasi sakelar fitur dan unit pilot Arsip Bidang.
+ *
+ * Seluruh pemeriksaan fitur wajib membaca melalui kelas ini (via config)
+ * agar aman saat konfigurasi di-cache dan terpisah dari pemeriksaan izin role.
+ */
+class ArchiveFeatureFlag
+{
+    /**
+     * Apakah fitur Manajemen Arsip Bidang diaktifkan secara global.
+     */
+    public function isEnabled(): bool
+    {
+        return (bool) config('archives.enabled', false);
+    }
+
+    /**
+     * Daftar ID unit pengelola arsip yang termasuk dalam pilot aktif.
+     *
+     * @return array<int, int>
+     */
+    public function pilotUnitIds(): array
+    {
+        $raw = config('archives.pilot_unit_ids', []);
+
+        if (is_string($raw)) {
+            $raw = explode(',', $raw);
+        }
+
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map(static fn (mixed $id): int => (int) trim((string) $id), $raw),
+            static fn (int $id): bool => $id > 0
+        )));
+    }
+
+    /**
+     * Apakah fitur aktif untuk unit pengelola tertentu.
+     * Daftar pilot kosong menutup akses baru sesuai aturan aktivasi per unit.
+     */
+    public function isUnitEnabled(?int $unitId): bool
+    {
+        if (! $this->isEnabled() || $unitId === null || $unitId <= 0) {
+            return false;
+        }
+
+        $pilotUnits = $this->pilotUnitIds();
+        if (empty($pilotUnits)) {
+            return false;
+        }
+
+        return in_array($unitId, $pilotUnits, true);
+    }
+
+    /**
+     * Apakah fitur aktif dan memiliki minimal satu unit pilot terdaftar.
+     */
+    public function hasActivePilot(): bool
+    {
+        return $this->isEnabled() && ! empty($this->pilotUnitIds());
+    }
+}

@@ -27,12 +27,45 @@ class ArchiveAttachment extends Model
 
     protected $fillable = [
         'archive_item_id',
+        'kind',
+        'logical_key',
+        'version',
         'field_name',
         'file_title',
         'file_path',
+        'disk',
         'file_type',
+        'mime',
         'file_size',
+        'checksum',
+        'uploaded_by',
+        'verified_at',
     ];
+
+    protected $casts = [
+        'version' => 'integer',
+        'file_size' => 'integer',
+        'verified_at' => 'datetime',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $attachment): void {
+            if (empty($attachment->logical_key)) {
+                $attachment->logical_key = ! empty($attachment->field_name)
+                    ? mb_substr((string) $attachment->field_name, 0, 100)
+                    : 'att_'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(10));
+            }
+            if (empty($attachment->version)) {
+                $attachment->version = 1;
+            }
+        });
+    }
+
+    public function uploader(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\User::class, 'uploaded_by');
+    }
 
     public function item(): BelongsTo
     {

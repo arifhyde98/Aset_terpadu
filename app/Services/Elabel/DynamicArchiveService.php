@@ -241,26 +241,9 @@ class DynamicArchiveService
     /**
      * Ambil jenis arsip dinamis yang aktif untuk navigasi sidebar (dengan cache terversi & fallback aman)
      */
-    public function getActiveTypesForSidebar(?User $user = null): Collection
+    public function getActiveTypesForSidebar(?User $user = null, ?int $unitId = null): Collection
     {
-        if (!$user || !in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true)) {
-            return collect();
-        }
-
-        try {
-            $version = Cache::get('sidebar_dynamic_archive_version', 1);
-            $cacheKey = "sidebar_dynamic_archive_types_{$version}";
-
-            return Cache::remember($cacheKey, 3600, function () {
-                return ArchiveType::active()
-                    ->orderBy('nama', 'asc')
-                    ->get(['id', 'kode', 'nama', 'icon', 'warna_badge', 'is_active']);
-            });
-        } catch (\Throwable $e) {
-            return ArchiveType::active()
-                ->orderBy('nama', 'asc')
-                ->get(['id', 'kode', 'nama', 'icon', 'warna_badge', 'is_active']);
-        }
+        return app(\App\Services\Elabel\Dynamic\ArchiveTypeQuery::class)->activeForNavigation($user, $unitId);
     }
 
     /**
@@ -268,14 +251,6 @@ class DynamicArchiveService
      */
     public function invalidateSidebarCache(): void
     {
-        try {
-            if (Cache::has('sidebar_dynamic_archive_version')) {
-                Cache::increment('sidebar_dynamic_archive_version');
-            } else {
-                Cache::forever('sidebar_dynamic_archive_version', 2);
-            }
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Gagal memperbarui cache sidebar: ' . $e->getMessage());
-        }
+        app(\App\Services\Elabel\Dynamic\ArchiveTypeQuery::class)->invalidateCache();
     }
 }

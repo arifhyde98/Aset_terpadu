@@ -51,6 +51,10 @@ class LoginController extends Controller implements HasMiddleware
     {
         $request->session()->forget('sipat_aset_filters');
         $request->session()->forget('sipat_aset_filters_' . $user->id);
+
+        if ($user->role === \App\Enums\UserRole::ADMIN_ARSIP) {
+            return redirect()->route('elabel.dashboard');
+        }
     }
 
     /**

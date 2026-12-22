@@ -25,7 +25,7 @@
             <span>eRANDIS</span>
         </a>
         
-        @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
+        @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
         <!-- 4. eLABEL (Digital Dokumen & Box) -->
         <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="bottom-nav-item nav-item-elabel {{ $isElabelActive ? 'active' : '' }}">
             <i class="bi bi-archive{{ $isElabelActive ? '-fill' : '' }}"></i>

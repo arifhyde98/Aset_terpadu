@@ -26,6 +26,15 @@ class UpdateUserRequest extends FormRequest
      */
     public function rules(): array
     {
+        $allowedRoles = array_map(
+            static fn (UserRole $r): string => $r->value,
+            array_filter(
+                UserRole::cases(),
+                static fn (UserRole $r): bool => $r !== UserRole::ADMIN_ARSIP
+                    || app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled()
+            )
+        );
+
         return [
             'name' => 'required|string|max:255',
             'email' => [
@@ -36,9 +45,16 @@ class UpdateUserRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore($this->route('user')),
             ],
             'password' => 'nullable|string|min:8',
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'role' => ['required', Rule::in($allowedRoles)],
             'opd_id' => 'nullable|required_if:role,opd,kpb|exists:opds,id',
             'sub_opd_id' => 'nullable|required_if:role,kpb|exists:sub_opds,id',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'role.in' => 'Peran yang dipilih tidak tersedia atau fitur Manajemen Arsip Bidang belum diaktifkan.',
         ];
     }
 }

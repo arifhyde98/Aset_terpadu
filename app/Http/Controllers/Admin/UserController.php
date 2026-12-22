@@ -63,7 +63,11 @@ class UserController extends Controller implements HasMiddleware
 
         $users = $query->paginate(15)->withQueryString();
         $opds = Opd::orderBy('nama')->get();
-        $roles = UserRole::cases();
+        $roles = array_values(array_filter(
+            UserRole::cases(),
+            static fn (UserRole $r): bool => $r !== UserRole::ADMIN_ARSIP
+                || app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled()
+        ));
 
         return view('users.index', compact('users', 'opds', 'roles'));
     }

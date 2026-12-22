@@ -1,0 +1,41 @@
+<?php
+
+return [
+    /*
+    |--------------------------------------------------------------------------
+    | Sakelar Fitur Manajemen Arsip Bidang
+    |--------------------------------------------------------------------------
+    |
+    | Secara bawaan bernilai false agar rute lama, menu lama, dan hak akses
+    | yang sedang berjalan tetap terjaga hingga unit pilot siap diaktifkan.
+    */
+    'enabled' => filter_var(env('ARSIP_BIDANG_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Daftar ID Unit Pilot
+    |--------------------------------------------------------------------------
+    |
+    | Daftar ID unit pengelola arsip yang diizinkan memakai fitur baru
+    | (dipisahkan koma di env, contoh: "1,2"). Daftar kosong menutup akses baru.
+    */
+    'pilot_unit_ids' => array_values(array_unique(array_filter(
+        array_map(
+            static fn (string $id): int => (int) trim($id),
+            explode(',', (string) env('ARSIP_BIDANG_PILOT_UNITS', ''))
+        ),
+        static fn (int $id): bool => $id > 0
+    ))),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Batas Sistem Penyimpanan & Unggahan Arsip Dinamis
+    |--------------------------------------------------------------------------
+    */
+    'storage' => [
+        'disk' => 'local',
+        'directory' => 'dynamic',
+        'max_upload_bytes' => (int) env('ARSIP_BIDANG_MAX_UPLOAD_BYTES', 20 * 1024 * 1024),
+        'allowed_mimes' => ['pdf', 'jpg', 'jpeg', 'png'],
+    ],
+];

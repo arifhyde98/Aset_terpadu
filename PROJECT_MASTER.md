@@ -342,6 +342,15 @@ Seluruh fitur berikut telah selesai diimplementasikan (**DONE**) dan beroperasi 
 
 Gunakan BpkbFileService untuk pratinjau dan penyalinan terverifikasi. Jalankan audit sebelum pemulihan. Lihat [prosedur berkas](docs/elabel/bpkb-file-recovery.md).
 
+## Inventarisasi & Backup Arsip Dinamis (Paket A0–A5)
+
+- **Paket A0:** Perintah baca-saja `php artisan archive:inventory` (`DynamicArchiveInventory`) mengaudit 5 tabel inti arsip dinamis dan direktori `dynamic/` pada disk `local`/`public`. Cakupan `config/backup.php` mencakup `storage/app/private/dynamic` dengan jaminan pembuatan direktori sebelum `backup:run` (aman saat `config:cache`).
+- **Paket A1:** Konfigurasi sakelar fitur `config/archives.php` (`ARSIP_BIDANG_ENABLED=false`), layanan `ArchiveFeatureFlag`, middleware `archive.feature` (`EnsureArchiveFeatureEnabled`), ekstraksi `ArchiveTypeQuery` ber-cache terversi, serta restrukturisasi `ArchiveNavigation` per kelompok (scoped per request dengan fallback aman saat kategori gagal).
+- **Paket A2:** Skema idempoten `archive_units`, `archive_unit_users`, dan `archive_events`, peran `UserRole::ADMIN_ARSIP` dengan middleware pembatas lintas modul `RestrictAdminArsip`, konteks unit segar per permintaan (`ArchiveUnitContext`), Menu 29 (`ArchiveUnitController` & `ArchiveUnitPolicy` di balik `archive.feature`), proteksi hapus OPD, dan Dashboard Arsip terbatas untuk `admin_arsip`.
+- **Paket A3:** Skema idempoten `archive_type_versions`, `archive_rooms`, `archive_racks`, `archive_folders`, `archive_storage_settings` + kolom transisi `unit_id`/`rack_id`/`shelf_no`/`active`; layanan `ArchiveTypeVersionService` & `ArchiveStorageService`; `ArchiveTypePolicy`; serta Menu 08–13 & 30–32 (`categories`, `rooms`, `racks`, `folders`, `labels`, `forms`, `types/{type}/versions`, `storage-settings`) di balik `archive.feature`.
+- **Paket A4:** Skema idempoten perluasan `archive_items` & `archive_attachments` + `archive_item_grants`; `ArchiveFileService`, `ArchiveRegistrationService`, `ArchiveGrantService`, `ArchiveCatalogQuery`, `ArchiveItemPolicy`; serta Menu 01 (`register`), Menu 04 (`catalog` + CSV export), Menu 24 (`?digital=missing`), versi file privat, dan `grants` di balik `archive.feature`.
+- **Paket A5:** Skema idempoten `archive_movements`, `archive_exits`, dan perluasan `archive_loans`; layanan ber-lock `ArchiveMovementService`, `ArchiveLoanService`, `ArchiveExitService`; larangan hapus riwayat pinjaman; serta Menu 14–21 & 28 (`movements`, `services`, `returns`, `exits`, `reports/activity`) di balik `archive.feature`. Lihat [panduan eksekusi](docs/elabel/eksekusi-arsip-bidang.md).
+
 ## Pengarsipan dan peminjaman BPKB
 
 Gunakan BpkbArchiveService untuk keluar, pulih dan hapus permanen. Pertahankan induk berstatus Dihapus dan gunakan active() pada katalog. Riwayat peminjaman fisik dipertahankan. Lihat [siklus BPKB](docs/elabel/bpkb-lifecycle.md).

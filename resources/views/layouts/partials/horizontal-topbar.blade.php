@@ -31,7 +31,7 @@
                     <ul class="dropdown-menu border-0 shadow-lg rounded-3 py-1.5 mt-2">
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('home') ? 'active fw-bold' : '' }}" href="{{ Route::has('home') ? route('home') : '#' }}"><i class="bi bi-grid-1x2-fill text-primary"></i> Dashboard Utama</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('sipat/dashboard*') ? 'active fw-bold' : '' }}" href="{{ Route::has('sipat.dashboard') ? route('sipat.dashboard') : '#' }}"><i class="bi bi-geo-alt-fill text-info"></i> Dashboard SIPAT</a></li>
-                        @if(Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin']))
+                        @if(Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/dashboard*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif><i class="bi bi-box-seam-fill text-success"></i> Dashboard Arsip</a></li>
                         @endif
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('erandis/dashboard*') ? 'active fw-bold' : '' }}" href="{{ Route::has('erandis.dashboard') ? route('erandis.dashboard') : '#' }}"><i class="bi bi-car-front-fill text-warning"></i> Dashboard eRANDIS</a></li>

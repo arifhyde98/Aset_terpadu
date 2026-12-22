@@ -160,11 +160,6 @@ class ArchiveLoanController extends Controller implements HasMiddleware
 
     public function destroy(int $id): RedirectResponse
     {
-        $loan = ArchiveLoan::findOrFail($id);
-        $loan->delete();
-
-        $this->archiveService->logActivity('delete', 'Layanan Peminjaman Arsip', "Menghapus data permohonan pinjam ID #{$id}", 'archive_loan', $id);
-
-        return redirect()->back()->with('success', 'Data riwayat peminjaman berhasil dihapus.');
+        return redirect()->back()->with('error', 'Riwayat peminjaman arsip tidak dapat dihapus demi integritas audit.');
     }
 }

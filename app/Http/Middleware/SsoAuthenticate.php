@@ -24,16 +24,33 @@ class SsoAuthenticate
                         ->with('error', "Anda tidak memiliki hak akses untuk aplikasi $appName.");
                 }
 
+                $rawRole = (string) ($permissions[$appName]['role'] ?? \App\Enums\UserRole::OPD->value);
+                $resolvedRole = \App\Enums\UserRole::tryFrom($rawRole) ?? \App\Enums\UserRole::OPD;
+
+                if ($resolvedRole === \App\Enums\UserRole::ADMIN_ARSIP && ! app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled()) {
+                    return redirect('https://auth.sipat-donggala.my.id/auth/login')
+                        ->with('error', 'Fitur Manajemen Arsip Bidang belum diaktifkan untuk peran Admin Arsip.');
+                }
+
                 $user = User::firstOrCreate(
                     ['email' => $decoded['email']],
                     [
                         'name'     => $decoded['nama'],
                         'password' => bcrypt(Str::random(16)),
-                        'role'     => $permissions[$appName]['role'] ?? 'user',
+                        'role'     => $resolvedRole->value,
                     ]
                 );
 
+                if ($user->role === \App\Enums\UserRole::ADMIN_ARSIP && ! app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled()) {
+                    return redirect('https://auth.sipat-donggala.my.id/auth/login')
+                        ->with('error', 'Fitur Manajemen Arsip Bidang belum diaktifkan untuk peran Admin Arsip.');
+                }
+
                 Auth::login($user);
+
+                if ($user->role === \App\Enums\UserRole::ADMIN_ARSIP) {
+                    return redirect()->route('elabel.dashboard');
+                }
 
                 // Redirect to clean URL
                 return redirect()->to($request->url());

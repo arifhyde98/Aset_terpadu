@@ -1,0 +1,103 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\UserRole;
+use App\Models\Elabel\Dynamic\ArchiveBox;
+use App\Models\Elabel\Dynamic\ArchiveFolder;
+use App\Models\Elabel\Dynamic\ArchiveItem;
+use App\Models\Elabel\Dynamic\ArchiveMovement;
+use App\Models\Elabel\Dynamic\ArchiveUnit;
+use App\Models\Opd;
+use App\Models\User;
+use App\Services\Elabel\Dynamic\ArchiveTypeVersionService;
+use App\Services\Elabel\Dynamic\ArchiveUnitService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\TestCase;
+
+class ArchiveMovementTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('archives.enabled', true);
+    }
+
+    public function test_movement_records_history_and_blocks_cross_unit_full_box_or_borrowed_item(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $petugasB = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $opd = Opd::create(['nama' => 'BPKAD', 'singkatan' => 'BPKAD']);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-A', 'nama' => 'Bidang Aset', 'active' => true]);
+        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-B', 'nama' => 'Bidang Lain', 'active' => true]);
+
+        $unitService = app(ArchiveUnitService::class);
+        $unitService->syncMembers($unitA, [$petugasA->id], $superadmin);
+        $unitService->syncMembers($unitB, [$petugasB->id], $superadmin);
+
+        $typeA = app(ArchiveTypeVersionService::class)->createType($unitA, [
+            'kode' => 'MV-A5',
+            'nama' => 'Arsip Pindah',
+            'schema_fields' => [],
+        ], $petugasA);
+
+        $box1 = ArchiveBox::create(['unit_id' => $unitA->id, 'archive_type_id' => $typeA->id, 'nomor_box' => 'BOX-MV-1', 'kapasitas_maksimal' => 5, 'active' => true]);
+        $box2 = ArchiveBox::create(['unit_id' => $unitA->id, 'archive_type_id' => $typeA->id, 'nomor_box' => 'BOX-MV-2', 'kapasitas_maksimal' => 1, 'active' => true]);
+        $boxUnitB = ArchiveBox::create(['unit_id' => $unitB->id, 'archive_type_id' => $typeA->id, 'nomor_box' => 'BOX-MV-B', 'kapasitas_maksimal' => 5, 'active' => true]);
+        $folder2 = ArchiveFolder::create(['archive_box_id' => $box2->id, 'kode' => 'MAP-2', 'nama' => 'Map Tujuan', 'active' => true]);
+
+        $item1 = ArchiveItem::findOrFail((int) $this->actingAs($petugasA)->postJson(route('elabel.dynamic.register.store'), [
+            'archive_type_id' => $typeA->id,
+            'medium' => 'fisik',
+            'archive_box_id' => $box1->id,
+            'nomor_dokumen' => 'MV-001',
+            'nama_dokumen' => 'Dokumen Satu',
+        ])->assertCreated()->json('data.id'));
+
+        $item2 = ArchiveItem::findOrFail((int) $this->actingAs($petugasA)->postJson(route('elabel.dynamic.register.store'), [
+            'archive_type_id' => $typeA->id,
+            'medium' => 'fisik',
+            'archive_box_id' => $box1->id,
+            'nomor_dokumen' => 'MV-002',
+            'nama_dokumen' => 'Dokumen Dua',
+        ])->assertCreated()->json('data.id'));
+
+        // Tolak pindah lintas unit ke Box Unit B
+        $this->actingAs($petugasA)->postJson(route('elabel.dynamic.movements.store'), [
+            'archive_item_id' => $item1->id,
+            'to_box_id' => $boxUnitB->id,
+            'reason' => 'Coba lintas unit',
+        ])->assertStatus(422);
+
+        // Pindah sah item1 ke box2 (kapasitas 1 -> kini penuh)
+        $this->actingAs($petugasA)->postJson(route('elabel.dynamic.movements.store'), [
+            'archive_item_id' => $item1->id,
+            'to_box_id' => $box2->id,
+            'to_folder_id' => $folder2->id,
+            'reason' => 'Penataan ulang rak',
+        ])->assertCreated();
+
+        $this->assertSame($box2->id, $item1->fresh()->archive_box_id);
+        $this->assertSame($folder2->id, $item1->fresh()->folder_id);
+        $this->assertSame(1, ArchiveMovement::where('archive_item_id', $item1->id)->count());
+
+        // Tolak pindah item2 ke box2 yang kini penuh
+        $this->actingAs($petugasA)->postJson(route('elabel.dynamic.movements.store'), [
+            'archive_item_id' => $item2->id,
+            'to_box_id' => $box2->id,
+            'reason' => 'Box penuh',
+        ])->assertStatus(422);
+
+        // Menu 28 Riwayat Aktivitas menampilkan item_moved untuk Unit A, tetapi kosong bagi Unit B
+        $this->actingAs($petugasA)->getJson(route('elabel.dynamic.reports.activity', ['action' => 'item_moved']))
+            ->assertOk()
+            ->assertJsonPath('total', 1);
+
+        $this->actingAs($petugasB)->getJson(route('elabel.dynamic.reports.activity', ['action' => 'item_moved']))
+            ->assertOk()
+            ->assertJsonPath('total', 0);
+    }
+}

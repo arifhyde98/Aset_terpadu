@@ -33,6 +33,14 @@ class CheckRole
             }
         }
 
+        if ($user->role === \App\Enums\UserRole::ADMIN_ARSIP) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Anda tidak memiliki hak akses untuk halaman tersebut.'], 403);
+            }
+
+            abort(403, 'Anda tidak memiliki hak akses untuk halaman tersebut.');
+        }
+
         return redirect()->route('home')->with('error', 'Anda tidak memiliki hak akses untuk halaman tersebut.');
     }
 }

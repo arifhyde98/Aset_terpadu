@@ -25,9 +25,14 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->trustProxies(at: '*');
+        $middleware->web(append: [
+            \App\Http\Middleware\RestrictAdminArsip::class,
+        ]);
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
             'sso'  => \App\Http\Middleware\SsoAuthenticate::class,
+            'archive.feature' => \App\Http\Middleware\EnsureArchiveFeatureEnabled::class,
+            'archive.unit' => \App\Http\Middleware\ResolveArchiveUnit::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

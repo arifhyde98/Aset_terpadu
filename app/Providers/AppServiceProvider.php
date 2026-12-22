@@ -12,7 +12,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(\App\Services\Elabel\ArchiveNavigation::class);
+        $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
     }
 
     /**
@@ -44,9 +45,34 @@ class AppServiceProvider extends ServiceProvider
         // Modul Bangunan KIB C Observer
         \App\Models\Bangunan::observe(\App\Observers\BangunanObserver::class);
 
+        // Pemetaan eksplisit Policy Manajemen Arsip Bidang
+        \Illuminate\Support\Facades\Gate::policy(
+            \App\Models\Elabel\Dynamic\ArchiveUnit::class,
+            \App\Policies\Elabel\Dynamic\ArchiveUnitPolicy::class
+        );
+        \Illuminate\Support\Facades\Gate::policy(
+            \App\Models\Elabel\Dynamic\ArchiveType::class,
+            \App\Policies\Elabel\Dynamic\ArchiveTypePolicy::class
+        );
+        \Illuminate\Support\Facades\Gate::policy(
+            \App\Models\Elabel\Dynamic\ArchiveItem::class,
+            \App\Policies\Elabel\Dynamic\ArchiveItemPolicy::class
+        );
+
         \Illuminate\Support\Facades\View::composer('layouts.app', function ($view) {
             $navigation = app(\App\Services\Elabel\ArchiveNavigation::class);
             $view->with('archiveGroups', $navigation->groups(request(), $view->getData()));
+        });
+
+        // Pastikan direktori penyimpanan privat arsip tersedia sebelum backup dijalankan (termasuk saat config di-cache)
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Console\Events\CommandStarting::class, function (\Illuminate\Console\Events\CommandStarting $event): void {
+            if ($event->command === 'backup:run') {
+                foreach (config('backup.backup.source.files.include', []) as $directory) {
+                    if (is_string($directory) && str_starts_with($directory, storage_path('app/private/'))) {
+                        \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+                    }
+                }
+            }
         });
     }
 }
