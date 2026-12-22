@@ -345,3 +345,5 @@ Gunakan BpkbFileService untuk pratinjau dan penyalinan terverifikasi. Jalankan a
 ## Pengarsipan dan peminjaman BPKB
 
 Gunakan BpkbArchiveService untuk keluar, pulih dan hapus permanen. Pertahankan induk berstatus Dihapus dan gunakan active() pada katalog. Riwayat peminjaman fisik dipertahankan. Lihat [siklus BPKB](docs/elabel/bpkb-lifecycle.md).
+
+Jika ID katalog dipakai kembali, periksa identitas dan kronologi arsip Penjualan sesuai aturan di BpkbArchiveService. Pemulihan penjualan lama yang memenuhi syarat memakai ID baru. Uji kedua urutan pemulihan dengan ElabelBpkbReusedIdTest.

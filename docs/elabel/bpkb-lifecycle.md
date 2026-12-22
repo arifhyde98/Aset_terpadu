@@ -23,6 +23,12 @@ Admin dan superadmin memulihkan dari BPKB Keluar. Periksa kesesuaian identitas, 
 
 Hanya superadmin boleh menghapus permanen arsip yang belum dipulihkan. Operasi ditolak bila masih ada riwayat pinjaman, siklus keluar terkait, referensi OCR, konflik identitas atau berkas bersama. Setelah commit, aplikasi memeriksa referensi lagi sebelum membersihkan file privat di direktori yang dikelola. Periksa log pembersihan dan audit ulang bila penyimpanan gagal. Berkas legacy dan public tidak dihapus otomatis.
 
+## ID yang digunakan kembali
+
+Satu arsip Penjualan yang masih terbuka dapat berbagi ID dengan kendaraan lain bila penjualan mendahului pembuatan data katalog dan kelima identitas berbeda. Sistem membandingkan tahun, nopol, nomor buku, rangka dan mesin. Nomor dinormalisasi menjadi huruf kapital dan angka. Untuk pengecualian ini setiap nomor harus memuat angka dan sedikitnya lima karakter. Data meragukan memerlukan verifikasi manual.
+
+Petugas dapat mengarsipkan kendaraan sekarang dan memulihkannya dengan ID yang sama. Jika penjualan lama memang perlu dibatalkan, pemulihannya membuat ID baru setelah pemeriksaan duplikat katalog, arsip terbuka, box dan berkas. Referensi eksternal `tg:` tetap berupa referensi. ID asal tetap tercatat di arsip. Gunakan ID arsip dan log pemulihan untuk menelusuri kendaraan. Pengecualian ini tidak berlaku untuk hapus permanen.
+
 ## Verifikasi dan rollback
 
 1. Cadangkan database dan storage sebelum menulis data nyata. Pastikan tidak ada worker versi lama yang masih memproses transaksi saat beralih versi.
