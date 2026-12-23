@@ -83,4 +83,21 @@ class ArchiveFeatureFlag
     {
         return $this->isDossierEnabled() && $this->isUnitEnabled($unitId);
     }
+
+    /**
+     * Apakah sub-fitur Templat Berkas Kegiatan (A6.2) diaktifkan secara global.
+     * Memerlukan A6.1 aktif dan secara bawaan nonaktif.
+     */
+    public function isDossierTemplateEnabled(): bool
+    {
+        return $this->isDossierEnabled() && (bool) config('archives.features.dossier_template', false);
+    }
+
+    /**
+     * Apakah sub-fitur Templat Berkas Kegiatan (A6.2) aktif untuk unit pengelola tertentu.
+     */
+    public function isDossierTemplateUnitEnabled(?int $unitId): bool
+    {
+        return $this->isDossierTemplateEnabled() && $this->isUnitEnabled($unitId);
+    }
 }

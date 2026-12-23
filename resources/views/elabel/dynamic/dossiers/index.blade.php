@@ -3,6 +3,11 @@
 @section('content')
 @php
     $isCreateOld = old('_form_context') === 'create_dossier';
+    $selectedMode = $isCreateOld ? old('creation_mode', 'manual') : 'manual';
+    $selectedTemplateId = $isCreateOld ? (string) old('template_id', '') : '';
+    $selectedTemplateLockVersion = $isCreateOld && is_scalar(old('template_lock_version'))
+        ? (string) old('template_lock_version', '')
+        : '';
 @endphp
 <div class="container-fluid py-3">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -15,6 +20,11 @@
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            @if($dossierTemplateEnabled ?? false)
+                <a href="{{ route('elabel.dynamic.dossier-templates.index') }}" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-collection me-1"></i>Kelola Templat
+                </a>
+            @endif
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalDossierGuide">
                 <i class="bi bi-question-circle me-1"></i>Panduan Penggunaan
             </button>
@@ -287,6 +297,59 @@
                     <i class="bi bi-info-circle-fill me-1"></i>
                     Kode berkas (<span class="font-monospace">BK-TAHUN-XXXXXX</span>) dibuat otomatis dan unik oleh sistem. Setelah kegiatan disimpan, Anda dapat menambahkan persyaratan dan menautkan dokumen terkait.
                 </div>
+                @if($dossierTemplateEnabled ?? false)
+                    <div class="mb-3 p-2 px-3 border rounded-3 bg-body-tertiary">
+                        <div class="small fw-semibold mb-2">Cara Pembuatan Berkas Kegiatan</div>
+                        <div class="d-flex flex-wrap gap-3">
+                            <div class="form-check">
+                                <input class="form-check-input js-creation-mode" type="radio" name="creation_mode" id="mode-manual" value="manual" @checked($selectedMode !== 'template')>
+                                <label class="form-check-label small fw-semibold" for="mode-manual">Buat Manual</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input js-creation-mode" type="radio" name="creation_mode" id="mode-template" value="template" @checked($selectedMode === 'template')>
+                                <label class="form-check-label small fw-semibold" for="mode-template">Gunakan Templat</label>
+                            </div>
+                        </div>
+                        <div class="form-text small mt-1">
+                            <strong>Buat Manual</strong> menyusun persyaratan sendiri dari awal. <strong>Gunakan Templat</strong> menyalin otomatis daftar persyaratan standar sebagai <em>snapshot</em> dan tetap dapat diubah setelah disimpan.
+                        </div>
+
+                        <div id="templatePickerSection" class="mt-3 {{ $selectedMode === 'template' ? '' : 'd-none' }}">
+                            @if(empty($activeTemplates ?? []))
+                                <div class="border rounded-3 p-2 bg-body small text-body-secondary">
+                                    <i class="bi bi-collection me-1"></i>Belum ada templat aktif pada unit ini.
+                                    <a href="{{ route('elabel.dynamic.dossier-templates.index') }}" class="fw-semibold text-decoration-none">Buat templat sekarang</a> atau pilih <strong>Buat Manual</strong>.
+                                </div>
+                            @else
+                                <label for="create-template-id" class="form-label small fw-semibold">Pilih Templat Persyaratan <span class="text-danger">*</span></label>
+                                <input type="hidden" name="template_lock_version" id="create-template-lock-version" value="{{ $selectedTemplateLockVersion }}">
+                                <select id="create-template-id" name="template_id" class="form-select form-select-sm">
+                                    <option value="">— Pilih templat kegiatan —</option>
+                                    @foreach($activeTemplates as $tpl)
+                                        <option value="{{ $tpl['id'] }}" @selected($selectedTemplateId === (string) $tpl['id'])>
+                                            [{{ $tpl['kode'] }}] {{ $tpl['nama'] }} ({{ $tpl['required_count'] }} Wajib, {{ $tpl['optional_count'] }} Opsional)
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <div id="createTemplateVersionWarning" class="mt-2 d-none bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-3 p-2 small">
+                                    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Pratinjau Templat Telah Berubah</div>
+                                    <div class="mb-2">Templat ini telah diperbarui oleh petugas lain sejak formulir dibuka. Tinjau ulang daftar persyaratan terbaru di bawah sebelum menyimpan.</div>
+                                    <button type="button" id="btnAcceptLatestTemplatePreview" class="btn btn-warning btn-sm fw-semibold">
+                                        <i class="bi bi-check2-circle me-1"></i>Gunakan Pratinjau Terbaru
+                                    </button>
+                                </div>
+                                <div id="createTemplatePreview" class="mt-2 d-none border rounded-3 p-2 bg-body small">
+                                    <div class="fw-semibold mb-1"><i class="bi bi-list-check me-1 text-primary"></i>Pratinjau Persyaratan Templat</div>
+                                    <div id="createTemplatePreviewDesc" class="text-body-secondary mb-2"></div>
+                                    <ol id="createTemplatePreviewList" class="mb-2 ps-3"></ol>
+                                    <div class="text-body-secondary" style="font-size: 0.78rem;">
+                                        <i class="bi bi-shield-check me-1 text-success"></i>Hanya daftar persyaratan yang disalin (tanpa dokumen/lampiran). Perubahan templat di kemudian hari tidak memengaruhi berkas kegiatan ini.
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                @endif
                 <div class="mb-3">
                     <label for="create-nama" class="form-label small fw-semibold">Nama Kegiatan <span class="text-danger">*</span></label>
                     <input id="create-nama" type="text" name="nama" value="{{ $isCreateOld ? old('nama') : '' }}" class="form-control form-control-sm" required maxlength="255" placeholder="Contoh: Perjalanan Dinas Pengukuran Dampelas">
@@ -340,6 +403,92 @@ document.addEventListener('DOMContentLoaded', function () {
         if (createModalEl && window.bootstrap && window.bootstrap.Modal) {
             window.bootstrap.Modal.getOrCreateInstance(createModalEl).show();
         }
+    @endif
+
+    @if($dossierTemplateEnabled ?? false)
+        const templatesData = @json($activeTemplates ?? []);
+        const templateMap = new Map(templatesData.map(function (t) { return [String(t.id), t]; }));
+        const modeRadios = document.querySelectorAll('.js-creation-mode');
+        const pickerSection = document.getElementById('templatePickerSection');
+        const templateSelect = document.getElementById('create-template-id');
+        const templateLockInput = document.getElementById('create-template-lock-version');
+        const versionWarning = document.getElementById('createTemplateVersionWarning');
+        const acceptLatestBtn = document.getElementById('btnAcceptLatestTemplatePreview');
+        const previewBox = document.getElementById('createTemplatePreview');
+        const previewDesc = document.getElementById('createTemplatePreviewDesc');
+        const previewList = document.getElementById('createTemplatePreviewList');
+
+        function renderTemplatePreview(syncVersionToLatest) {
+            if (!templateSelect || !previewBox || !previewList) return;
+            const tpl = templateMap.get(String(templateSelect.value || ''));
+            if (!tpl) {
+                previewBox.classList.add('d-none');
+                if (versionWarning) versionWarning.classList.add('d-none');
+                previewList.innerHTML = '';
+                if (templateLockInput && syncVersionToLatest) {
+                    templateLockInput.value = '';
+                }
+                return;
+            }
+            if (templateLockInput) {
+                if (syncVersionToLatest) {
+                    templateLockInput.value = String(tpl.lock_version);
+                }
+                const currentVal = String(templateLockInput.value || '').trim();
+                const latestVal = String(tpl.lock_version);
+                const hasMismatch = currentVal !== '' && currentVal !== latestVal;
+                if (versionWarning) {
+                    versionWarning.classList.toggle('d-none', !hasMismatch);
+                }
+            }
+            if (previewDesc) {
+                previewDesc.textContent = tpl.deskripsi || 'Templat standar persyaratan kegiatan unit.';
+            }
+            previewList.innerHTML = '';
+            (tpl.items || []).forEach(function (item) {
+                const li = document.createElement('li');
+                li.className = 'mb-1';
+                const labelSpan = document.createElement('span');
+                labelSpan.textContent = item.expected_label + ' ';
+                const badge = document.createElement('span');
+                badge.className = item.required ? 'badge bg-danger text-white' : 'badge bg-body-tertiary text-body border';
+                badge.textContent = item.required ? 'Wajib' : 'Opsional';
+                li.appendChild(labelSpan);
+                li.appendChild(badge);
+                previewList.appendChild(li);
+            });
+            previewBox.classList.remove('d-none');
+        }
+
+        function syncCreationMode(isInitialLoad) {
+            const checked = document.querySelector('.js-creation-mode:checked');
+            const isTemplate = checked && checked.value === 'template';
+            if (pickerSection) {
+                pickerSection.classList.toggle('d-none', !isTemplate);
+            }
+            if (templateSelect) {
+                templateSelect.required = Boolean(isTemplate);
+                if (!isTemplate) {
+                    templateSelect.value = '';
+                }
+            }
+            if (templateLockInput && !isTemplate) {
+                templateLockInput.value = '';
+            }
+            // Saat pemuatan awal setelah validasi gagal, JANGAN menimpa versi lama secara otomatis
+            renderTemplatePreview(!isInitialLoad);
+        }
+
+        modeRadios.forEach(function (radio) {
+            radio.addEventListener('change', function () { syncCreationMode(false); });
+        });
+        if (templateSelect) {
+            templateSelect.addEventListener('change', function () { renderTemplatePreview(true); });
+        }
+        if (acceptLatestBtn) {
+            acceptLatestBtn.addEventListener('click', function () { renderTemplatePreview(true); });
+        }
+        syncCreationMode(true);
     @endif
 });
 </script>

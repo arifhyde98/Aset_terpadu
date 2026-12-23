@@ -18,16 +18,20 @@ class EnsureArchiveFeatureEnabled
 
     public function handle(Request $request, Closure $next, string $feature = 'core'): Response
     {
-        $enabled = $feature === 'dossier'
-            ? $this->features->isDossierEnabled()
-            : $this->features->isEnabled();
+        $enabled = match ($feature) {
+            'dossier' => $this->features->isDossierEnabled(),
+            'dossier_template' => $this->features->isDossierTemplateEnabled(),
+            default => $this->features->isEnabled(),
+        };
 
         if (! $enabled) {
             if ($request->expectsJson()) {
                 return response()->json([
-                    'message' => $feature === 'dossier'
-                        ? 'Fitur Berkas Kegiatan Arsip Bidang belum diaktifkan.'
-                        : 'Fitur Manajemen Arsip Bidang belum diaktifkan.',
+                    'message' => match ($feature) {
+                        'dossier' => 'Fitur Berkas Kegiatan Arsip Bidang belum diaktifkan.',
+                        'dossier_template' => 'Fitur Templat Berkas Kegiatan Arsip Bidang belum diaktifkan.',
+                        default => 'Fitur Manajemen Arsip Bidang belum diaktifkan.',
+                    },
                 ], Response::HTTP_NOT_FOUND);
             }
 

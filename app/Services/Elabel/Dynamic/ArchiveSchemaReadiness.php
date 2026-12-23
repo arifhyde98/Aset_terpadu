@@ -117,6 +117,41 @@ class ArchiveSchemaReadiness
     ];
 
     /**
+     * Tabel dan kolom khusus sub-fitur Templat Berkas Kegiatan (A6.2).
+     * Dipisahkan dari prasyarat A0-A6.1 agar ketiadaan skema A6.2 tidak mengganggu A0-A6.1.
+     *
+     * @var array<int, string>
+     */
+    public const DOSSIER_TEMPLATE_TABLES = [
+        'archive_dossier_templates',
+        'archive_dossier_template_items',
+    ];
+
+    /**
+     * @var array<string, array<int, string>>
+     */
+    public const DOSSIER_TEMPLATE_COLUMNS = [
+        'archive_dossier_templates' => [
+            'unit_id',
+            'kode',
+            'nama',
+            'deskripsi',
+            'active',
+            'created_by',
+            'updated_by',
+            'deactivated_by',
+            'deactivated_at',
+            'lock_version',
+        ],
+        'archive_dossier_template_items' => [
+            'template_id',
+            'expected_label',
+            'required',
+            'sort_order',
+        ],
+    ];
+
+    /**
      * Memoisasi request-scoped untuk menghindari pengulangan kueri skema
      * dalam satu permintaan HTTP (tidak pernah di-cache secara permanen).
      *
@@ -243,6 +278,51 @@ class ArchiveSchemaReadiness
     public function isDossierReady(): bool
     {
         return $this->isOperationalReady() && empty($this->missingForDossier());
+    }
+
+    /**
+     * Daftar tabel atau kolom Templat Berkas Kegiatan (A6.2) yang belum tersedia.
+     *
+     * @return array<int, string>
+     */
+    public function missingForDossierTemplate(): array
+    {
+        $this->ensureFreshForCurrentRequest();
+
+        if (array_key_exists('missing_dossier_template', $this->memoized)) {
+            return $this->memoized['missing_dossier_template'];
+        }
+
+        $tables = $this->currentTables();
+        $missing = [];
+
+        foreach (self::DOSSIER_TEMPLATE_TABLES as $table) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+            }
+        }
+
+        foreach (self::DOSSIER_TEMPLATE_COLUMNS as $table => $columns) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+
+                continue;
+            }
+
+            $existingColumns = array_flip(Schema::getColumnListing($table));
+            foreach ($columns as $column) {
+                if (! isset($existingColumns[$column])) {
+                    $missing[] = "{$table}.{$column}";
+                }
+            }
+        }
+
+        return $this->memoized['missing_dossier_template'] = array_values(array_unique($missing));
+    }
+
+    public function isDossierTemplateReady(): bool
+    {
+        return $this->isDossierReady() && empty($this->missingForDossierTemplate());
     }
 
     public function flushMemoized(): void

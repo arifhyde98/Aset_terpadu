@@ -108,6 +108,15 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
             Route::get('dossiers/{dossier}/search-items', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'searchItems'])->whereNumber('dossier')->name('dossiers.search-items');
             Route::post('dossiers/{dossier}/close', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'close'])->whereNumber('dossier')->name('dossiers.close');
         });
+
+        // Paket A6.2: Templat Berkas Kegiatan (sakelar fitur & kesiapan skema independen)
+        Route::middleware(['archive.feature:dossier_template', 'archive.schema:dossier_template', 'archive.unit:required'])->group(function () {
+            Route::get('dossier-templates', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierTemplateController::class, 'index'])->name('dossier-templates.index');
+            Route::post('dossier-templates', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierTemplateController::class, 'store'])->name('dossier-templates.store');
+            Route::get('dossier-templates/{template}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierTemplateController::class, 'show'])->whereNumber('template')->name('dossier-templates.show');
+            Route::patch('dossier-templates/{template}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierTemplateController::class, 'update'])->whereNumber('template')->name('dossier-templates.update');
+            Route::post('dossier-templates/{template}/deactivate', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierTemplateController::class, 'deactivate'])->whereNumber('template')->name('dossier-templates.deactivate');
+        });
     });
 });
 

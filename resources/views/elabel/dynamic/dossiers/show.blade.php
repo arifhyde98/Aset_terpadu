@@ -568,7 +568,10 @@
             $od = is_array($event->old_data) ? $event->old_data : [];
             $summaryText = '-';
             if ($event->action === 'dossier_created') {
-                $summaryText = 'Kegiatan "' . ($nd['nama'] ?? '-') . '" (Status: ' . ucfirst((string) ($nd['status'] ?? 'aktif')) . ')';
+                $tplSuffix = ! empty($nd['source_template_nama'])
+                    ? ' menggunakan templat "' . $nd['source_template_nama'] . '" (' . (int) ($nd['snapshot_entries_count'] ?? 0) . ' persyaratan)'
+                    : '';
+                $summaryText = 'Kegiatan "' . ($nd['nama'] ?? '-') . '" (Status: ' . ucfirst((string) ($nd['status'] ?? 'aktif')) . ')' . $tplSuffix;
             } elseif ($event->action === 'dossier_updated') {
                 $summaryText = 'Diperbarui menjadi "' . ($nd['nama'] ?? '-') . '" (Status: ' . ucfirst((string) ($nd['status'] ?? '-')) . ')';
             } elseif ($event->action === 'dossier_entry_added') {

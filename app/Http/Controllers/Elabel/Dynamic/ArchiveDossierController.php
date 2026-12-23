@@ -17,6 +17,9 @@ use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\User;
 use App\Services\Elabel\Dynamic\ArchiveDossierQuery;
 use App\Services\Elabel\Dynamic\ArchiveDossierService;
+use App\Services\Elabel\Dynamic\ArchiveDossierTemplateService;
+use App\Services\Elabel\Dynamic\ArchiveFeatureFlag;
+use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +28,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Controller Berkas Kegiatan Manual (Paket A6.1) pada Tab Menu 04 (Katalog Dokumen).
@@ -36,7 +40,10 @@ class ArchiveDossierController extends Controller implements HasMiddleware
 {
     public function __construct(
         private ArchiveDossierQuery $query,
-        private ArchiveDossierService $service
+        private ArchiveDossierService $service,
+        private ArchiveDossierTemplateService $templateService,
+        private ArchiveFeatureFlag $features,
+        private ArchiveSchemaReadiness $readiness
     ) {}
 
     public static function middleware(): array
@@ -99,6 +106,16 @@ class ArchiveDossierController extends Controller implements HasMiddleware
             static fn (mixed $v): bool => $v !== null && trim((string) $v) !== ''
         );
 
+        $dossierTemplateEnabled = $this->features->isDossierTemplateUnitEnabled((int) $unit->id)
+            && $this->readiness->isDossierTemplateReady();
+
+        $activeTemplates = $dossierTemplateEnabled
+            ? $this->templateService->activeTemplatesForUnit($unit)
+                ->map(fn ($tpl): array => $this->templateService->formatPayload($tpl))
+                ->values()
+                ->all()
+            : [];
+
         return view('elabel.dynamic.dossiers.index', [
             'unit' => $unit,
             'dossiers' => $dossiers,
@@ -106,6 +123,8 @@ class ArchiveDossierController extends Controller implements HasMiddleware
             'hasActiveFilters' => $hasActiveFilters,
             'unitMembers' => $unitMembers,
             'availableYears' => $availableYears,
+            'dossierTemplateEnabled' => $dossierTemplateEnabled,
+            'activeTemplates' => $activeTemplates,
         ]);
     }
 
@@ -114,7 +133,19 @@ class ArchiveDossierController extends Controller implements HasMiddleware
         $unit = $this->activeUnit($request);
         Gate::authorize('create', [ArchiveDossier::class, $unit]);
 
-        $dossier = $this->service->create($unit, $request->validated(), $request->user());
+        try {
+            $dossier = $this->service->create($unit, $request->validated(), $request->user());
+        } catch (ConflictHttpException $e) {
+            if ($request->expectsJson()) {
+                throw $e;
+            }
+
+            return redirect()
+                ->route('elabel.dynamic.dossiers.index')
+                ->withInput($request->except('_token'))
+                ->withErrors(['template_lock_version' => $e->getMessage()])
+                ->with('error', $e->getMessage());
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['data' => $this->formatDossierPayload($dossier)], 201);

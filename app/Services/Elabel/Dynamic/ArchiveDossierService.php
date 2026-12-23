@@ -5,6 +5,7 @@ namespace App\Services\Elabel\Dynamic;
 use App\Enums\UserRole;
 use App\Models\Elabel\Dynamic\ArchiveDossier;
 use App\Models\Elabel\Dynamic\ArchiveDossierEntry;
+use App\Models\Elabel\Dynamic\ArchiveDossierTemplate;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\User;
@@ -27,11 +28,16 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 class ArchiveDossierService
 {
     public function __construct(
-        private ArchiveEventLogger $events
+        private ArchiveEventLogger $events,
+        private ArchiveFeatureFlag $features,
+        private ArchiveSchemaReadiness $readiness
     ) {}
 
     /**
      * Buat Berkas Kegiatan baru dengan kode unik buatan server per unit.
+     *
+     * Mendukung pembuatan manual (A6.1) maupun pembuatan berbasis snapshot templat (A6.2)
+     * secara atomik dalam satu transaksi database.
      *
      * @param  array<string, mixed>  $data
      */
@@ -43,7 +49,98 @@ class ArchiveDossierService
             ? (string) ($data['status'] ?? ArchiveDossier::STATUS_AKTIF)
             : ArchiveDossier::STATUS_AKTIF;
 
-        return DB::transaction(function () use ($unit, $data, $tahun, $status, $responsibleUserId, $actor): ArchiveDossier {
+        $rawMode = $data['creation_mode'] ?? null;
+        $creationMode = ($rawMode === null || $rawMode === '') ? 'manual' : (string) $rawMode;
+        if (! in_array($creationMode, ['manual', 'template'], true)) {
+            throw ValidationException::withMessages([
+                'creation_mode' => ['Mode pembuatan berkas hanya boleh manual atau template.'],
+            ]);
+        }
+
+        $rawTemplateId = $data['template_id'] ?? null;
+        $rawTemplateLockVersion = $data['template_lock_version'] ?? null;
+        $hasTemplateId = $rawTemplateId !== null && $rawTemplateId !== '';
+        $hasTemplateLockVersion = $rawTemplateLockVersion !== null && $rawTemplateLockVersion !== '';
+
+        if ($creationMode !== 'template') {
+            $errors = [];
+            if ($hasTemplateId) {
+                $errors['template_id'] = ['Mode pembuatan manual tidak boleh menyertakan templat.'];
+            }
+            if ($hasTemplateLockVersion) {
+                $errors['template_lock_version'] = ['Mode pembuatan manual tidak boleh menyertakan versi templat.'];
+            }
+            if (! empty($errors)) {
+                throw ValidationException::withMessages($errors);
+            }
+        }
+
+        $templateId = null;
+        $expectedTemplateLockVersion = null;
+
+        if ($creationMode === 'template') {
+            $isValidTemplateId = (is_int($rawTemplateId) && $rawTemplateId >= 1)
+                || (is_string($rawTemplateId) && preg_match('/^[1-9][0-9]*$/', $rawTemplateId) === 1);
+            $isValidTemplateVersion = (is_int($rawTemplateLockVersion) && $rawTemplateLockVersion >= 1)
+                || (is_string($rawTemplateLockVersion) && preg_match('/^[1-9][0-9]*$/', $rawTemplateLockVersion) === 1);
+
+            $errors = [];
+            if (! $isValidTemplateId) {
+                $errors['template_id'] = ['Pilih templat berkas kegiatan yang akan digunakan.'];
+            }
+            if (! $isValidTemplateVersion) {
+                $errors['template_lock_version'] = ['Versi pratinjau templat wajib berupa bilangan bulat positif.'];
+            }
+            if (! empty($errors)) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            $templateId = (int) $rawTemplateId;
+            $expectedTemplateLockVersion = (int) $rawTemplateLockVersion;
+
+            if (! $this->features->isDossierTemplateUnitEnabled((int) $unit->id)) {
+                throw new NotFoundHttpException('Fitur Templat Berkas Kegiatan belum diaktifkan untuk unit ini.');
+            }
+            if (! $this->readiness->isDossierTemplateReady()) {
+                throw new ConflictHttpException('Struktur database Templat Berkas Kegiatan (A6.2) belum tersedia.');
+            }
+        }
+
+        return DB::transaction(function () use ($unit, $data, $tahun, $status, $responsibleUserId, $templateId, $expectedTemplateLockVersion, $actor): ArchiveDossier {
+            $sourceTemplate = null;
+            $templateItems = collect();
+
+            if ($templateId !== null) {
+                $sourceTemplate = ArchiveDossierTemplate::query()
+                    ->whereKey($templateId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $sourceTemplate) {
+                    throw ValidationException::withMessages([
+                        'template_id' => ['Templat berkas kegiatan tidak ditemukan.'],
+                    ]);
+                }
+
+                if ((int) $sourceTemplate->unit_id !== (int) $unit->id) {
+                    throw new AccessDeniedHttpException('Templat berada di luar unit pengelola aktif Anda.');
+                }
+
+                if (! Gate::forUser($actor)->allows('use', $sourceTemplate)) {
+                    throw new AccessDeniedHttpException('Anda tidak memiliki izin untuk menggunakan templat ini.');
+                }
+
+                if (! $sourceTemplate->isActive()) {
+                    throw new ConflictHttpException('Templat yang dipilih sudah dinonaktifkan dan tidak dapat digunakan untuk kegiatan baru.');
+                }
+
+                if ((int) $sourceTemplate->lock_version !== $expectedTemplateLockVersion) {
+                    throw new ConflictHttpException('Templat yang Anda pilih telah diperbarui oleh petugas lain. Tinjau ulang pratinjau templat terbaru sebelum menyimpan berkas kegiatan.');
+                }
+
+                $templateItems = $sourceTemplate->items()->get();
+            }
+
             $kode = $this->generateUniqueCode($unit, $tahun);
 
             $dossier = ArchiveDossier::create([
@@ -61,19 +158,42 @@ class ArchiveDossierService
                 'lock_version' => 1,
             ]);
 
+            // Snapshot persyaratan dari templat (hanya label, sifat wajib/opsional, dan urutan; tanpa dokumen/lampiran/tautan)
+            foreach ($templateItems as $tplItem) {
+                ArchiveDossierEntry::create([
+                    'dossier_id' => $dossier->id,
+                    'archive_item_id' => null,
+                    'expected_label' => $tplItem->expected_label,
+                    'required' => (bool) $tplItem->required,
+                    'sort_order' => (int) $tplItem->sort_order,
+                    'created_by' => $actor->id,
+                ]);
+            }
+
+            $eventData = [
+                'kode' => $dossier->kode,
+                'nama' => $dossier->nama,
+                'tahun' => $dossier->tahun,
+                'status' => $dossier->status,
+                'responsible_user_id' => $dossier->responsible_user_id,
+                'creation_mode' => $sourceTemplate ? 'template' : 'manual',
+            ];
+
+            if ($sourceTemplate) {
+                $eventData['source_template_id'] = $sourceTemplate->id;
+                $eventData['source_template_kode'] = $sourceTemplate->kode;
+                $eventData['source_template_nama'] = $sourceTemplate->nama;
+                $eventData['source_template_lock_version'] = (int) $sourceTemplate->lock_version;
+                $eventData['snapshot_entries_count'] = $templateItems->count();
+            }
+
             $this->events->log(
                 action: 'dossier_created',
                 subjectType: ArchiveDossier::class,
                 subjectId: $dossier->id,
                 unitId: $unit->id,
                 oldData: null,
-                newData: [
-                    'kode' => $dossier->kode,
-                    'nama' => $dossier->nama,
-                    'tahun' => $dossier->tahun,
-                    'status' => $dossier->status,
-                    'responsible_user_id' => $dossier->responsible_user_id,
-                ],
+                newData: $eventData,
                 actor: $actor
             );
 

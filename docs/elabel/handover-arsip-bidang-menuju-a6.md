@@ -1,8 +1,8 @@
 # Handover Pengembangan Manajemen Arsip Terpadu: Penutupan A0–A5 Menuju Paket A6
 
 **Tanggal:** 23 Desember 2026  
-**Acuan Commit Sebelum A6.1.1 V2:** `3b5280b` (branch `main`; source code & dokumentasi A6.1.1 V2 telah lulus audit dokumentasi final Codex dan siap/terintegrasi ke branch `main`)
-**Status Operasional Production:** Skema A0–A6.1 terpasang (`56` migrasi `Ran`, `74` tabel, Batch `29`), backup pra-migrasi A6.1 terverifikasi restore (`db_sipat_terpadu_pre_a61_2026-12-23-20-36-20-WITA.sql.gz`), **pilot terbatas aktif pada Unit ID `1` (`BPKAD-BIDANG-ASET` — `BIDANG ASET`)** dengan `ARSIP_BIDANG_ENABLED=true` dan `ARSIP_BIDANG_DOSSIER_ENABLED=true`. **Paket A6.1.1 V2 (Penyempurnaan UX Berkas Kegiatan)** telah **lulus audit independen Codex, audit pascaintegrasi (`12/12` paritas identik), dan UAT teknis terisolasi (`10/10` PASS + `7/7` JS race + `32` kombinasi Chrome Codex)**; penerimaan operasional petugas lapangan di production belum dikonfirmasi. Tahap berikutnya adalah **A6.2 — Templat Berkas Kegiatan**.
+**Acuan Commit Sebelum A6.2 V2:** `1215edc` (branch `main`; A6.2 V2 lulus audit independen Codex, terintegrasi, dimigrasikan Batch `30`, dan aktif terbatas pada pilot Unit ID `1`)
+**Status Operasional Production:** Skema A0–A6.2 terpasang (`57` migrasi `Ran`, `76` tabel, Batch `30`), **pilot terbatas aktif pada Unit ID `1` (`BPKAD-BIDANG-ASET` — `BIDANG ASET`)** dengan `ARSIP_BIDANG_ENABLED=true`, `ARSIP_BIDANG_DOSSIER_ENABLED=true`, dan `ARSIP_BIDANG_DOSSIER_TEMPLATE_ENABLED=true`. **Paket A6.1.1 V2** dan **Paket A6.2 V2** telah lulus audit independen Codex; penerimaan operasional petugas lapangan di production belum dikonfirmasi. Tahap berikutnya adalah **`BACKLOG-01` & `BACKLOG-02`** sebelum **`A6.3 — Stock Opname`**.
 
 ---
 
@@ -39,6 +39,7 @@ Seluruh laporan audit independen Codex tersimpan kronologis di repositori:
 - Audit Pasca-UAT Form Builder (**LULUS**): [2026-12-23-audit-pasca-uat-form-builder.md](audit/2026-12-23-audit-pasca-uat-form-builder.md) — SQLite terfokus **24/24** (335 asersi), cache aktif **24/24**, suite arsip + eLABEL **92/92** (1.342 asersi), Chrome headless `390px` & `1366px` lulus.
 - Audit Final A6.1 V4 (**LULUS** & audit pasca-integrasi **LULUS**): [2026-12-23-audit-final-a6.1-v4.md](audit/2026-12-23-audit-final-a6.1-v4.md) — MySQL 8.0.46 arsip & eLABEL **138/138** (2.158 asersi), cache aktif **14/14** (604 asersi), SQLite tanpa/dengan cache **14/14** (604 asersi), uji 2 koneksi MySQL `[200, 409]`, Chrome headless `390px` & `1366px` lulus, paritas integrasi **33/33** berkas terverifikasi.
 - Audit Final A6.1.1 V2 (**LULUS**, audit pascaintegrasi **12/12** identik, & UAT teknis terisolasi **LULUS**): [2026-12-23-audit-final-a6.1.1-v2.md](audit/2026-12-23-audit-final-a6.1.1-v2.md) — MySQL 8.0 arsip & eLABEL **143/143** (2.415 asersi), `ArchiveDossierTest` MySQL cache aktif & SQLite tanpa/dengan cache **19/19** (861 asersi), Chrome Codex **32** kombinasi, UAT teknis terisolasi **10/10** PASS + **7/7** simulasi JS race *(penerimaan operasional petugas di production belum dikonfirmasi)*.
+- Audit Final A6.2 V2 (**LULUS**, terintegrasi **30/30** identik, dimigrasikan Batch **30**, & aktif terbatas pilot Unit ID `1`): [2026-12-23-audit-final-a6.2-v2.md](audit/2026-12-23-audit-final-a6.2-v2.md) — SQLite tanpa/dengan cache & MySQL tanpa/dengan cache **27/27** (1.036 asersi), regresi penuh MySQL `Archive|Elabel` **151/151** (2.590 asersi), Chrome Codex **12** kombinasi *(penerimaan operasional petugas di production belum dikonfirmasi)*.
 
 ---
 
@@ -100,7 +101,7 @@ Mengacu pada keputusan arsitektur terbaru Pemilik Sistem (23 Desember 2026):
   - Laporan audit final tersimpan di [2026-12-23-audit-final-a6.1.1-v2.md](audit/2026-12-23-audit-final-a6.1.1-v2.md).
 - **Roadmap Lanjutan (Tahap Berikutnya: `A6.2`):**
   - **A6.1.1:** Penyempurnaan pasca-UAT *(V2 lulus audit independen, pascaintegrasi, & audit dokumentasi final Codex; terintegrasi; konfirmasi UAT operasional petugas di production belum dikonfirmasi)*.
-  - **A6.2 — Templat Berkas Kegiatan *(Tahap Berikutnya)***.
+  - **A6.2 — Templat Berkas Kegiatan *(V2 Lulus Audit Independen Codex, Terintegrasi 30/30, Dimigrasikan Batch `30`, & Aktif Terbatas Pilot Unit ID `1`; Penerimaan Operasional Petugas Belum Dikonfirmasi)*:** Pengelolaan templat persyaratan per unit (`archive_dossier_templates`, `archive_dossier_template_items`, `76` tabel / `57` `Ran`, `ARSIP_BIDANG_DOSSIER_TEMPLATE_ENABLED=true` terbatas pilot Unit ID `1`), pilihan Buat Manual (ketat di server) vs Gunakan Templat + pratinjau persyaratan ber-`template_lock_version`, snapshot transaksional, `lock_version`, pemulihan penuh modal edit + batas 50 baris UI, isolasi unit, audit trail, dan panduan standar A6.1.1 ([laporan audit V2](audit/2026-12-23-audit-final-a6.2-v2.md)).
   - **BACKLOG-01:** Verifikasi dan perbaikan cetak QR Label Box mandiri milik Arsip Bidang.
   - **BACKLOG-02:** Verifikasi dan perbaikan potensi kebocoran hitungan dokumen sensitif pada daftar box dan cetak label.
   - **A6.3:** Stock Opname *(setelah BACKLOG-01 dan BACKLOG-02 diselesaikan)*.

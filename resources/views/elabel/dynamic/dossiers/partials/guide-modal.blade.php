@@ -69,13 +69,24 @@
                     </div>
                 </div>
 
-                <div class="bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-3 p-3 mb-0">
+                <div class="bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-3 p-3 mb-3">
                     <div class="fw-semibold mb-1"><i class="bi bi-shield-check me-1"></i>Penting: Melepas Tautan vs Menghapus Persyaratan</div>
                     <ul class="mb-0 ps-3">
                         <li><strong>Lepas Tautan</strong> hanya memutus hubungan dokumen dari persyaratan ini. <strong>Dokumen sumber, riwayat, dan berkas PDF di katalog tetap aman tersimpan.</strong></li>
                         <li><strong>Hapus Persyaratan</strong> hanya dapat dilakukan pada baris persyaratan yang masih kosong (belum tertaut dokumen).</li>
                     </ul>
                 </div>
+
+                @if($dossierTemplateEnabled ?? false)
+                    <div class="border rounded-3 p-3 mb-0 bg-body-tertiary">
+                        <div class="fw-bold mb-1"><i class="bi bi-collection me-1 text-primary"></i>Templat Berkas Kegiatan (Buat Manual vs Gunakan Templat)</div>
+                        <ul class="mb-0 ps-3 text-body-secondary">
+                            <li><strong>Buat Manual:</strong> cocok untuk kegiatan khusus dengan daftar persyaratan yang belum berpola.</li>
+                            <li><strong>Gunakan Templat:</strong> cocok untuk kegiatan berulang (misalnya <em>Perjalanan Dinas Pengukuran</em>, <em>Rapat Koordinasi</em>, atau <em>Pengadaan Peralatan</em>) agar seluruh persyaratan wajib &amp; opsional langsung terisi otomatis.</li>
+                            <li><strong>Perlindungan Snapshot:</strong> sistem hanya menyalin daftar persyaratan (tanpa dokumen/lampiran). Perubahan atau penonaktifan templat tidak pernah mengubah berkas kegiatan yang sudah dibuat.</li>
+                        </ul>
+                    </div>
+                @endif
             </div>
             <div class="modal-footer border-top">
                 <button type="button" class="btn btn-primary btn-sm px-3" data-bs-dismiss="modal">Saya Mengerti</button>

@@ -101,6 +101,19 @@ class RestrictAdminArsip
         'elabel.dynamic.dossiers.close',
     ];
 
+    /**
+     * Rute sub-fitur Templat Berkas Kegiatan (A6.2) yang diizinkan untuk Admin Arsip saat A6.2 aktif.
+     *
+     * @var array<int, string>
+     */
+    private const ALLOWED_DOSSIER_TEMPLATE_ROUTES = [
+        'elabel.dynamic.dossier-templates.index',
+        'elabel.dynamic.dossier-templates.store',
+        'elabel.dynamic.dossier-templates.show',
+        'elabel.dynamic.dossier-templates.update',
+        'elabel.dynamic.dossier-templates.deactivate',
+    ];
+
     public function __construct(
         private ArchiveFeatureFlag $features,
         private ArchiveEventLogger $events
@@ -134,6 +147,10 @@ class RestrictAdminArsip
         }
 
         if ($this->features->isDossierEnabled() && in_array($routeName, self::ALLOWED_DOSSIER_ROUTES, true)) {
+            return $next($request);
+        }
+
+        if ($this->features->isDossierTemplateEnabled() && in_array($routeName, self::ALLOWED_DOSSIER_TEMPLATE_ROUTES, true)) {
             return $next($request);
         }
 
