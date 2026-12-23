@@ -528,7 +528,7 @@ class ArchiveDossierService
 
         $linkedItem = ArchiveItem::find($entry->archive_item_id);
         if ($linkedItem && ! Gate::forUser($actor)->allows('viewMetadata', $linkedItem)) {
-            throw new AccessDeniedHttpException('Anda tidak berwenang mengubah persyaratan yang tertaut pada dokumen di luar izin Anda.');
+            throw new AccessDeniedHttpException('Anda tidak memiliki izin untuk melakukan tindakan ini.');
         }
     }
 
@@ -555,7 +555,7 @@ class ArchiveDossierService
         }
 
         if (! Gate::forUser($actor)->allows('viewMetadata', $item)) {
-            throw new AccessDeniedHttpException('Anda tidak memiliki izin metadata untuk menautkan dokumen ini.');
+            throw new AccessDeniedHttpException('Anda tidak memiliki izin untuk melakukan tindakan ini.');
         }
 
         $duplicateQuery = ArchiveDossierEntry::query()

@@ -95,10 +95,15 @@ class ArchiveDossierController extends Controller implements HasMiddleware
             ->orderByDesc('tahun')
             ->pluck('tahun');
 
+        $hasActiveFilters = collect($filters)->contains(
+            static fn (mixed $v): bool => $v !== null && trim((string) $v) !== ''
+        );
+
         return view('elabel.dynamic.dossiers.index', [
             'unit' => $unit,
             'dossiers' => $dossiers,
             'filters' => $filters,
+            'hasActiveFilters' => $hasActiveFilters,
             'unitMembers' => $unitMembers,
             'availableYears' => $availableYears,
         ]);
@@ -177,6 +182,7 @@ class ArchiveDossierController extends Controller implements HasMiddleware
         $linkableItems = ! $dossier->isClosed()
             ? $this->query->searchLinkableItems($request->user(), $unit, $dossier, null, 25)
             : collect();
+        $activityItems = $this->query->visibleActivityItemsForUser($request->user(), $unit, $activities);
 
         return view('elabel.dynamic.dossiers.show', [
             'unit' => $unit,
@@ -185,6 +191,7 @@ class ArchiveDossierController extends Controller implements HasMiddleware
             'entries' => $detail['entries'],
             'canCloseFullScope' => $detail['can_close_full_scope'],
             'activities' => $activities,
+            'activityItems' => $activityItems,
             'unitMembers' => $unitMembers,
             'linkableItems' => $linkableItems,
         ]);
@@ -315,7 +322,7 @@ class ArchiveDossierController extends Controller implements HasMiddleware
 
         $lockVersion = (int) $request->validated()['lock_version'];
 
-        if ($entry->archive_item_id === null && $request->boolean('remove_slot')) {
+        if ($request->boolean('remove_slot')) {
             $this->service->removeEmptyEntry($unit, $dossier, $entry, $request->user(), $lockVersion);
 
             if ($request->expectsJson()) {

@@ -153,6 +153,12 @@ class ArchiveDossierQuery
                 $q->select(['id', 'unit_id', 'archive_type_id', 'access_level', 'register_no', 'nomor_dokumen', 'nama_dokumen', 'tahun_dokumen', 'medium', 'lifecycle']);
             },
             'entries.archiveItem.archiveType:id,kode,nama',
+            'entries.archiveItem.loans' => static function ($q): void {
+                $q->select(['id', 'archive_item_id', 'jenis_layanan', 'status_persetujuan', 'returned_at'])
+                    ->where('jenis_layanan', 'pinjam_fisik')
+                    ->where('status_persetujuan', 'approved')
+                    ->whereNull('returned_at');
+            },
         ]);
 
         $visibleItemIds = $this->visibleItemIdMapForEntries($user, $unit, $dossier->entries);
@@ -185,6 +191,7 @@ class ArchiveDossierQuery
                     'tahun_dokumen' => $item->tahun_dokumen,
                     'medium' => $item->medium,
                     'lifecycle' => $item->lifecycle,
+                    'is_on_loan' => $item->relationLoaded('loans') && $item->loans->isNotEmpty(),
                     'access_level' => $item->access_level,
                     'type_name' => $item->archiveType?->nama,
                 ] : null,
@@ -236,6 +243,45 @@ class ArchiveDossierQuery
         }
 
         return $query->limit($limit)->get();
+    }
+
+    /**
+     * Ambil peta metadata aman [archive_item_id => [...]] khusus dokumen yang
+     * dirujuk pada daftar riwayat aktivitas dan sah dilihat oleh pengguna saat ini.
+     *
+     * @param  Collection<int, ArchiveEvent>  $events
+     * @return array<int, array{id: int, register_no: string|null, nomor_dokumen: string, nama_dokumen: string}>
+     */
+    public function visibleActivityItemsForUser(User $user, ArchiveUnit $unit, Collection $events): array
+    {
+        $itemIds = [];
+        foreach ($events as $event) {
+            foreach (['old_data', 'new_data'] as $field) {
+                $payload = $event->{$field};
+                if (is_array($payload) && isset($payload['archive_item_id']) && is_numeric($payload['archive_item_id'])) {
+                    $id = (int) $payload['archive_item_id'];
+                    if ($id > 0) {
+                        $itemIds[$id] = $id;
+                    }
+                }
+            }
+        }
+
+        if (empty($itemIds)) {
+            return [];
+        }
+
+        return $this->catalogQuery->visibleTo($user, $unit)
+            ->whereIn('id', array_values($itemIds))
+            ->get(['id', 'register_no', 'nomor_dokumen', 'nama_dokumen'])
+            ->keyBy('id')
+            ->map(static fn (ArchiveItem $it): array => [
+                'id' => $it->id,
+                'register_no' => $it->register_no,
+                'nomor_dokumen' => $it->nomor_dokumen,
+                'nama_dokumen' => $it->nama_dokumen,
+            ])
+            ->all();
     }
 
     /**

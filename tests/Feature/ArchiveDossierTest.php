@@ -8,6 +8,7 @@ use App\Models\Elabel\Dynamic\ArchiveDossier;
 use App\Models\Elabel\Dynamic\ArchiveDossierEntry;
 use App\Models\Elabel\Dynamic\ArchiveEvent;
 use App\Models\Elabel\Dynamic\ArchiveItem;
+use App\Models\Elabel\Dynamic\ArchiveLoan;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\Opd;
 use App\Models\User;
@@ -1301,5 +1302,619 @@ class ArchiveDossierTest extends TestCase
             ->getContent();
 
         $this->assertMatchesRegularExpression('/id="entry-sort"[^>]*value="7"/', $htmlControl);
+    }
+
+    public function test_a611_guidance_empty_states_contextual_banners_and_navigation_modes(): void
+    {
+        $ctx = $this->seedTwoUnits();
+        $officer = $ctx['officerA'];
+        $unitA = $ctx['unitA'];
+        $headers = $ctx['headersA'];
+
+        // 1. Halaman daftar saat benar-benar kosong -> Empty State A + Panduan Penggunaan + alur 5 langkah
+        $htmlEmpty = (string) $this->actingAs($officer)
+            ->get(route('elabel.dynamic.dossiers.index'))
+            ->assertOk()
+            ->assertSee('Panduan Penggunaan')
+            ->assertSee('modalDossierGuide')
+            ->assertSee('Buat Kegiatan')
+            ->assertSee('Tambah Persyaratan')
+            ->assertSee('Tautkan Dokumen')
+            ->assertSee('Periksa Kelengkapan')
+            ->assertSee('Tutup Kegiatan')
+            ->assertSee('Belum Ada Berkas Kegiatan')
+            ->assertSee('Buat Berkas Kegiatan Pertama')
+            ->assertSee('dibuat otomatis dan unik oleh sistem')
+            ->assertSee('Setelah kegiatan disimpan, Anda dapat menambahkan persyaratan dan menautkan dokumen terkait.')
+            ->getContent();
+
+        $this->assertStringNotContainsString('Tidak Ditemukan Berkas Kegiatan', $htmlEmpty);
+
+        // 2. Buat 1 kegiatan untuk uji Empty State B (hasil filter kosong) & 5 kondisi panduan kontekstual detail
+        $createResp = $this->actingAs($officer)->withHeaders($headers)->postJson(route('elabel.dynamic.dossiers.store'), [
+            'nama' => 'Perjalanan Dinas Pengukuran Dampelas',
+            'tahun' => 2026,
+            'status' => 'aktif',
+            'responsible_user_id' => $officer->id,
+            'keterangan' => 'Pelaksanaan perjalanan dinas pengukuran aset.',
+        ])->assertCreated();
+        $dossier = ArchiveDossier::findOrFail((int) $createResp->json('data.id'));
+
+        $this->flushHeaders();
+
+        // Empty State B saat pencarian tidak cocok
+        $this->actingAs($officer)
+            ->get(route('elabel.dynamic.dossiers.index', ['q' => 'KATA-KUNCI-TIDAK-ADA']))
+            ->assertOk()
+            ->assertSee('Tidak Ditemukan Berkas Kegiatan')
+            ->assertSee('Atur Ulang Filter')
+            ->assertDontSee('Belum Ada Berkas Kegiatan');
+
+        // Cek kartu responsif mobile pada daftar & mode navigasi horizontal
+        $officer->update(['sidebar_mode' => 'horizontal']);
+        $this->actingAs($officer->fresh())
+            ->get(route('elabel.dynamic.dossiers.index'))
+            ->assertOk()
+            ->assertSee('d-md-none', false)
+            ->assertSee('Perjalanan Dinas Pengukuran Dampelas');
+
+        $officer->update(['sidebar_mode' => 'classic']);
+
+        // 3. Halaman detail — Kondisi A (Belum ada persyaratan)
+        $htmlCondA = (string) $this->actingAs($officer->fresh())
+            ->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Panduan Penggunaan')
+            ->assertSee('modalDossierGuide')
+            ->assertSee('Mulailah dengan menambahkan persyaratan dokumen yang dibutuhkan dalam kegiatan ini.')
+            ->assertSee('Dokumen belum terdaftar?')
+            ->assertSee('Tambah Arsip')
+            ->assertSee('target="_blank"', false)
+            ->assertSee('Menambahkan persyaratan belum berarti dokumen sudah tersimpan')
+            ->getContent();
+
+        // Pastikan kotak panduan kontekstual tidak memakai kelas .alert agar tidak auto-dismiss 5 detik
+        $this->assertMatchesRegularExpression('/<div class="bg-info-subtle[^"]*">.*?Langkah Berikutnya:/s', $htmlCondA);
+        $this->assertDoesNotMatchRegularExpression('/<div class="[^"]*\balert\b[^"]*">[^<]*<[^>]*>[^<]*Langkah Berikutnya:/s', $htmlCondA);
+
+        // 4. Kondisi B (Hanya persyaratan opsional)
+        $this->actingAs($officer)->withHeaders($headers)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Dokumentasi Foto',
+            'required' => false,
+            'sort_order' => 1,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated();
+
+        $this->flushHeaders();
+        $this->actingAs($officer)
+            ->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Belum ada persyaratan wajib. Tambahkan persyaratan wajib jika Anda ingin sistem menghitung persentase kelengkapan.')
+            ->assertSee('d-md-none', false);
+
+        // 5. Kondisi C (Ada persyaratan wajib, belum lengkap)
+        $reqEntryResp = $this->actingAs($officer)->withHeaders($headers)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Surat Tugas',
+            'required' => true,
+            'sort_order' => 2,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated();
+        $reqEntry = ArchiveDossierEntry::findOrFail((int) $reqEntryResp->json('data.id'));
+
+        $this->flushHeaders();
+        $this->actingAs($officer)
+            ->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Tautkan dokumen yang sudah terdaftar pada setiap persyaratan.');
+
+        // 6. Kondisi D (Lengkap)
+        $item = $this->registerElectronicItem($officer, $unitA, $ctx['typeA']->id, 'ST-001', 'Surat Tugas Dampelas');
+        $this->actingAs($officer)->withHeaders($headers)->postJson(route('elabel.dynamic.dossiers.entries.link', [$dossier, $reqEntry]), [
+            'archive_item_id' => $item->id,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        $this->flushHeaders();
+        $this->actingAs($officer)
+            ->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Seluruh persyaratan wajib dalam cakupan yang dapat Anda lihat telah terpenuhi.');
+
+        // 7. Kondisi E (Ditutup)
+        $this->actingAs($officer)->withHeaders($headers)->postJson(route('elabel.dynamic.dossiers.close', $dossier), [
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        $this->flushHeaders();
+        $this->actingAs($officer)
+            ->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Berkas kegiatan telah ditutup dan dikunci.');
+    }
+
+    public function test_a611_edit_requirement_reorders_toggles_required_updates_progress_and_enforces_v4_lock_recovery(): void
+    {
+        $ctx = $this->seedTwoUnits();
+        $officerA = $ctx['officerA'];
+        $officerA2 = $ctx['officerA2'];
+        $officerB = $ctx['officerB'];
+        $unitA = $ctx['unitA'];
+        $headersA = $ctx['headersA'];
+        $headersB = $ctx['headersB'];
+
+        $dossier = ArchiveDossier::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.store'), [
+            'nama' => 'Kegiatan Uji Edit Persyaratan',
+            'tahun' => 2026,
+            'status' => 'aktif',
+        ])->assertCreated()->json('data.id'));
+
+        $entry1 = ArchiveDossierEntry::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Surat Tugas',
+            'required' => true,
+            'sort_order' => 1,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated()->json('data.id'));
+
+        $entry2 = ArchiveDossierEntry::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Dokumentasi Pendukung',
+            'required' => false,
+            'sort_order' => 2,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated()->json('data.id'));
+
+        $item = $this->registerElectronicItem($officerA, $unitA, $ctx['typeA']->id, 'DOC-ED-1', 'Berita Acara Pengukuran');
+        $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.link', [$dossier, $entry2]), [
+            'archive_item_id' => $item->id,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        // Awal: 1 wajib (belum tertaut), 1 opsional (tertaut) -> 0% (0/1)
+        $this->actingAs($officerA)->withHeaders($headersA)->getJson(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertJsonPath('data.progress.percent', 0)
+            ->assertJsonPath('data.progress.required_total', 1);
+
+        // Edit entry2 via web PATCH: ubah menjadi wajib, ganti label, ubah urutan ke 0 (paling atas)
+        $this->flushHeaders();
+        $vBefore = (int) $dossier->fresh()->lock_version;
+        $this->actingAs($officerA)
+            ->from(route('elabel.dynamic.dossiers.show', $dossier))
+            ->patch(route('elabel.dynamic.dossiers.entries.update', [$dossier, $entry2]), [
+                '_archive_unit_id' => $unitA->id,
+                '_form_context' => 'edit_entry',
+                '_form_dossier_id' => $dossier->id,
+                '_form_entry_id' => $entry2->id,
+                'lock_version' => $vBefore,
+                'expected_label' => 'Berita Acara Lapangan',
+                'required' => '1',
+                'sort_order' => '0',
+            ])
+            ->assertRedirect(route('elabel.dynamic.dossiers.show', $dossier));
+
+        // Sekarang: 2 wajib, 1 terpenuhi -> 50% (1/2) dan Berita Acara Lapangan berada di posisi 0
+        $showAfterToggle1 = $this->actingAs($officerA)->withHeaders($headersA)->getJson(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertJsonPath('data.progress.percent', 50)
+            ->assertJsonPath('data.progress.required_total', 2)
+            ->assertJsonPath('data.progress.required_fulfilled', 1)
+            ->assertJsonPath('data.entries.0.expected_label', 'Berita Acara Lapangan')
+            ->assertJsonPath('data.entries.0.sort_order', 0)
+            ->assertJsonPath('data.entries.1.expected_label', 'Surat Tugas');
+        $this->assertNotNull($showAfterToggle1);
+
+        // Ubah entry1 dari wajib menjadi opsional -> progres naik menjadi 100% (1/1 Lengkap)
+        $this->actingAs($officerA)->withHeaders($headersA)->patchJson(route('elabel.dynamic.dossiers.entries.update', [$dossier, $entry1]), [
+            'expected_label' => 'Surat Tugas',
+            'required' => false,
+            'sort_order' => 5,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        $this->actingAs($officerA)->withHeaders($headersA)->getJson(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertJsonPath('data.progress.status', 'lengkap')
+            ->assertJsonPath('data.progress.percent', 100)
+            ->assertJsonPath('data.progress.required_total', 1);
+
+        // Isolasi lintas unit: officerB tidak boleh mengubah persyaratan unitA
+        $this->actingAs($officerB)->withHeaders($headersB)->patchJson(route('elabel.dynamic.dossiers.entries.update', [$dossier, $entry1]), [
+            'expected_label' => 'Serangan Lintas Unit',
+            'required' => true,
+            'sort_order' => 1,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertForbidden();
+
+        // Uji perlindungan lock_version V4 pada edit_entry web form
+        $vCurrent = (int) $dossier->fresh()->lock_version;
+        $this->actingAs($officerA2)->withHeaders($headersA)->patchJson(route('elabel.dynamic.dossiers.update', $dossier), [
+            'nama' => 'Kegiatan Uji Edit Persyaratan Revisi',
+            'tahun' => 2026,
+            'status' => 'aktif',
+            'lock_version' => $vCurrent,
+        ])->assertOk();
+        $vLatest = (int) $dossier->fresh()->lock_version;
+
+        $this->flushHeaders();
+
+        // Missing lock_version pada edit_entry tidak boleh memulihkan input gagal
+        $this->actingAs($officerA)
+            ->from(route('elabel.dynamic.dossiers.show', $dossier))
+            ->patch(route('elabel.dynamic.dossiers.entries.update', [$dossier, $entry1]), [
+                '_archive_unit_id' => $unitA->id,
+                '_form_context' => 'edit_entry',
+                '_form_dossier_id' => $dossier->id,
+                '_form_entry_id' => $entry1->id,
+                'expected_label' => 'Label Gagal Tanpa Versi',
+                'required' => '1',
+                'sort_order' => '9',
+            ])
+            ->assertRedirect(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertSessionHasErrors('lock_version');
+
+        $this->actingAs($officerA)->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Versi data formulir sebelumnya hilang atau tidak valid')
+            ->assertDontSee('Label Gagal Tanpa Versi');
+
+        // Kontrol: lock_version valid & cocok dengan expected_label kosong -> input sort_order pulih
+        $this->actingAs($officerA2)
+            ->from(route('elabel.dynamic.dossiers.show', $dossier))
+            ->patch(route('elabel.dynamic.dossiers.entries.update', [$dossier, $entry1]), [
+                '_archive_unit_id' => $unitA->id,
+                '_form_context' => 'edit_entry',
+                '_form_dossier_id' => $dossier->id,
+                '_form_entry_id' => $entry1->id,
+                'lock_version' => $vLatest,
+                'expected_label' => '',
+                'required' => '1',
+                'sort_order' => '12',
+            ])
+            ->assertRedirect(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertSessionHasErrors('expected_label');
+
+        $htmlRecovered = (string) $this->actingAs($officerA2)->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertDontSee('Versi data formulir sebelumnya hilang atau tidak valid')
+            ->getContent();
+        $this->assertMatchesRegularExpression('/id="edit-entry-sort"[^>]*value="12"/', $htmlRecovered);
+
+        // Tutup kegiatan -> edit persyaratan dan hapus slot harus ditolak 409
+        $this->actingAs($officerA2)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.close', $dossier), [
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        $this->actingAs($officerA2)->withHeaders($headersA)->patchJson(route('elabel.dynamic.dossiers.entries.update', [$dossier, $entry1]), [
+            'expected_label' => 'Edit Setelah Tutup',
+            'required' => false,
+            'sort_order' => 1,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertStatus(409);
+
+        $this->actingAs($officerA2)->withHeaders($headersA)->deleteJson(route('elabel.dynamic.dossiers.entries.destroy', [$dossier, $entry1]), [
+            'remove_slot' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertStatus(409);
+    }
+
+    public function test_a611_remove_empty_requirement_rejects_linked_and_protects_hidden_sensitive_slots(): void
+    {
+        $ctx = $this->seedTwoUnits();
+        $officerA = $ctx['officerA'];
+        $officerA2 = $ctx['officerA2'];
+        $unitA = $ctx['unitA'];
+        $headersA = $ctx['headersA'];
+
+        $publicItem = $this->registerElectronicItem($officerA, $unitA, $ctx['typeA']->id, 'PUB-RM-1', 'Dokumen Internal Biasa', 'internal');
+        $secretItem = $this->registerElectronicItem($officerA, $unitA, $ctx['typeA']->id, 'SEC-RM-1', 'Dokumen Rahasia Khusus', 'rahasia');
+        app(ArchiveGrantService::class)->syncUserGrants($secretItem, $officerA, ['view_metadata'], $ctx['superadmin']);
+
+        $dossier = ArchiveDossier::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.store'), [
+            'nama' => 'Kegiatan Uji Hapus Persyaratan',
+            'tahun' => 2026,
+            'status' => 'aktif',
+        ])->assertCreated()->json('data.id'));
+
+        $emptyEntry = ArchiveDossierEntry::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Slot Kosong Siap Hapus',
+            'required' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated()->json('data.id'));
+
+        $publicEntry = ArchiveDossierEntry::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Slot Tertaut Internal',
+            'required' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated()->json('data.id'));
+
+        $secretEntry = ArchiveDossierEntry::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Slot Tertaut Rahasia',
+            'required' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated()->json('data.id'));
+
+        $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.link', [$dossier, $publicEntry]), [
+            'archive_item_id' => $publicItem->id,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.link', [$dossier, $secretEntry]), [
+            'archive_item_id' => $secretItem->id,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        // 1. Hapus persyaratan yang masih tertaut dokumen visible dengan remove_slot=1 -> ditolak 409 (tidak melepas tautan secara diam-diam)
+        $this->actingAs($officerA)->withHeaders($headersA)->deleteJson(route('elabel.dynamic.dossiers.entries.destroy', [$dossier, $publicEntry]), [
+            'remove_slot' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertStatus(409);
+        $this->assertSame($publicItem->id, (int) $publicEntry->fresh()->archive_item_id);
+
+        // 2. Hapus persyaratan yang benar-benar kosong -> berhasil, slot terhapus, dokumen lain utuh
+        $this->actingAs($officerA)->withHeaders($headersA)->deleteJson(route('elabel.dynamic.dossiers.entries.destroy', [$dossier, $emptyEntry]), [
+            'remove_slot' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+        $this->assertDatabaseMissing('archive_dossier_entries', ['id' => $emptyEntry->id]);
+
+        // 3. officerA2 (tanpa grant rahasia): slot rahasia TIDAK boleh bocor di UI dan TIDAK boleh dihapus/diubah
+        $this->flushHeaders();
+        $this->actingAs($officerA2)->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertDontSee('SEC-RM-1')
+            ->assertDontSee('Dokumen Rahasia Khusus')
+            ->assertSee('50%'); // Hanya 1 dari 2 wajib visible (publicEntry) yang terhitung
+
+        $this->actingAs($officerA2)->withHeaders($headersA)->deleteJson(route('elabel.dynamic.dossiers.entries.destroy', [$dossier, $secretEntry]), [
+            'remove_slot' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertForbidden();
+        $this->assertSame($secretItem->id, (int) $secretEntry->fresh()->archive_item_id);
+
+        $this->actingAs($officerA2)->withHeaders($headersA)->patchJson(route('elabel.dynamic.dossiers.entries.update', [$dossier, $secretEntry]), [
+            'expected_label' => 'Coba Ubah Slot Rahasia',
+            'required' => false,
+            'sort_order' => 9,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertForbidden();
+        $this->assertSame('Slot Tertaut Rahasia', $secretEntry->fresh()->expected_label);
+    }
+
+    public function test_a611_close_confirmation_three_conditions_physical_status_badges_and_informative_history(): void
+    {
+        $ctx = $this->seedTwoUnits();
+        $officerA = $ctx['officerA'];
+        $officerA2 = $ctx['officerA2'];
+        $unitA = $ctx['unitA'];
+        $headersA = $ctx['headersA'];
+
+        $dossier = ArchiveDossier::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.store'), [
+            'nama' => 'Kegiatan Uji Konfirmasi Tutup',
+            'tahun' => 2026,
+            'status' => 'aktif',
+        ])->assertCreated()->json('data.id'));
+
+        $this->flushHeaders();
+
+        // Kondisi 1: Belum Dinilai -> data-focus-cancel="1" dan pesan peringatan belum ada persyaratan wajib
+        $htmlUnrated = (string) $this->actingAs($officerA)->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Belum Ada Persyaratan Wajib — Tetap Tutup?')
+            ->assertSee('belum memiliki persyaratan wajib')
+            ->getContent();
+        $this->assertMatchesRegularExpression('/dossiers\/'.$dossier->id.'\/close"[^>]*data-focus-cancel="1"/s', $htmlUnrated);
+
+        // Tambah 2 persyaratan wajib + tautkan 1 dokumen keluar & 1 dokumen dipinjam
+        $e1 = ArchiveDossierEntry::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Surat Tugas',
+            'required' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated()->json('data.id'));
+
+        $e2 = ArchiveDossierEntry::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Laporan Hasil',
+            'required' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated()->json('data.id'));
+
+        $itemKeluar = $this->registerElectronicItem($officerA, $unitA, $ctx['typeA']->id, 'ND-KLR-1', 'Surat Tugas Keluar', 'internal');
+        $itemKeluar->update(['lifecycle' => 'keluar']);
+
+        $itemPinjam = $this->registerElectronicItem($officerA, $unitA, $ctx['typeA']->id, 'ND-PNJ-1', 'Laporan Dipinjam Rahasia', 'rahasia');
+        app(ArchiveGrantService::class)->syncUserGrants($itemPinjam, $officerA, ['view_metadata'], $ctx['superadmin']);
+        ArchiveLoan::create([
+            'archive_item_id' => $itemPinjam->id,
+            'user_id' => $officerA->id,
+            'requester_name' => 'Petugas Peminjam',
+            'jenis_layanan' => 'pinjam_fisik',
+            'tanggal_pinjam' => now()->toDateString(),
+            'status_persetujuan' => 'approved',
+            'approved_by' => $officerA->id,
+            'approved_at' => now()->utc(),
+            'returned_at' => null,
+        ]);
+
+        // Tautkan hanya e1 (50% Belum Lengkap)
+        $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.link', [$dossier, $e1]), [
+            'archive_item_id' => $itemKeluar->id,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        $this->flushHeaders();
+
+        // Kondisi 2: Belum Lengkap -> data-focus-cancel="1", persentase 50%, sisa 1 persyaratan wajib, badge Dokumen Keluar
+        $htmlIncomplete = (string) $this->actingAs($officerA)->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Kegiatan Belum Lengkap — Tetap Tutup?')
+            ->assertSee('Kelengkapan kegiatan baru mencapai 50%. Masih terdapat 1 persyaratan wajib yang belum terpenuhi.')
+            ->assertSee('Dokumen Keluar')
+            ->assertSee('Membuat berkas kegiatan')
+            ->assertSee('Menambahkan persyaratan')
+            ->assertSee('Menautkan dokumen')
+            ->assertSee('ND-KLR-1')
+            ->getContent();
+        $this->assertMatchesRegularExpression('/dossiers\/'.$dossier->id.'\/close"[^>]*data-focus-cancel="1"/s', $htmlIncomplete);
+
+        // Tautkan e2 (dokumen rahasia sedang dipinjam) -> 100% Lengkap bagi officerA
+        $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.link', [$dossier, $e2]), [
+            'archive_item_id' => $itemPinjam->id,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        $this->flushHeaders();
+
+        // Kondisi 3: Lengkap -> data-focus-cancel="0", badge Sedang Dipinjam terlihat bagi officerA (pemilik grant/pembuat)
+        $htmlComplete = (string) $this->actingAs($officerA)->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('Tutup dan Kunci Berkas Kegiatan?')
+            ->assertSee('Seluruh 2 persyaratan wajib dalam cakupan Anda telah terpenuhi (100%).')
+            ->assertSee('<i class="bi bi-arrow-left-right me-1"></i>Sedang Dipinjam', false)
+            ->assertSee('ND-PNJ-1')
+            ->getContent();
+        $this->assertMatchesRegularExpression('/dossiers\/'.$dossier->id.'\/close"[^>]*data-focus-cancel="0"/s', $htmlComplete);
+
+        // officerA2 (tanpa grant rahasia): TIDAK boleh melihat badge Sedang Dipinjam atau nama/nomor ND-PNJ-1
+        $this->actingAs($officerA2)->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertDontSee('<i class="bi bi-arrow-left-right me-1"></i>Sedang Dipinjam', false)
+            ->assertDontSee('ND-PNJ-1')
+            ->assertDontSee('Laporan Dipinjam Rahasia')
+            ->assertSee('<i class="bi bi-box-arrow-up-right me-1"></i>Dokumen Keluar', false);
+    }
+
+    public function test_a611_v2_neutral_403_on_hidden_sensitive_slot_mutations_before_and_after_revocation_json_and_html(): void
+    {
+        $ctx = $this->seedTwoUnits();
+        $superadmin = $ctx['superadmin'];
+        $officerA = $ctx['officerA'];
+        $officerA2 = $ctx['officerA2'];
+        $unitA = $ctx['unitA'];
+        $headersA = $ctx['headersA'];
+        $grants = app(ArchiveGrantService::class);
+
+        $publicItem = $this->registerElectronicItem($officerA, $unitA, $ctx['typeA']->id, 'PUB-V2-1', 'Dokumen Internal V2', 'internal');
+        $secretItem = $this->registerElectronicItem($officerA, $unitA, $ctx['typeA']->id, 'SEC-V2-1', 'Dokumen Rahasia V2', 'rahasia');
+        $grants->syncUserGrants($secretItem, $officerA, ['view_metadata'], $superadmin);
+
+        $dossier = ArchiveDossier::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.store'), [
+            'nama' => 'Kegiatan Uji Pesan Netral V2',
+            'tahun' => 2026,
+            'status' => 'aktif',
+        ])->assertCreated()->json('data.id'));
+
+        $secretEntry = ArchiveDossierEntry::findOrFail((int) $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.store', $dossier), [
+            'expected_label' => 'Slot Rahasia Netral',
+            'required' => true,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertCreated()->json('data.id'));
+
+        $this->actingAs($officerA)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.link', [$dossier, $secretEntry]), [
+            'archive_item_id' => $secretItem->id,
+            'lock_version' => $dossier->fresh()->lock_version,
+        ])->assertOk();
+
+        $neutralMessage = 'Anda tidak memiliki izin untuk melakukan tindakan ini.';
+
+        $assertAllMutationsNeutral403 = function (User $actor) use ($dossier, $secretEntry, $publicItem, $unitA, $headersA, $neutralMessage): void {
+            $versionBefore = (int) $dossier->fresh()->lock_version;
+            $eventsBefore = ArchiveEvent::where('subject_type', ArchiveDossier::class)->where('subject_id', $dossier->id)->count();
+            $entryBefore = $secretEntry->fresh();
+
+            // 1. JSON Edit, Hapus (remove_slot=1), Tautkan, Lepas Tautan
+            $jsonResponses = [
+                $this->actingAs($actor)->withHeaders($headersA)->patchJson(route('elabel.dynamic.dossiers.entries.update', [$dossier, $secretEntry]), [
+                    'expected_label' => 'Ubah Ilegal',
+                    'required' => false,
+                    'sort_order' => 9,
+                    'lock_version' => $versionBefore,
+                ]),
+                $this->actingAs($actor)->withHeaders($headersA)->deleteJson(route('elabel.dynamic.dossiers.entries.destroy', [$dossier, $secretEntry]), [
+                    'remove_slot' => true,
+                    'lock_version' => $versionBefore,
+                ]),
+                $this->actingAs($actor)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.link', [$dossier, $secretEntry]), [
+                    'archive_item_id' => $publicItem->id,
+                    'lock_version' => $versionBefore,
+                ]),
+                $this->actingAs($actor)->withHeaders($headersA)->postJson(route('elabel.dynamic.dossiers.entries.unlink', [$dossier, $secretEntry]), [
+                    'lock_version' => $versionBefore,
+                ]),
+            ];
+
+            foreach ($jsonResponses as $resp) {
+                $resp->assertForbidden();
+                $msg = (string) $resp->json('message');
+                $this->assertSame($neutralMessage, $msg);
+                $this->assertStringNotContainsString('tertaut', strtolower($msg));
+                $this->assertStringNotContainsString('di luar izin', strtolower($msg));
+                $this->assertStringNotContainsString('SEC-V2-1', $msg);
+                $this->assertStringNotContainsString('Dokumen Rahasia V2', $msg);
+            }
+
+            // 2. HTML/Web Edit, Hapus (remove_slot=1), Tautkan, Lepas Tautan
+            $this->flushHeaders();
+            $webResponses = [
+                $this->actingAs($actor)->patch(route('elabel.dynamic.dossiers.entries.update', [$dossier, $secretEntry]), [
+                    '_archive_unit_id' => $unitA->id,
+                    'expected_label' => 'Ubah Web Ilegal',
+                    'required' => '0',
+                    'sort_order' => '9',
+                    'lock_version' => $versionBefore,
+                ]),
+                $this->actingAs($actor)->delete(route('elabel.dynamic.dossiers.entries.destroy', [$dossier, $secretEntry]), [
+                    '_archive_unit_id' => $unitA->id,
+                    'remove_slot' => '1',
+                    'lock_version' => $versionBefore,
+                ]),
+                $this->actingAs($actor)->post(route('elabel.dynamic.dossiers.entries.link', [$dossier, $secretEntry]), [
+                    '_archive_unit_id' => $unitA->id,
+                    'archive_item_id' => $publicItem->id,
+                    'lock_version' => $versionBefore,
+                ]),
+                $this->actingAs($actor)->post(route('elabel.dynamic.dossiers.entries.unlink', [$dossier, $secretEntry]), [
+                    '_archive_unit_id' => $unitA->id,
+                    'lock_version' => $versionBefore,
+                ]),
+            ];
+
+            foreach ($webResponses as $resp) {
+                $resp->assertForbidden();
+                $body = (string) $resp->getContent();
+                $this->assertStringContainsString('Akses Ditolak', $body);
+                $this->assertStringNotContainsString('tertaut', strtolower($body));
+                $this->assertStringNotContainsString('di luar izin', strtolower($body));
+                $this->assertStringNotContainsString('SEC-V2-1', $body);
+                $this->assertStringNotContainsString('Dokumen Rahasia V2', $body);
+            }
+
+            // Pastikan data, lock_version, dan jumlah event TIDAK berubah sama sekali
+            $this->assertSame($versionBefore, (int) $dossier->fresh()->lock_version);
+            $this->assertSame($eventsBefore, ArchiveEvent::where('subject_type', ArchiveDossier::class)->where('subject_id', $dossier->id)->count());
+            $this->assertSame($entryBefore->expected_label, $secretEntry->fresh()->expected_label);
+            $this->assertSame((int) $entryBefore->archive_item_id, (int) $secretEntry->fresh()->archive_item_id);
+        };
+
+        // Kasus A: Petugas tanpa grant sejak awal
+        $assertAllMutationsNeutral403($officerA2);
+
+        // Kasus B: Petugas sempat diberi grant lalu dicabut di tengah sesi
+        $grants->syncUserGrants($secretItem, $officerA2, ['view_metadata'], $superadmin);
+        $this->actingAs($officerA2)->withHeaders($headersA)->getJson(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertJsonPath('data.entries.0.is_linked', true);
+
+        $grants->syncUserGrants($secretItem, $officerA2, [], $superadmin);
+        $assertAllMutationsNeutral403($officerA2);
+
+        // Verifikasi kontrak pencegahan race pencarian & perbaikan responsif tablet/mobile di HTML detail
+        $this->flushHeaders();
+        $this->actingAs($officerA)->get(route('elabel.dynamic.dossiers.show', $dossier))
+            ->assertOk()
+            ->assertSee('cancelPendingSearch', false)
+            ->assertSee('AbortController', false)
+            ->assertSee('reqSeq !== searchSeq', false)
+            ->assertSee('syncLinkSubmitState', false)
+            ->assertSee('hidden.bs.modal', false)
+            ->assertSee('d-lg-none', false)
+            ->assertSee('btn-outline-primary', false);
     }
 }
