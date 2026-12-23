@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Elabel\Dynamic;
 
 use App\Http\Controllers\Controller;
+use App\Models\Elabel\Dynamic\ArchiveAttachment;
 use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveEvent;
 use App\Models\Elabel\Dynamic\ArchiveExit;
@@ -54,14 +55,15 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function movementsIndex(Request $request): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $user = $request->user();
         $records = ArchiveMovement::with(['item', 'fromBox', 'toBox', 'fromFolder', 'toFolder', 'actor'])
-            ->whereHas('item', static fn ($q) => $q->where('unit_id', $unit->id))
+            ->whereHas('item', fn ($q) => $this->catalog->applyVisibilityScope($q, $user, $unit))
             ->orderByDesc('moved_at')
             ->paginate(25)
             ->withQueryString();
 
         if ($request->expectsJson()) {
-            return response()->json(['unit_id' => $unit->id, 'data' => $records->items()]);
+            return response()->json(['unit_id' => $unit->id, 'total' => $records->total(), 'data' => $records->items()]);
         }
 
         $items = $this->catalog->visibleTo($request->user(), $unit)
@@ -112,8 +114,9 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function servicesIndex(Request $request): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $user = $request->user();
         $query = ArchiveLoan::with(['item', 'approver', 'returner'])
-            ->whereHas('item', static fn ($q) => $q->where('unit_id', $unit->id))
+            ->whereHas('item', fn ($q) => $this->catalog->applyVisibilityScope($q, $user, $unit))
             ->orderByDesc('id');
 
         if ($request->filled('jenis_layanan')) {
@@ -178,6 +181,12 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function servicesApprove(Request $request, ArchiveLoan $loan): RedirectResponse|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $loan->loadMissing('item');
+        if (! $loan->item) {
+            abort(404);
+        }
+        Gate::authorize('loan', $loan->item);
+
         $approved = $this->loans->approve($unit, $loan, $request->user(), $request->input('catatan_admin'));
 
         if ($request->expectsJson()) {
@@ -190,6 +199,12 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function servicesReject(Request $request, ArchiveLoan $loan): RedirectResponse|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $loan->loadMissing('item');
+        if (! $loan->item) {
+            abort(404);
+        }
+        Gate::authorize('loan', $loan->item);
+
         $rejected = $this->loans->reject($unit, $loan, $request->user(), $request->input('catatan_admin'));
 
         if ($request->expectsJson()) {
@@ -202,16 +217,17 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function returnsIndex(Request $request): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $user = $request->user();
         $activeLoans = ArchiveLoan::with(['item.box', 'approver'])
             ->where('jenis_layanan', 'pinjam_fisik')
             ->where('status_persetujuan', 'approved')
-            ->whereHas('item', static fn ($q) => $q->where('unit_id', $unit->id))
+            ->whereHas('item', fn ($q) => $this->catalog->applyVisibilityScope($q, $user, $unit))
             ->orderBy('due_on')
             ->paginate(25)
             ->withQueryString();
 
         if ($request->expectsJson()) {
-            return response()->json(['unit_id' => $unit->id, 'data' => $activeLoans->items()]);
+            return response()->json(['unit_id' => $unit->id, 'total' => $activeLoans->total(), 'data' => $activeLoans->items()]);
         }
 
         return view('elabel.dynamic.operations.returns', compact('unit', 'activeLoans'));
@@ -220,6 +236,12 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function servicesReturned(Request $request, ArchiveLoan $loan): RedirectResponse|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $loan->loadMissing('item');
+        if (! $loan->item) {
+            abort(404);
+        }
+        Gate::authorize('loan', $loan->item);
+
         $validated = $request->validate([
             'return_condition' => ['sometimes', 'string', Rule::in(ArchiveLoanService::RETURN_CONDITIONS)],
             'catatan_admin' => ['nullable', 'string', 'max:1000'],
@@ -245,8 +267,9 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function exitsIndex(Request $request): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $user = $request->user();
         $query = ArchiveExit::with(['item', 'exiter', 'restorer'])
-            ->whereHas('item', static fn ($q) => $q->where('unit_id', $unit->id))
+            ->whereHas('item', fn ($q) => $this->catalog->applyVisibilityScope($q, $user, $unit))
             ->orderByDesc('exited_at');
 
         if ($request->query('state') === 'open') {
@@ -288,6 +311,12 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function restoreExit(Request $request, ArchiveExit $exit): RedirectResponse|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $exit->loadMissing('item');
+        if (! $exit->item) {
+            abort(404);
+        }
+        Gate::authorize('edit', $exit->item);
+
         $validated = $request->validate([
             'archive_box_id' => ['nullable', 'integer', 'exists:archive_boxes,id'],
             'folder_id' => ['nullable', 'integer', 'exists:archive_folders,id'],
@@ -313,10 +342,64 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
     public function activityIndex(Request $request): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        $user = $request->user();
+
+        // Hitung ID item sensitif pada unit yang TIDAK diizinkan dilihat pengguna ini (O(1) kueri)
+        $hiddenItemIds = ArchiveItem::query()
+            ->where('unit_id', $unit->id)
+            ->where('access_level', '!=', 'internal')
+            ->whereDoesntHave('activeGrants', static function ($g) use ($user): void {
+                $g->where('user_id', $user->id)
+                    ->where('ability', 'view_metadata');
+            })
+            ->pluck('id');
+
         $query = ArchiveEvent::with('actor:id,name,email')
             ->where('unit_id', $unit->id)
             ->orderByDesc('occurred_at')
             ->orderByDesc('id');
+
+        if ($hiddenItemIds->isNotEmpty()) {
+            $hiddenAttachmentIds = ArchiveAttachment::whereIn('archive_item_id', $hiddenItemIds)->pluck('id');
+            $hiddenLoanIds = ArchiveLoan::whereIn('archive_item_id', $hiddenItemIds)->pluck('id');
+            $hiddenMovementIds = ArchiveMovement::whereIn('archive_item_id', $hiddenItemIds)->pluck('id');
+            $hiddenExitIds = ArchiveExit::whereIn('archive_item_id', $hiddenItemIds)->pluck('id');
+
+            $query->where(static function ($q) use ($hiddenItemIds, $hiddenAttachmentIds, $hiddenLoanIds, $hiddenMovementIds, $hiddenExitIds): void {
+                $q->whereNot(static function ($sub) use ($hiddenItemIds): void {
+                    $sub->where('subject_type', ArchiveItem::class)
+                        ->whereIn('subject_id', $hiddenItemIds);
+                });
+
+                if ($hiddenAttachmentIds->isNotEmpty()) {
+                    $q->whereNot(static function ($sub) use ($hiddenAttachmentIds): void {
+                        $sub->where('subject_type', ArchiveAttachment::class)
+                            ->whereIn('subject_id', $hiddenAttachmentIds);
+                    });
+                }
+
+                if ($hiddenLoanIds->isNotEmpty()) {
+                    $q->whereNot(static function ($sub) use ($hiddenLoanIds): void {
+                        $sub->where('subject_type', ArchiveLoan::class)
+                            ->whereIn('subject_id', $hiddenLoanIds);
+                    });
+                }
+
+                if ($hiddenMovementIds->isNotEmpty()) {
+                    $q->whereNot(static function ($sub) use ($hiddenMovementIds): void {
+                        $sub->where('subject_type', ArchiveMovement::class)
+                            ->whereIn('subject_id', $hiddenMovementIds);
+                    });
+                }
+
+                if ($hiddenExitIds->isNotEmpty()) {
+                    $q->whereNot(static function ($sub) use ($hiddenExitIds): void {
+                        $sub->where('subject_type', ArchiveExit::class)
+                            ->whereIn('subject_id', $hiddenExitIds);
+                    });
+                }
+            });
+        }
 
         if ($request->filled('action')) {
             $query->where('action', (string) $request->query('action'));

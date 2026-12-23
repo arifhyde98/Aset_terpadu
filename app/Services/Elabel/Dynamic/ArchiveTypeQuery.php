@@ -98,6 +98,9 @@ class ArchiveTypeQuery
                 return collect();
             }
             $query->where('unit_id', $unitId);
+        } elseif ($hasUnitColumn) {
+            // Mode global lama: kecualikan jenis arsip yang sudah dialihkan ke unit pilot
+            $query->whereNull('unit_id');
         }
 
         $columns = ['id', 'kode', 'nama', 'icon', 'warna_badge', 'is_active'];

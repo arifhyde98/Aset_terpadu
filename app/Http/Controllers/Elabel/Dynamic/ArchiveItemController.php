@@ -8,6 +8,7 @@ use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Opd;
+use App\Services\Elabel\Dynamic\ArchiveLegacyGuard;
 use App\Services\Elabel\DynamicArchiveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,10 +45,14 @@ class ArchiveItemController extends Controller implements HasMiddleware
         $status  = $request->get('status');
         $query   = trim((string) $request->get('q'));
 
-        $types = ArchiveType::active()->orderBy('nama', 'asc')->get();
+        $guard = app(ArchiveLegacyGuard::class);
+        $types = $guard->scopeLegacyOnly(ArchiveType::active()->orderBy('nama', 'asc'), 'archive_types')->get();
         $opds  = Opd::orderBy('nama', 'asc')->get();
 
-        $builder = ArchiveItem::with(['archiveType', 'box', 'opd', 'attachments'])->orderBy('id', 'desc');
+        $builder = $guard->scopeLegacyOnly(
+            ArchiveItem::with(['archiveType', 'box', 'opd', 'attachments'])->orderBy('id', 'desc'),
+            'archive_items'
+        );
 
         if (!empty($typeId)) {
             $builder->where('archive_type_id', $typeId);
@@ -72,12 +77,15 @@ class ArchiveItemController extends Controller implements HasMiddleware
         $items = $builder->paginate(20)->withQueryString();
 
         // Selected type object for custom columns if filtered by type
-        $currentType = !empty($typeId) ? ArchiveType::find($typeId) : null;
+        $currentType = !empty($typeId)
+            ? $guard->scopeLegacyOnly(ArchiveType::whereKey($typeId), 'archive_types')->first()
+            : null;
 
-        // Boxes available for modal create
+        // Boxes available for modal create (hanya box lama non-unit)
+        $boxQuery = $guard->scopeLegacyOnly(ArchiveBox::orderBy('nomor_box', 'asc'), 'archive_boxes');
         $boxes = !empty($currentType)
-            ? ArchiveBox::where('archive_type_id', $currentType->id)->orderBy('nomor_box', 'asc')->get()
-            : ArchiveBox::orderBy('nomor_box', 'asc')->get();
+            ? $boxQuery->where('archive_type_id', $currentType->id)->get()
+            : $boxQuery->get();
 
         return view('elabel.dynamic.items.index', [
             'items'        => $items,
@@ -96,16 +104,25 @@ class ArchiveItemController extends Controller implements HasMiddleware
 
     public function create(Request $request): View|RedirectResponse
     {
-        $types = ArchiveType::active()->orderBy('nama', 'asc')->get();
+        $guard = app(ArchiveLegacyGuard::class);
+        $types = $guard->scopeLegacyOnly(ArchiveType::active()->orderBy('nama', 'asc'), 'archive_types')->get();
         if ($types->isEmpty()) {
             return redirect()->route('elabel.dynamic.types.create')
                 ->with('warning', 'Silakan buat minimal 1 Jenis Arsip terlebih dahulu sebelum menginput dokumen.');
         }
 
-        $typeId = $request->get('type_id') ?: $types->first()->id;
-        $selectedType = ArchiveType::find($typeId) ?: $types->first();
+        $typeId = $request->get('type_id');
+        if (!empty($typeId)) {
+            $requestedType = ArchiveType::find($typeId);
+            $guard->abortIfManagedByUnit($requestedType);
+        }
 
-        $boxes = ArchiveBox::where('archive_type_id', $selectedType->id)->orderBy('nomor_box', 'asc')->get();
+        $selectedType = !empty($typeId) ? (ArchiveType::find($typeId) ?: $types->first()) : $types->first();
+
+        $boxes = $guard->scopeLegacyOnly(
+            ArchiveBox::where('archive_type_id', $selectedType->id)->orderBy('nomor_box', 'asc'),
+            'archive_boxes'
+        )->get();
         $opds  = Opd::orderBy('nama', 'asc')->get();
 
         return view('elabel.dynamic.items.create', [
@@ -132,6 +149,8 @@ class ArchiveItemController extends Controller implements HasMiddleware
         ]);
 
         $type = ArchiveType::findOrFail($request->archive_type_id);
+        $box = $request->filled('archive_box_id') ? ArchiveBox::find($request->archive_box_id) : null;
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($type, $box);
 
         // Validasi dan susun dynamic metadata dari input request
         $metadata = [];
@@ -181,6 +200,8 @@ class ArchiveItemController extends Controller implements HasMiddleware
             return redirect()->route('elabel.dynamic.items.index')->with('error', 'Dokumen arsip tidak ditemukan.');
         }
 
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($item);
+
         return view('elabel.dynamic.items.show', [
             'item'       => $item,
             'activeMenu' => 'dynamic_items',
@@ -194,7 +215,13 @@ class ArchiveItemController extends Controller implements HasMiddleware
             return redirect()->route('elabel.dynamic.items.index')->with('error', 'Dokumen arsip tidak ditemukan.');
         }
 
-        $boxes = ArchiveBox::where('archive_type_id', $item->archive_type_id)->orderBy('nomor_box', 'asc')->get();
+        $guard = app(ArchiveLegacyGuard::class);
+        $guard->abortIfManagedByUnit($item);
+
+        $boxes = $guard->scopeLegacyOnly(
+            ArchiveBox::where('archive_type_id', $item->archive_type_id)->orderBy('nomor_box', 'asc'),
+            'archive_boxes'
+        )->get();
         $opds  = Opd::orderBy('nama', 'asc')->get();
 
         return view('elabel.dynamic.items.edit', [
@@ -212,6 +239,9 @@ class ArchiveItemController extends Controller implements HasMiddleware
             return redirect()->route('elabel.dynamic.items.index')->with('error', 'Dokumen arsip tidak ditemukan.');
         }
 
+        $guard = app(ArchiveLegacyGuard::class);
+        $guard->abortIfManagedByUnit($item);
+
         $request->validate([
             'nomor_dokumen' => 'required|string|max:150',
             'nama_dokumen'  => 'required|string|max:255',
@@ -222,6 +252,10 @@ class ArchiveItemController extends Controller implements HasMiddleware
             'keterangan'    => 'nullable|string',
             'file_scan_pdf' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:20480',
         ]);
+
+        if ($request->filled('archive_box_id')) {
+            $guard->abortIfManagedByUnit(ArchiveBox::find($request->archive_box_id));
+        }
 
         $type = $item->archiveType;
         $metadata = $item->metadata ?? [];
@@ -271,6 +305,8 @@ class ArchiveItemController extends Controller implements HasMiddleware
             return redirect()->route('elabel.dynamic.items.index')->with('error', 'Dokumen arsip tidak ditemukan.');
         }
 
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($item);
+
         $nomor = $item->nomor_dokumen;
         $this->archiveService->deleteItem($item);
 
@@ -284,6 +320,8 @@ class ArchiveItemController extends Controller implements HasMiddleware
         if (!$item || empty($item->file_scan_pdf)) {
             abort(404, 'Berkas scan tidak ditemukan di storage server.');
         }
+
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($item);
 
         $filePath = null;
         if (Storage::disk('local')->exists($item->file_scan_pdf)) {
@@ -308,7 +346,10 @@ class ArchiveItemController extends Controller implements HasMiddleware
         $typeId = $request->get('type_id');
         $query  = trim((string) $request->get('q'));
 
-        $builder = ArchiveItem::with(['archiveType', 'box', 'opd'])->orderBy('id', 'desc');
+        $builder = app(ArchiveLegacyGuard::class)->scopeLegacyOnly(
+            ArchiveItem::with(['archiveType', 'box', 'opd'])->orderBy('id', 'desc'),
+            'archive_items'
+        );
         if (!empty($typeId)) {
             $builder->where('archive_type_id', $typeId);
         }
@@ -367,6 +408,9 @@ class ArchiveItemController extends Controller implements HasMiddleware
 
     public function downloadAttachment(int $id, int $attachmentId)
     {
+        $item = ArchiveItem::findOrFail($id);
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($item);
+
         $attachment = ArchiveAttachment::where('archive_item_id', $id)->findOrFail($attachmentId);
         
         $filePath = null;

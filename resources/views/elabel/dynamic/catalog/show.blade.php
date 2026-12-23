@@ -2,11 +2,11 @@
 
 @section('content')
 <div class="container-fluid py-3">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h4 class="fw-bold text-navy mb-1">{{ $item->nama_dokumen }}</h4>
             <p class="text-secondary small mb-0 font-monospace">
-                {{ $item->register_no }} · {{ $item->nomor_dokumen }} · Bentuk: {{ ucfirst($item->medium) }} · Akses: {{ strtoupper($item->access_level) }}
+                {{ $item->register_no }} · {{ $item->nomor_dokumen }} · Bentuk: {{ ucfirst($item->medium) }} · Akses: {{ strtoupper($item->access_level) }} · Status: {{ strtoupper($item->lifecycle ?? 'aktif') }}
             </p>
         </div>
         <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Kembali ke Katalog</a>
@@ -29,9 +29,85 @@
                     @endforeach
                 </dl>
             </div>
+
+            @can('edit', $item)
+            <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+                <h6 class="fw-bold text-navy mb-3">Sunting Metadata Dokumen</h6>
+                <form method="POST" action="{{ route('elabel.dynamic.catalog.update', $item) }}">
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                    <input type="hidden" name="lock_version" value="{{ $item->lock_version }}">
+                    <div class="row g-2">
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-semibold">Nomor Dokumen</label>
+                            <input type="text" name="nomor_dokumen" value="{{ old('nomor_dokumen', $item->nomor_dokumen) }}" class="form-control form-control-sm" required maxlength="150">
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label class="form-label small fw-semibold">Tahun Dokumen</label>
+                            <input type="number" name="tahun_dokumen" value="{{ old('tahun_dokumen', $item->tahun_dokumen) }}" class="form-control form-control-sm" min="1900" max="2100">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Nama / Perihal Dokumen</label>
+                            <input type="text" name="nama_dokumen" value="{{ old('nama_dokumen', $item->nama_dokumen) }}" class="form-control form-control-sm" required maxlength="255">
+                        </div>
+                        @foreach(($schemaFields ?? []) as $field)
+                            @php
+                                $fName = $field['name'] ?? '';
+                                $fLabel = $field['label'] ?? $fName;
+                                $fType = $field['type'] ?? 'text';
+                                $fReq = !empty($field['required']);
+                                $fVal = old("metadata.{$fName}", $item->metadata[$fName] ?? '');
+                            @endphp
+                            @if($fName !== '')
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label small fw-semibold">{{ $fLabel }} @if($fReq)<span class="text-danger">*</span>@endif</label>
+                                    @if($fType === 'textarea')
+                                        <textarea name="metadata[{{ $fName }}]" rows="2" class="form-control form-control-sm" @required($fReq)>{{ $fVal }}</textarea>
+                                    @elseif($fType === 'select')
+                                        <select name="metadata[{{ $fName }}]" class="form-select form-select-sm" @required($fReq)>
+                                            <option value="">-- Pilih --</option>
+                                            @foreach(($field['options'] ?? []) as $opt)
+                                                <option value="{{ $opt }}" @selected((string) $fVal === (string) $opt)>{{ $opt }}</option>
+                                            @endforeach
+                                        </select>
+                                    @else
+                                        <input type="{{ in_array($fType, ['number', 'date'], true) ? $fType : 'text' }}"
+                                               name="metadata[{{ $fName }}]"
+                                               value="{{ $fVal }}"
+                                               class="form-control form-control-sm"
+                                               @required($fReq)>
+                                    @endif
+                                </div>
+                            @endif
+                        @endforeach
+                        <div class="col-12 mt-2">
+                            <button type="submit" class="btn btn-primary btn-sm">Simpan Perubahan Metadata</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            @if(($item->lifecycle ?? 'aktif') !== 'keluar')
+            <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+                <h6 class="fw-bold text-danger mb-2">Keluarkan Arsip dari Katalog Aktif</h6>
+                <p class="small text-secondary mb-2">Arsip keluar melepas slot box fisik tanpa menghapus riwayat atau berkas digitalnya.</p>
+                <form method="POST" action="{{ route('elabel.dynamic.items.exit', $item) }}">
+                    @csrf
+                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Alasan Pengeluaran</label>
+                        <textarea name="reason" rows="2" class="form-control form-control-sm" required maxlength="1000" placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Catat sebagai Arsip Keluar</button>
+                </form>
+            </div>
+            @endif
+            @endcan
         </div>
+
         <div class="col-12 col-lg-5">
-            <div class="card border-0 shadow-sm rounded-4 p-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
                 <h6 class="fw-bold text-navy mb-3">Riwayat Versi Berkas Privat</h6>
                 @forelse($item->primaryVersions as $ver)
                     <div class="d-flex justify-content-between align-items-center border-bottom py-2 small">
@@ -46,8 +122,109 @@
                 @empty
                     <p class="small text-secondary mb-0">Belum ada berkas digital terverifikasi.</p>
                 @endforelse
+
+                @can('edit', $item)
+                <hr class="my-3">
+                <h6 class="fw-bold text-navy small mb-2">Unggah Versi Berkas Baru</h6>
+                <form method="POST" action="{{ route('elabel.dynamic.items.versions.store', $item) }}" enctype="multipart/form-data">
+                    @csrf
+                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                    <input type="hidden" name="kind" value="primary">
+                    <input type="hidden" name="logical_key" value="main">
+                    <div class="mb-2">
+                        <input type="file" name="file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary">Unggah Versi Baru</button>
+                </form>
+                @endcan
             </div>
+
+            @can('manageGrants', $item)
+            <div class="card border-0 shadow-sm rounded-4 p-3">
+                <h6 class="fw-bold text-navy mb-2">Hak Akses Per Objek (Dokumen Sensitif)</h6>
+                <p class="small text-secondary mb-3">Atur kemampuan spesifik (lihat metadata, baca, unduh, sunting, pinjam) per petugas pada unit ini.</p>
+                <form method="POST" action="{{ route('elabel.dynamic.items.grants.sync', $item) }}" class="js-grant-form" data-register-no="{{ $item->register_no }}">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Petugas Penerima Izin</label>
+                        <select name="user_id" class="form-select form-select-sm js-grant-user-select" required>
+                            <option value="">-- Pilih Petugas Unit --</option>
+                            @foreach(($unitMembers ?? []) as $member)
+                                <option value="{{ $member->id }}" data-user-name="{{ $member->name }}">
+                                    {{ $member->name }} ({{ $member->email }})
+                                    @if(!empty($activeGrantsByUser[$member->id]))
+                                        [{{ implode(', ', $activeGrantsByUser[$member->id]) }}]
+                                    @endif
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold d-block">Kemampuan (Abilities)</label>
+                        @foreach(\App\Models\Elabel\Dynamic\ArchiveItemGrant::ABILITIES as $ability)
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" name="abilities[]" value="{{ $ability }}" id="grant-{{ $ability }}">
+                                <label class="form-check-label small" for="grant-{{ $ability }}">{{ $ability }}</label>
+                            </div>
+                        @endforeach
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Simpan Hak Akses</button>
+                        <button type="submit" name="revoke_all" value="1" class="btn btn-sm btn-outline-danger js-revoke-all-btn">
+                            <i class="bi bi-shield-x me-1"></i>Cabut Semua Izin
+                        </button>
+                    </div>
+                </form>
+            </div>
+            @endcan
         </div>
     </div>
 </div>
+
+@can('manageGrants', $item)
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.js-grant-form').forEach(function (form) {
+        const revokeBtn = form.querySelector('.js-revoke-all-btn');
+        if (!revokeBtn) return;
+        revokeBtn.addEventListener('click', function (e) {
+            const select = form.querySelector('.js-grant-user-select');
+            const selectedOption = select ? select.options[select.selectedIndex] : null;
+            if (!select || !select.value) {
+                return;
+            }
+            const userName = selectedOption?.getAttribute('data-user-name') || selectedOption?.textContent?.trim() || 'petugas terpilih';
+            const regNo = form.getAttribute('data-register-no') || '';
+            const promptText = 'Cabut semua izin untuk ' + userName + ' pada dokumen ' + regNo + '?';
+            if (typeof window.Swal !== 'undefined') {
+                e.preventDefault();
+                window.Swal.fire({
+                    title: 'Cabut Semua Izin?',
+                    text: promptText,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#dc2626',
+                    confirmButtonText: 'Ya, Cabut Semua Izin',
+                    cancelButtonText: 'Batal',
+                    reverseButtons: true,
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        const hidden = document.createElement('input');
+                        hidden.type = 'hidden';
+                        hidden.name = 'revoke_all';
+                        hidden.value = '1';
+                        form.appendChild(hidden);
+                        form.submit();
+                    }
+                });
+            } else if (!window.confirm(promptText)) {
+                e.preventDefault();
+            }
+        });
+    });
+});
+</script>
+@endcan
 @endsection

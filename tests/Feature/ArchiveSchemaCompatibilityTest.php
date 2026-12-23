@@ -172,6 +172,10 @@ class ArchiveSchemaCompatibilityTest extends TestCase
 
                 return ArchiveSchemaReadiness::OPERATIONAL_COLUMNS[$table] ?? [];
             });
+        Schema::shouldReceive('hasTable')
+            ->andReturnUsing(static fn (string $table): bool => ! in_array($table, $missingTables, true));
+        Schema::shouldReceive('hasColumn')
+            ->andReturnUsing(static fn (string $table, string $column): bool => ! in_array($table, $missingTables, true));
 
         // --- Tahap 1: Pra-A2 (tabel A2–A5 belum ada) ---
         $missingTables = ArchiveSchemaReadiness::OPERATIONAL_TABLES;

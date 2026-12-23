@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveLoan;
 use App\Models\Opd;
+use App\Services\Elabel\Dynamic\ArchiveLegacyGuard;
 use App\Services\Elabel\DynamicArchiveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,11 @@ class ArchiveLoanController extends Controller implements HasMiddleware
         $status = $request->get('status');
         $query  = trim((string) $request->get('q'));
 
+        $guard = app(ArchiveLegacyGuard::class);
         $builder = ArchiveLoan::with(['item.archiveType', 'user', 'opd', 'approver'])->orderBy('id', 'desc');
+        if ($guard->hasUnitColumn('archive_items')) {
+            $builder->whereHas('item', static fn ($q) => $q->whereNull('unit_id'));
+        }
 
         if (!empty($status)) {
             $builder->where('status_persetujuan', $status);
@@ -82,6 +87,7 @@ class ArchiveLoanController extends Controller implements HasMiddleware
         ]);
 
         $item = ArchiveItem::findOrFail($request->archive_item_id);
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($item);
 
         $loan = ArchiveLoan::create([
             'archive_item_id'    => $item->id,
@@ -106,6 +112,7 @@ class ArchiveLoanController extends Controller implements HasMiddleware
     public function approve(Request $request, int $id): RedirectResponse
     {
         $loan = ArchiveLoan::with('item')->findOrFail($id);
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($loan);
         
         $loan->update([
             'status_persetujuan' => 'approved',
@@ -127,6 +134,7 @@ class ArchiveLoanController extends Controller implements HasMiddleware
     public function reject(Request $request, int $id): RedirectResponse
     {
         $loan = ArchiveLoan::with('item')->findOrFail($id);
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($loan);
 
         $loan->update([
             'status_persetujuan' => 'rejected',
@@ -143,6 +151,7 @@ class ArchiveLoanController extends Controller implements HasMiddleware
     public function markReturned(Request $request, int $id): RedirectResponse
     {
         $loan = ArchiveLoan::with('item')->findOrFail($id);
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($loan);
 
         $loan->update([
             'status_persetujuan' => 'returned',

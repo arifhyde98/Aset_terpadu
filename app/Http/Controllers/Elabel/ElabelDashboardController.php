@@ -51,7 +51,7 @@ class ElabelDashboardController extends Controller implements HasMiddleware
             $unitContext = app(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
             $accessibleUnits = $unitContext->accessibleUnits($user, operationalOnly: true);
             $activeUnit = $unitContext->resolveActiveUnit($request, $user, operationalOnly: true);
-            $summary = app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit($activeUnit);
+            $summary = app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit($activeUnit, $user);
 
             return view('elabel.dashboard-unit', [
                 'accessibleUnits' => $accessibleUnits,

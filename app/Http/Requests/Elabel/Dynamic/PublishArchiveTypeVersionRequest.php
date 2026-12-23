@@ -11,6 +11,21 @@ class PublishArchiveTypeVersionRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $fields = $this->input('schema_fields');
+        if (is_array($fields)) {
+            $filtered = array_values(array_filter($fields, static function ($row): bool {
+                if (! is_array($row)) {
+                    return false;
+                }
+
+                return trim((string) ($row['name'] ?? '')) !== '' || trim((string) ($row['label'] ?? '')) !== '';
+            }));
+            $this->merge(['schema_fields' => $filtered]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */

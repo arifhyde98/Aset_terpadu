@@ -225,4 +225,56 @@ class ArchiveInventoryCommandTest extends TestCase
         $this->assertContains('contains_backslash', $reasons);
         $this->assertTrue($report['summary']['has_issues']);
     }
+
+    public function test_inventory_distinguishes_same_item_compatibility_mirror_from_cross_item_shared_references(): void
+    {
+        $type = ArchiveType::create([
+            'kode' => 'MIR',
+            'nama' => 'Uji Mirror A4',
+            'is_active' => true,
+        ]);
+
+        // 1. Pasangan sah A4: satu dokumen dirujuk oleh archive_items.file_scan_pdf & archive_attachments.file_path
+        Storage::disk('local')->put('dynamic/1/v2-main.pdf', '%PDF-1.4 v2');
+        $item1 = ArchiveItem::create([
+            'archive_type_id' => $type->id,
+            'nomor_dokumen' => 'MIR-001',
+            'nama_dokumen' => 'Dokumen A4 Sah',
+            'file_scan_pdf' => 'dynamic/1/v2-main.pdf',
+            'status' => 'Tersedia',
+        ]);
+        ArchiveAttachment::create([
+            'archive_item_id' => $item1->id,
+            'kind' => 'primary',
+            'logical_key' => 'main',
+            'version' => 2,
+            'file_title' => 'v2-main.pdf',
+            'file_path' => 'dynamic/1/v2-main.pdf',
+            'file_type' => 'pdf',
+            'file_size' => 11,
+            'verified_at' => now()->utc(),
+        ]);
+
+        Artisan::call('archive:inventory', ['--json' => true]);
+        $cleanReport = json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame(0, $cleanReport['summary']['shared_references']);
+        $this->assertSame(1, $cleanReport['summary']['compatibility_mirrored_references']);
+        $this->assertFalse($cleanReport['summary']['has_issues']);
+
+        // 2. Dokumen berbeda merujuk file yang sama -> tetap terdeteksi sebagai shared_references & has_issues=true
+        ArchiveItem::create([
+            'archive_type_id' => $type->id,
+            'nomor_dokumen' => 'MIR-002',
+            'nama_dokumen' => 'Dokumen Lintas Item',
+            'file_scan_pdf' => 'dynamic/1/v2-main.pdf',
+            'status' => 'Tersedia',
+        ]);
+
+        Artisan::call('archive:inventory', ['--json' => true]);
+        $conflictReport = json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame(1, $conflictReport['summary']['shared_references']);
+        $this->assertTrue($conflictReport['summary']['has_issues']);
+    }
 }

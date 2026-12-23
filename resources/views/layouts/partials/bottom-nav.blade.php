@@ -7,6 +7,7 @@
 <!-- Bottom Navigation for Mobile -->
 <nav class="bottom-nav d-md-none" aria-label="Mobile Navigation">
     <div class="bottom-nav-container">
+        @if(!auth()->check() || auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
         <!-- 1. Home / Terpadu -->
         <a href="{{ route('home') }}" class="bottom-nav-item {{ request()->routeIs('home') ? 'active' : '' }}">
             <i class="bi bi-grid-1x2{{ request()->routeIs('home') ? '-fill' : '' }}"></i>
@@ -24,6 +25,7 @@
             <i class="bi bi-car-front{{ $isErandisActive ? '-fill' : '' }}"></i>
             <span>eRANDIS</span>
         </a>
+        @endif
         
         @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
         <!-- 4. eLABEL (Digital Dokumen & Box) -->
@@ -87,6 +89,7 @@
                 </span>
             </div>
             <div class="row g-2">
+                @if(!auth()->check() || auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                 <div class="col-6">
                     <a href="{{ route('home') }}" class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('home') ? 'active-terpadu' : '' }}">
                         <div class="dash-icon-box bg-primary bg-opacity-10 text-primary rounded-2 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
@@ -120,7 +123,8 @@
                         </div>
                     </a>
                 </div>
-                @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
+                @endif
+                @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
                 <div class="col-6">
                     <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dashboard') ? 'active-elabel' : '' }}">
                         <div class="dash-icon-box bg-success bg-opacity-10 text-success rounded-2 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
@@ -137,6 +141,7 @@
         </div>
 
         <div class="mobile-menu-accordion accordion" id="mobileModulesAccordion">
+            @if(!auth()->check() || auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
             <!-- 2. MODUL SIPAT (Aset Tanah) -->
             <div class="accordion-item border rounded-3 mb-2 overflow-hidden module-item-sipat">
                 <h2 class="accordion-header" id="headingMobileSipat">
@@ -210,7 +215,9 @@
                 </div>
             </div>
 
-            @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
+            @endif
+
+            @if(!empty($archiveGroups))
             <!-- 4. MODUL ELABEL (Digital Dokumen & Box) -->
             <div class="accordion-item border rounded-3 mb-2 overflow-hidden module-item-elabel">
                 <h2 class="accordion-header" id="headingMobileElabel">
@@ -244,6 +251,7 @@
             </div>
             @endif
 
+            @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin'], true))
             <!-- 5. PENGATURAN SISTEM & GLOBAL -->
             <div class="accordion-item border rounded-3 mb-3 overflow-hidden">
                 <h2 class="accordion-header" id="headingMobileSystem">
@@ -346,6 +354,7 @@
                     </div>
                     @endif
                 </div>
+            @endif
         </div>
 
         <!-- Logout Action -->

@@ -65,6 +65,73 @@ class ArchiveFormBuilderController extends Controller implements HasMiddleware
         return view('elabel.dynamic.forms.index', compact('unit', 'types'));
     }
 
+    public function storeType(Request $request): RedirectResponse|JsonResponse
+    {
+        $unit = $this->activeUnit($request);
+
+        $rawFields = $request->input('schema_fields');
+        if (is_array($rawFields)) {
+            $filteredFields = array_values(array_filter($rawFields, static function ($row): bool {
+                if (! is_array($row)) {
+                    return false;
+                }
+
+                return trim((string) ($row['name'] ?? '')) !== '' || trim((string) ($row['label'] ?? '')) !== '';
+            }));
+            $request->merge(['schema_fields' => $filteredFields]);
+        }
+
+        $validated = $request->validate([
+            'kode' => ['required', 'string', 'max:50', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'nama' => ['required', 'string', 'max:150'],
+            'deskripsi' => ['nullable', 'string', 'max:1000'],
+            'schema_fields' => ['nullable', 'array'],
+            'schema_fields.*.name' => ['required_with:schema_fields', 'string', 'max:64'],
+            'schema_fields.*.label' => ['required_with:schema_fields', 'string', 'max:150'],
+            'schema_fields.*.type' => ['required_with:schema_fields', 'string', 'in:text,textarea,number,date,select,checkbox'],
+            'schema_fields.*.required' => ['sometimes', 'boolean'],
+            'schema_fields.*.options' => ['nullable'],
+        ]);
+
+        $fields = [];
+        foreach (($validated['schema_fields'] ?? []) as $field) {
+            $options = $field['options'] ?? [];
+            if (is_string($options)) {
+                $options = explode(',', $options);
+            }
+            if (is_array($options)) {
+                $options = array_values(array_unique(array_filter(
+                    array_map(static fn (mixed $v): string => trim((string) $v), $options),
+                    static fn (string $v): bool => $v !== ''
+                )));
+            } else {
+                $options = [];
+            }
+            $fields[] = [
+                'name' => preg_replace('/[^a-z0-9_]/', '', strtolower(str_replace(' ', '_', trim((string) $field['name'])))),
+                'label' => trim((string) $field['label']),
+                'type' => (string) $field['type'],
+                'required' => ! empty($field['required']),
+                'options' => $options,
+            ];
+        }
+
+        $type = $this->versionService->createType($unit, [
+            'kode' => strtoupper(trim((string) $validated['kode'])),
+            'nama' => trim((string) $validated['nama']),
+            'deskripsi' => $validated['deskripsi'] ?? null,
+            'schema_fields' => $fields,
+        ], $request->user());
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $type], 201);
+        }
+
+        return redirect()
+            ->route('elabel.dynamic.forms.index')
+            ->with('success', "Jenis arsip {$type->nama} (v1) berhasil dibuat pada unit {$unit->kode}.");
+    }
+
     public function publishVersion(PublishArchiveTypeVersionRequest $request, ArchiveType $type): RedirectResponse|JsonResponse
     {
         Gate::authorize('publishVersion', $type);

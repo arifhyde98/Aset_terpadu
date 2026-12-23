@@ -8,176 +8,234 @@ use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\ElabelActivityLog;
 use App\Models\User;
+use App\Services\Elabel\Dynamic\ArchiveFileService;
+use App\Services\Elabel\Dynamic\ArchiveLegacyGuard;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class DynamicArchiveService
 {
     /**
-     * Simpan Dokumen Arsip Dinamis Baru
+     * Simpan Dokumen Arsip Dinamis Baru (jalur lama non-unit)
      */
     public function createItem(ArchiveType $type, array $data, ?UploadedFile $pdfFile = null, array $attachments = []): ArchiveItem
     {
-        return DB::transaction(function () use ($type, $data, $pdfFile, $attachments) {
-            $metadata = $data['metadata'] ?? [];
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($type);
 
-            // Tangani file scan PDF utama jika diunggah
-            $pdfPath = null;
-            if ($pdfFile && $pdfFile->isValid()) {
-                $pdfPath = $this->storeUploadedFile($pdfFile, 'dynamic/' . strtolower($type->kode), $data['nomor_dokumen'] ?? 'arsip');
-            }
+        $newlyStoredPaths = [];
 
-            $item = ArchiveItem::create([
-                'archive_type_id' => $type->id,
-                'archive_box_id'  => !empty($data['archive_box_id']) ? (int) $data['archive_box_id'] : null,
-                'opd_id'          => !empty($data['opd_id']) ? (int) $data['opd_id'] : null,
-                'nomor_dokumen'   => trim($data['nomor_dokumen']),
-                'nama_dokumen'    => trim($data['nama_dokumen']),
-                'tahun_dokumen'   => !empty($data['tahun_dokumen']) ? (int) $data['tahun_dokumen'] : null,
-                'metadata'        => $metadata,
-                'file_scan_pdf'   => $pdfPath,
-                'status'          => $data['status'] ?? 'Tersedia',
-                'keterangan'      => $data['keterangan'] ?? null,
-                'input_by'        => Auth::id(),
-            ]);
+        try {
+            return DB::transaction(function () use ($type, $data, $pdfFile, $attachments, &$newlyStoredPaths) {
+                $metadata = $data['metadata'] ?? [];
 
-            // Tangani lampiran tambahan / file field dinamis
-            if (!empty($attachments)) {
-                foreach ($attachments as $key => $file) {
-                    if ($file instanceof UploadedFile && $file->isValid()) {
-                        $storedPath = $this->storeUploadedFile($file, 'dynamic/' . strtolower($type->kode) . '/attachments', 'att_' . $key);
-                        
-                        ArchiveAttachment::create([
-                            'archive_item_id' => $item->id,
-                            'field_name'      => is_string($key) ? $key : null,
-                            'file_title'      => $file->getClientOriginalName(),
-                            'file_path'       => $storedPath,
-                            'file_type'       => strtolower($file->getClientOriginalExtension()),
-                            'file_size'       => $file->getSize(),
-                        ]);
+                $pdfPath = null;
+                if ($pdfFile && $pdfFile->isValid()) {
+                    $pdfPath = $this->storeUploadedFile($pdfFile, 'dynamic/' . strtolower($type->kode), $data['nomor_dokumen'] ?? 'arsip');
+                    $newlyStoredPaths[] = ['local', $pdfPath];
+                }
+
+                $item = ArchiveItem::create([
+                    'archive_type_id' => $type->id,
+                    'archive_box_id'  => !empty($data['archive_box_id']) ? (int) $data['archive_box_id'] : null,
+                    'opd_id'          => !empty($data['opd_id']) ? (int) $data['opd_id'] : null,
+                    'nomor_dokumen'   => trim($data['nomor_dokumen']),
+                    'nama_dokumen'    => trim($data['nama_dokumen']),
+                    'tahun_dokumen'   => !empty($data['tahun_dokumen']) ? (int) $data['tahun_dokumen'] : null,
+                    'metadata'        => $metadata,
+                    'file_scan_pdf'   => $pdfPath,
+                    'status'          => $data['status'] ?? 'Tersedia',
+                    'keterangan'      => $data['keterangan'] ?? null,
+                    'input_by'        => Auth::id(),
+                ]);
+
+                if (!empty($attachments)) {
+                    foreach ($attachments as $key => $file) {
+                        if ($file instanceof UploadedFile && $file->isValid()) {
+                            $storedPath = $this->storeUploadedFile($file, 'dynamic/' . strtolower($type->kode) . '/attachments', 'att_' . $key);
+                            $newlyStoredPaths[] = ['local', $storedPath];
+
+                            ArchiveAttachment::create([
+                                'archive_item_id' => $item->id,
+                                'field_name'      => is_string($key) ? $key : null,
+                                'file_title'      => $file->getClientOriginalName(),
+                                'file_path'       => $storedPath,
+                                'file_type'       => strtolower($file->getClientOriginalExtension()),
+                                'file_size'       => $file->getSize(),
+                            ]);
+                        }
                     }
                 }
-            }
 
-            $this->logActivity('create', 'Arsip ' . $type->nama, "Menambahkan arsip {$type->kode}: {$item->nomor_dokumen} - {$item->nama_dokumen}", 'archive_item', $item->id);
+                $this->logActivity('create', 'Arsip ' . $type->nama, "Menambahkan arsip {$type->kode}: {$item->nomor_dokumen} - {$item->nama_dokumen}", 'archive_item', $item->id);
 
-            return $item;
-        });
+                return $item;
+            });
+        } catch (\Throwable $e) {
+            app(ArchiveFileService::class)->cleanupPaths($newlyStoredPaths);
+            throw $e;
+        }
     }
 
     /**
-     * Perbarui Dokumen Arsip Dinamis
+     * Perbarui Dokumen Arsip Dinamis (jalur lama non-unit).
+     * Berkas lama hanya dihapus via DB::afterCommit() setelah diverifikasi tidak direferensikan baris lain.
      */
     public function updateItem(ArchiveItem $item, array $data, ?UploadedFile $pdfFile = null, array $attachments = []): ArchiveItem
     {
-        return DB::transaction(function () use ($item, $data, $pdfFile, $attachments) {
-            $type = $item->archiveType;
-            $metadata = $data['metadata'] ?? ($item->metadata ?? []);
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($item);
 
-            $updatePayload = [
-                'archive_box_id' => !empty($data['archive_box_id']) ? (int) $data['archive_box_id'] : null,
-                'opd_id'         => !empty($data['opd_id']) ? (int) $data['opd_id'] : null,
-                'nomor_dokumen'  => trim($data['nomor_dokumen']),
-                'nama_dokumen'   => trim($data['nama_dokumen']),
-                'tahun_dokumen'  => !empty($data['tahun_dokumen']) ? (int) $data['tahun_dokumen'] : null,
-                'metadata'       => $metadata,
-                'status'         => $data['status'] ?? $item->status,
-                'keterangan'     => $data['keterangan'] ?? null,
-            ];
+        $newlyStoredPaths = [];
+        $committed = false;
 
-            // Jika ada PDF baru
-            if ($pdfFile && $pdfFile->isValid()) {
-                if ($item->file_scan_pdf) {
-                    if (Storage::disk('local')->exists($item->file_scan_pdf)) {
-                        Storage::disk('local')->delete($item->file_scan_pdf);
+        try {
+            $updatedItem = DB::transaction(function () use ($item, $data, $pdfFile, $attachments, &$newlyStoredPaths, &$committed) {
+                $type = $item->archiveType;
+                $metadata = $data['metadata'] ?? ($item->metadata ?? []);
+                $oldPathsToCleanup = [];
+
+                $updatePayload = [
+                    'archive_box_id' => !empty($data['archive_box_id']) ? (int) $data['archive_box_id'] : null,
+                    'opd_id'         => !empty($data['opd_id']) ? (int) $data['opd_id'] : null,
+                    'nomor_dokumen'  => trim($data['nomor_dokumen']),
+                    'nama_dokumen'   => trim($data['nama_dokumen']),
+                    'tahun_dokumen'  => !empty($data['tahun_dokumen']) ? (int) $data['tahun_dokumen'] : null,
+                    'metadata'       => $metadata,
+                    'status'         => $data['status'] ?? $item->status,
+                    'keterangan'     => $data['keterangan'] ?? null,
+                ];
+
+                if ($pdfFile && $pdfFile->isValid()) {
+                    if ($item->file_scan_pdf) {
+                        $oldPathsToCleanup[] = $item->file_scan_pdf;
                     }
-                    if (Storage::disk('public')->exists($item->file_scan_pdf)) {
-                        Storage::disk('public')->delete($item->file_scan_pdf);
-                    }
+                    $newPdfPath = $this->storeUploadedFile($pdfFile, 'dynamic/' . strtolower($type->kode), $data['nomor_dokumen'] ?? 'arsip');
+                    $newlyStoredPaths[] = ['local', $newPdfPath];
+                    $updatePayload['file_scan_pdf'] = $newPdfPath;
                 }
-                $updatePayload['file_scan_pdf'] = $this->storeUploadedFile($pdfFile, 'dynamic/' . strtolower($type->kode), $data['nomor_dokumen'] ?? 'arsip');
-            }
 
-            $item->update($updatePayload);
+                $item->update($updatePayload);
 
-            // Jika ada lampiran baru yang diunggah
-            if (!empty($attachments)) {
-                foreach ($attachments as $key => $file) {
-                    if ($file instanceof UploadedFile && $file->isValid()) {
-                        // Jika field_name sudah ada lampirannya dan berniat ditimpa
-                        if (is_string($key)) {
-                            $oldAtt = ArchiveAttachment::where('archive_item_id', $item->id)
-                                ->where('field_name', $key)
-                                ->first();
-                            if ($oldAtt && $oldAtt->file_path) {
-                                if (Storage::disk('local')->exists($oldAtt->file_path)) {
-                                    Storage::disk('local')->delete($oldAtt->file_path);
+                if (!empty($attachments)) {
+                    foreach ($attachments as $key => $file) {
+                        if ($file instanceof UploadedFile && $file->isValid()) {
+                            // Jangan pernah menyentuh versi berkas baru A4 (verified_at !== null)
+                            if (is_string($key)) {
+                                $oldAtt = ArchiveAttachment::where('archive_item_id', $item->id)
+                                    ->where('field_name', $key)
+                                    ->whereNull('verified_at')
+                                    ->first();
+                                if ($oldAtt) {
+                                    if ($oldAtt->file_path) {
+                                        $oldPathsToCleanup[] = $oldAtt->file_path;
+                                    }
+                                    $oldAtt->delete();
                                 }
-                                if (Storage::disk('public')->exists($oldAtt->file_path)) {
-                                    Storage::disk('public')->delete($oldAtt->file_path);
-                                }
-                                $oldAtt->delete();
                             }
-                        }
 
-                        $storedPath = $this->storeUploadedFile($file, 'dynamic/' . strtolower($type->kode) . '/attachments', 'att_' . $key);
-                        ArchiveAttachment::create([
-                            'archive_item_id' => $item->id,
-                            'field_name'      => is_string($key) ? $key : null,
-                            'file_title'      => $file->getClientOriginalName(),
-                            'file_path'       => $storedPath,
-                            'file_type'       => strtolower($file->getClientOriginalExtension()),
-                            'file_size'       => $file->getSize(),
-                        ]);
+                            $storedPath = $this->storeUploadedFile($file, 'dynamic/' . strtolower($type->kode) . '/attachments', 'att_' . $key);
+                            $newlyStoredPaths[] = ['local', $storedPath];
+
+                            ArchiveAttachment::create([
+                                'archive_item_id' => $item->id,
+                                'field_name'      => is_string($key) ? $key : null,
+                                'file_title'      => $file->getClientOriginalName(),
+                                'file_path'       => $storedPath,
+                                'file_type'       => strtolower($file->getClientOriginalExtension()),
+                                'file_size'       => $file->getSize(),
+                            ]);
+                        }
                     }
                 }
+
+                $this->logActivity('update', 'Arsip ' . $type->nama, "Memperbarui arsip {$type->kode}: {$item->nomor_dokumen}", 'archive_item', $item->id);
+
+                if (!empty($oldPathsToCleanup)) {
+                    $candidates = array_values(array_unique($oldPathsToCleanup));
+                    DB::afterCommit(static function () use ($candidates, &$committed): void {
+                        $committed = true;
+                        try {
+                            $fileService = app(ArchiveFileService::class);
+                            foreach ($candidates as $oldPath) {
+                                $fileService->safeDeleteUnreferencedFile('local', $oldPath);
+                                $fileService->safeDeleteUnreferencedFile('public', $oldPath);
+                            }
+                        } catch (\Throwable $e) {
+                            Log::warning('Pembersihan berkas lama pascacommit gagal; seluruh berkas dipertahankan untuk percobaan ulang.', [
+                                'paths' => $candidates,
+                                'error' => $e->getMessage(),
+                            ]);
+                        }
+                    });
+                }
+
+                return $item;
+            });
+
+            $committed = true;
+
+            return $updatedItem;
+        } catch (\Throwable $e) {
+            if (! $committed) {
+                app(ArchiveFileService::class)->cleanupPaths($newlyStoredPaths);
             }
-
-            $this->logActivity('update', 'Arsip ' . $type->nama, "Memperbarui arsip {$type->kode}: {$item->nomor_dokumen}", 'archive_item', $item->id);
-
-            return $item;
-        });
+            throw $e;
+        }
     }
 
     /**
-     * Hapus Dokumen Arsip Dinamis beserta seluruh berkas fisiknya
+     * Hapus Dokumen Arsip Dinamis (jalur lama non-unit).
+     * Berkas fisik hanya dihapus setelah commit dan diverifikasi tidak direferensikan baris lain.
      */
     public function deleteItem(ArchiveItem $item): bool
     {
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($item);
+
         return DB::transaction(function () use ($item) {
             $type = $item->archiveType;
             $docNo = $item->nomor_dokumen;
+            $itemId = $item->id;
+            $pathsToCleanup = [];
 
-            // Hapus berkas scan PDF utama
             if ($item->file_scan_pdf) {
-                if (Storage::disk('local')->exists($item->file_scan_pdf)) {
-                    Storage::disk('local')->delete($item->file_scan_pdf);
-                }
-                if (Storage::disk('public')->exists($item->file_scan_pdf)) {
-                    Storage::disk('public')->delete($item->file_scan_pdf);
-                }
+                $pathsToCleanup[] = $item->file_scan_pdf;
             }
 
-            // Hapus seluruh file lampiran
             foreach ($item->attachments as $att) {
+                // Lindungi baris versi berkas A4 (verified_at !== null)
+                if ($att->verified_at !== null) {
+                    continue;
+                }
                 if ($att->file_path) {
-                    if (Storage::disk('local')->exists($att->file_path)) {
-                        Storage::disk('local')->delete($att->file_path);
-                    }
-                    if (Storage::disk('public')->exists($att->file_path)) {
-                        Storage::disk('public')->delete($att->file_path);
-                    }
+                    $pathsToCleanup[] = $att->file_path;
                 }
                 $att->delete();
             }
 
             $item->delete();
 
-            $this->logActivity('delete', 'Arsip ' . ($type->nama ?? 'Dinamis'), "Menghapus arsip: {$docNo}", 'archive_item', $item->id);
+            $this->logActivity('delete', 'Arsip ' . ($type->nama ?? 'Dinamis'), "Menghapus arsip: {$docNo}", 'archive_item', $itemId);
+
+            if (!empty($pathsToCleanup)) {
+                $candidates = array_values(array_unique($pathsToCleanup));
+                DB::afterCommit(static function () use ($candidates): void {
+                    try {
+                        $fileService = app(ArchiveFileService::class);
+                        foreach ($candidates as $path) {
+                            $fileService->safeDeleteUnreferencedFile('local', $path);
+                            $fileService->safeDeleteUnreferencedFile('public', $path);
+                        }
+                    } catch (\Throwable $e) {
+                        Log::warning('Pembersihan berkas pascahapus gagal; berkas dipertahankan untuk percobaan ulang.', [
+                            'paths' => $candidates,
+                            'error' => $e->getMessage(),
+                        ]);
+                    }
+                });
+            }
 
             return true;
         });

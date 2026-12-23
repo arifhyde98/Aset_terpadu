@@ -145,8 +145,9 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         $types = ArchiveType::forUnit($unit->id)->active()->with('latestVersion')->orderBy('nama')->get();
         $boxes = ArchiveBox::forUnit($unit->id)->where('active', true)->with('activeFolders')->orderBy('nomor_box')->get();
         $opds = Opd::orderBy('nama')->get(['id', 'nama']);
+        $selectedTypeId = (int) ($request->old('archive_type_id') ?: $request->query('type_id', $types->first()?->id ?? 0));
 
-        return view('elabel.dynamic.catalog.create', compact('unit', 'types', 'boxes', 'opds'));
+        return view('elabel.dynamic.catalog.create', compact('unit', 'types', 'boxes', 'opds', 'selectedTypeId'));
     }
 
     public function store(RegisterArchiveItemRequest $request): RedirectResponse|JsonResponse
@@ -159,8 +160,31 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             $request->file('file')
         );
 
+        $canViewDetail = Gate::forUser($request->user())->allows('viewMetadata', $item);
+
         if ($request->expectsJson()) {
+            if (! $canViewDetail) {
+                return response()->json([
+                    'data' => [
+                        'id' => $item->id,
+                        'register_no' => $item->register_no,
+                        'access_level' => $item->access_level,
+                        'requires_grant' => true,
+                    ],
+                    'message' => "Dokumen sensitif {$item->register_no} berhasil didaftarkan. Akses detail memerlukan pemberian izin eksplisit oleh Superadmin.",
+                ], 201);
+            }
+
             return response()->json(['data' => $item], 201);
+        }
+
+        if (! $canViewDetail) {
+            $redirectRoute = $request->user()?->role === \App\Enums\UserRole::SUPERADMIN
+                ? route('elabel.dynamic.sensitive-grants.index')
+                : route('elabel.dynamic.catalog.index');
+
+            return redirect($redirectRoute)
+                ->with('success', "Dokumen sensitif {$item->register_no} berhasil didaftarkan. Akses detail memerlukan pemberian izin eksplisit.");
         }
 
         return redirect()
@@ -198,10 +222,64 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             ]);
         }
 
+        $unitMembers = Gate::allows('manageGrants', $item)
+            ? $this->eligibleUnitMembers($unit)
+            : collect();
+
+        $activeGrantsByUser = $item->activeGrants()
+            ->get()
+            ->groupBy('user_id')
+            ->map(static fn ($rows) => $rows->pluck('ability')->all());
+
         return view('elabel.dynamic.catalog.show', [
             'unit' => $unit,
             'item' => $item,
             'digitalCondition' => $this->catalog->digitalCondition($item),
+            'schemaFields' => $item->typeVersion?->schema_fields ?? ($item->archiveType?->schema_fields ?? []),
+            'unitMembers' => $unitMembers,
+            'activeGrantsByUser' => $activeGrantsByUser,
+        ]);
+    }
+
+    /**
+     * Layar pemberian izin pertama dokumen sensitif khusus Superadmin.
+     * Hanya menampilkan identitas non-sensitif (register_no, access_level, registered_at, daftar grant aktif)
+     * tanpa mengungkap metadata, perihal, nomor dokumen, maupun berkas.
+     */
+    public function sensitiveGrantsIndex(Request $request): View|JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || $user->role !== \App\Enums\UserRole::SUPERADMIN) {
+            abort(403, 'Hanya Superadmin yang berwenang mengakses pengelolaan izin pertama dokumen sensitif.');
+        }
+
+        $unit = $this->activeUnit($request);
+        $items = ArchiveItem::query()
+            ->where('unit_id', $unit->id)
+            ->where('access_level', '!=', 'internal')
+            ->with(['activeGrants.user:id,name,email'])
+            ->orderByDesc('id')
+            ->get(['id', 'unit_id', 'register_no', 'access_level', 'lifecycle', 'registered_at']);
+
+        $unitMembers = $this->eligibleUnitMembers($unit);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'unit_id' => $unit->id,
+                'data' => $items->map(static fn (ArchiveItem $it): array => [
+                    'id' => $it->id,
+                    'register_no' => $it->register_no,
+                    'access_level' => $it->access_level,
+                    'lifecycle' => $it->lifecycle,
+                    'grants_count' => $it->activeGrants->count(),
+                ])->all(),
+            ]);
+        }
+
+        return view('elabel.dynamic.catalog.sensitive-grants', [
+            'unit' => $unit,
+            'items' => $items,
+            'unitMembers' => $unitMembers,
         ]);
     }
 
@@ -325,9 +403,34 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             return response()->json(['data' => $result]);
         }
 
+        if (Gate::forUser($request->user())->allows('viewMetadata', $item)) {
+            return redirect()
+                ->route('elabel.dynamic.catalog.show', $item)
+                ->with('success', 'Hak akses per objek berhasil diperbarui.');
+        }
+
         return redirect()
-            ->route('elabel.dynamic.catalog.show', $item)
-            ->with('success', 'Hak akses per objek berhasil diperbarui.');
+            ->route('elabel.dynamic.sensitive-grants.index')
+            ->with('success', "Hak akses untuk {$item->register_no} berhasil diperbarui.");
+    }
+
+    /**
+     * Daftar pengguna yang memenuhi syarat menerima izin pada unit aktif
+     * (Superadmin atau anggota unit yang belum dicabut: revoked_at IS NULL).
+     *
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    private function eligibleUnitMembers(ArchiveUnit $unit): \Illuminate\Support\Collection
+    {
+        return User::query()
+            ->where(static function ($q) use ($unit): void {
+                $q->where('role', \App\Enums\UserRole::SUPERADMIN->value)
+                    ->orWhereHas('archiveUnitMemberships', static function ($m) use ($unit): void {
+                        $m->where('unit_id', $unit->id)->active();
+                    });
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'role']);
     }
 
     private function activeUnit(Request $request): ArchiveUnit

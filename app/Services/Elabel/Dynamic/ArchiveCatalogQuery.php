@@ -15,11 +15,11 @@ use Illuminate\Support\Facades\Storage;
 class ArchiveCatalogQuery
 {
     /**
-     * Kueri dasar dokumen yang sah dilihat oleh pengguna pada unit aktif.
+     * Terapkan penyaringan batas unit dan visibilitas dokumen sensitif pada Builder ArchiveItem.
      */
-    public function visibleTo(User $user, ArchiveUnit $unit): Builder
+    public function applyVisibilityScope(Builder $query, User $user, ArchiveUnit $unit): Builder
     {
-        return ArchiveItem::query()
+        return $query
             ->where('unit_id', $unit->id)
             ->where(function (Builder $q) use ($user): void {
                 $q->where('access_level', 'internal')
@@ -28,6 +28,14 @@ class ArchiveCatalogQuery
                             ->where('ability', 'view_metadata');
                     });
             });
+    }
+
+    /**
+     * Kueri dasar dokumen yang sah dilihat oleh pengguna pada unit aktif.
+     */
+    public function visibleTo(User $user, ArchiveUnit $unit): Builder
+    {
+        return $this->applyVisibilityScope(ArchiveItem::query(), $user, $unit);
     }
 
     /**

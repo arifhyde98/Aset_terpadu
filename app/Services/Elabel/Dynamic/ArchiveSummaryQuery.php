@@ -6,22 +6,25 @@ use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveLoan;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
+use App\Models\User;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Query ringkasan Dashboard Arsip terbatas per unit pengelola.
+ * Query ringkasan Dashboard Arsip terbatas per unit pengelola dan visibilitas pengguna.
  *
- * Tidak pernah mengambil data dari katalog khusus (BPKB, Sertifikat, Surat Penyerahan)
- * maupun data lintas unit pengelola.
+ * Tidak pernah mengambil data dari katalog khusus (BPKB, Sertifikat, Surat Penyerahan),
+ * data lintas unit pengelola, maupun dokumen sensitif tanpa grant view_metadata.
  */
 class ArchiveSummaryQuery
 {
+    public function __construct(private ArchiveCatalogQuery $catalog) {}
+
     /**
-     * Hitung ringkasan arsip untuk satu unit pengelola aktif.
+     * Hitung ringkasan arsip untuk satu unit pengelola aktif sesuai hak lihat pengguna.
      *
      * @return array<string, int|bool>
      */
-    public function forUnit(?ArchiveUnit $unit): array
+    public function forUnit(?ArchiveUnit $unit, ?User $user = null): array
     {
         $empty = [
             'has_unit' => false,
@@ -29,6 +32,8 @@ class ArchiveSummaryQuery
             'digital_complete_count' => 0,
             'digital_missing_count' => 0,
             'active_loans_count' => 0,
+            'active_physical_loans_count' => 0,
+            'pending_scan_requests_count' => 0,
             'box_count' => 0,
             'box_capacity_total' => 0,
         ];
@@ -42,18 +47,30 @@ class ArchiveSummaryQuery
             return array_merge($empty, ['has_unit' => true]);
         }
 
-        $itemsQuery = ArchiveItem::query()->where('unit_id', $unit->id);
+        $itemsQuery = $user
+            ? $this->catalog->visibleTo($user, $unit)
+            : ArchiveItem::query()->where('unit_id', $unit->id)->where('access_level', 'internal');
+
         $documentsCount = (clone $itemsQuery)->count();
         $digitalCompleteCount = (clone $itemsQuery)
             ->whereNotNull('file_scan_pdf')
             ->where('file_scan_pdf', '!=', '')
             ->count();
 
-        $activeLoansCount = ArchiveLoan::query()
+        $loanItemFilter = $user
+            ? fn ($query) => $this->catalog->applyVisibilityScope($query, $user, $unit)
+            : static fn ($query) => $query->where('unit_id', $unit->id)->where('access_level', 'internal');
+
+        $activePhysicalLoansCount = ArchiveLoan::query()
+            ->where('jenis_layanan', 'pinjam_fisik')
             ->where('status_persetujuan', 'approved')
-            ->whereHas('item', static function ($query) use ($unit): void {
-                $query->where('unit_id', $unit->id);
-            })
+            ->whereHas('item', $loanItemFilter)
+            ->count();
+
+        $pendingScanRequestsCount = ArchiveLoan::query()
+            ->where('jenis_layanan', 'scan_digital')
+            ->where('status_persetujuan', 'pending')
+            ->whereHas('item', $loanItemFilter)
             ->count();
 
         $boxesQuery = ArchiveBox::query()->where('unit_id', $unit->id);
@@ -65,7 +82,9 @@ class ArchiveSummaryQuery
             'documents_count' => $documentsCount,
             'digital_complete_count' => $digitalCompleteCount,
             'digital_missing_count' => max(0, $documentsCount - $digitalCompleteCount),
-            'active_loans_count' => $activeLoansCount,
+            'active_loans_count' => $activePhysicalLoansCount,
+            'active_physical_loans_count' => $activePhysicalLoansCount,
+            'pending_scan_requests_count' => $pendingScanRequestsCount,
             'box_count' => $boxCount,
             'box_capacity_total' => $boxCapacityTotal,
         ];

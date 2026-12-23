@@ -13,6 +13,14 @@ class SyncArchiveItemGrantsRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        // Hanya aksi cabut eksplisit (revoke_all=1) yang mengubah daftar kosong menjadi abilities=[]
+        if ($this->boolean('revoke_all')) {
+            $this->merge(['abilities' => []]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -20,6 +28,7 @@ class SyncArchiveItemGrantsRequest extends FormRequest
     {
         return [
             'user_id' => ['required', 'integer', 'exists:users,id'],
+            'revoke_all' => ['sometimes', 'boolean'],
             'abilities' => ['present', 'array'],
             'abilities.*' => ['string', Rule::in(ArchiveItemGrant::ABILITIES)],
             'expires_at' => ['nullable', 'date'],

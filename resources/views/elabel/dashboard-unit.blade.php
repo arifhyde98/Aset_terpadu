@@ -13,10 +13,10 @@
         </div>
 
         @if($accessibleUnits->isNotEmpty())
-            <form method="POST" action="{{ route('elabel.dynamic.active-unit') }}" class="d-flex align-items-center gap-2">
+            <form method="POST" action="{{ route('elabel.dynamic.active-unit') }}" class="d-flex flex-wrap align-items-center gap-2 w-100" style="max-width: 440px;">
                 @csrf
                 <label for="activeUnitSelect" class="small fw-semibold text-secondary mb-0 text-nowrap">Unit Aktif:</label>
-                <select id="activeUnitSelect" name="unit_id" class="form-select form-select-sm" style="min-width: 240px;">
+                <select id="activeUnitSelect" name="unit_id" class="form-select form-select-sm flex-grow-1" style="min-width: 160px;">
                     @if(!$activeUnit)
                         <option value="">-- Pilih Unit Pengelola Arsip --</option>
                     @endif
@@ -26,7 +26,7 @@
                         </option>
                     @endforeach
                 </select>
-                <button type="submit" class="btn btn-sm btn-primary text-nowrap">
+                <button type="submit" class="btn btn-sm btn-primary text-nowrap flex-shrink-0">
                     <i class="bi bi-check2-circle me-1"></i>Terapkan
                 </button>
             </form>
@@ -54,7 +54,7 @@
             </div>
         </div>
     @else
-        <div class="alert alert-light border shadow-sm rounded-3 d-flex align-items-center justify-content-between mb-4">
+        <div class="alert alert-light border shadow-sm rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
             <div>
                 <span class="badge bg-primary me-2">{{ $activeUnit->kode }}</span>
                 <strong class="text-navy">{{ $activeUnit->nama }}</strong>
@@ -62,7 +62,23 @@
                     <span class="text-secondary small ms-2">({{ $activeUnit->opd->nama }})</span>
                 @endif
             </div>
-            <span class="badge bg-success-subtle text-success">Unit Aktif</span>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{{ route('elabel.dynamic.register.create') }}" class="btn btn-sm btn-primary">
+                    <i class="bi bi-file-earmark-plus me-1"></i>Tambah Arsip
+                </a>
+                <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-folder2-open me-1"></i>Seluruh Arsip
+                </a>
+                <a href="{{ route('elabel.dynamic.services.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-inbox me-1"></i>Layanan Arsip
+                </a>
+                <a href="{{ route('elabel.dynamic.movements.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-left-right me-1"></i>Pemindahan
+                </a>
+                <a href="{{ route('elabel.dynamic.forms.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-sliders2-vertical me-1"></i>Form Builder
+                </a>
+            </div>
         </div>
 
         <div class="row g-3">
@@ -87,9 +103,9 @@
             <div class="col-12 col-sm-6 col-xl-3">
                 <div class="card border-0 shadow-sm rounded-4 hover-elevate h-100">
                     <div class="card-body p-3">
-                        <div class="text-secondary small fw-semibold mb-1">Pinjaman Aktif</div>
-                        <div class="fs-3 fw-bold text-warning">{{ number_format($summary['active_loans_count']) }}</div>
-                        <small class="text-muted">Layanan arsip unit sedang berjalan</small>
+                        <div class="text-secondary small fw-semibold mb-1">Pinjaman Fisik Aktif</div>
+                        <div class="fs-3 fw-bold text-warning">{{ number_format($summary['active_physical_loans_count'] ?? $summary['active_loans_count']) }}</div>
+                        <small class="text-muted">Permintaan scan menunggu: {{ number_format($summary['pending_scan_requests_count'] ?? 0) }}</small>
                     </div>
                 </div>
             </div>

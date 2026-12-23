@@ -81,6 +81,7 @@
         <!-- 2. MODULE ACCORDION (TERSTRUKTUR PER MODUL) -->
         <div class="accordion sidebar-accordion" id="moduleAccordion">
 
+            @if(!auth()->check() || auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
             <!-- MODUL: SIPAT (Blue Accent) -->
             <div class="module-group module-sipat">
                 <a class="module-header {{ Request::is('sipat*') ? '' : 'collapsed' }}" 
@@ -287,8 +288,9 @@
 
                 </div>
             </div>
+            @endif
 
-            @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin']))
+            @if(!empty($archiveGroups))
             <!-- MODUL: ELABEL (Light Blue/Cyan Accent) -->
             <div class="module-group module-elabel">
                 <a class="module-header {{ request()->routeIs('elabel.*') && !request()->routeIs('elabel.dashboard') ? '' : 'collapsed' }}"

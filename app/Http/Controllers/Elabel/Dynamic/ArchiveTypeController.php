@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Elabel\Dynamic;
 
 use App\Http\Controllers\Controller;
 use App\Models\Elabel\Dynamic\ArchiveType;
+use App\Services\Elabel\Dynamic\ArchiveLegacyGuard;
 use App\Services\Elabel\DynamicArchiveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,10 @@ class ArchiveTypeController extends Controller implements HasMiddleware
     public function index(Request $request): View
     {
         $query = trim((string) $request->get('q'));
-        $builder = ArchiveType::withCount(['items', 'boxes'])->orderBy('nama', 'asc');
+        $builder = app(ArchiveLegacyGuard::class)->scopeLegacyOnly(
+            ArchiveType::withCount(['items', 'boxes'])->orderBy('nama', 'asc'),
+            'archive_types'
+        );
 
         if ($query !== '') {
             $builder->where(function ($q) use ($query) {
@@ -92,6 +96,8 @@ class ArchiveTypeController extends Controller implements HasMiddleware
             return redirect()->route('elabel.dynamic.types.index')->with('error', 'Jenis arsip tidak ditemukan.');
         }
 
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($type);
+
         return view('elabel.dynamic.types.edit', [
             'type'       => $type,
             'activeMenu' => 'dynamic_types',
@@ -104,6 +110,8 @@ class ArchiveTypeController extends Controller implements HasMiddleware
         if (!$type) {
             return redirect()->route('elabel.dynamic.types.index')->with('error', 'Jenis arsip tidak ditemukan.');
         }
+
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($type);
 
         $request->validate([
             'kode'          => "required|string|max:50|alpha_dash|unique:archive_types,kode,{$id}",
@@ -137,6 +145,8 @@ class ArchiveTypeController extends Controller implements HasMiddleware
         if (!$type) {
             return redirect()->route('elabel.dynamic.types.index')->with('error', 'Jenis arsip tidak ditemukan.');
         }
+
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($type);
 
         if ($type->items_count > 0 || $type->boxes_count > 0) {
             return redirect()->route('elabel.dynamic.types.index')->with('error', "Gagal menghapus jenis arsip '{$type->nama}' karena masih digunakan oleh {$type->items_count} dokumen dan {$type->boxes_count} box. Nonaktifkan jenis arsip untuk menjaga riwayat.");

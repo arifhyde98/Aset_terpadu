@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Elabel\Dynamic;
 use App\Http\Controllers\Controller;
 use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveType;
+use App\Services\Elabel\Dynamic\ArchiveLegacyGuard;
 use App\Services\Elabel\DynamicArchiveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,9 +36,13 @@ class ArchiveBoxController extends Controller implements HasMiddleware
         $typeId = $request->get('type_id');
         $query = trim((string) $request->get('q'));
 
-        $types = ArchiveType::active()->orderBy('nama', 'asc')->get();
+        $guard = app(ArchiveLegacyGuard::class);
+        $types = $guard->scopeLegacyOnly(ArchiveType::active()->orderBy('nama', 'asc'), 'archive_types')->get();
 
-        $builder = ArchiveBox::with(['archiveType', 'creator'])->withCount('items')->orderBy('id', 'desc');
+        $builder = $guard->scopeLegacyOnly(
+            ArchiveBox::with(['archiveType', 'creator'])->withCount('items')->orderBy('id', 'desc'),
+            'archive_boxes'
+        );
 
         if (!empty($typeId)) {
             $builder->where('archive_type_id', $typeId);
@@ -53,7 +58,9 @@ class ArchiveBoxController extends Controller implements HasMiddleware
         }
 
         $boxes = $builder->paginate(20)->withQueryString();
-        $currentType = !empty($typeId) ? ArchiveType::find($typeId) : null;
+        $currentType = !empty($typeId)
+            ? $guard->scopeLegacyOnly(ArchiveType::whereKey($typeId), 'archive_types')->first()
+            : null;
 
         return view('elabel.dynamic.boxes.index', [
             'boxes'       => $boxes,
@@ -77,6 +84,7 @@ class ArchiveBoxController extends Controller implements HasMiddleware
         ]);
 
         $type = ArchiveType::findOrFail($request->archive_type_id);
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($type);
 
         $nomorBox = trim((string) $request->nomor_box);
         if (empty($nomorBox)) {
@@ -106,6 +114,8 @@ class ArchiveBoxController extends Controller implements HasMiddleware
             return redirect()->route('elabel.dynamic.boxes.index')->with('error', 'Box arsip tidak ditemukan.');
         }
 
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($box);
+
         return view('elabel.dynamic.boxes.show', [
             'box'        => $box,
             'activeMenu' => 'dynamic_boxes',
@@ -119,6 +129,8 @@ class ArchiveBoxController extends Controller implements HasMiddleware
             return redirect()->route('elabel.dynamic.boxes.index')->with('error', 'Box arsip tidak ditemukan.');
         }
 
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($box);
+
         return view('elabel.dynamic.boxes.label', [
             'box' => $box,
         ]);
@@ -130,6 +142,8 @@ class ArchiveBoxController extends Controller implements HasMiddleware
         if (!$box) {
             return redirect()->route('elabel.dynamic.boxes.index')->with('error', 'Box arsip tidak ditemukan.');
         }
+
+        app(ArchiveLegacyGuard::class)->abortIfManagedByUnit($box);
 
         if ($box->items_count > 0) {
             return redirect()->route('elabel.dynamic.boxes.index')->with('error', "Gagal menghapus box {$box->nomor_box} karena masih berisi {$box->items_count} berkas arsip.");

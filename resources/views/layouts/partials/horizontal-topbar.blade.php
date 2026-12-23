@@ -29,15 +29,20 @@
                         <i class="bi bi-chevron-down opacity-75 small" style="font-size: 0.65rem;"></i>
                     </button>
                     <ul class="dropdown-menu border-0 shadow-lg rounded-3 py-1.5 mt-2">
+                        @if(!Auth::check() || Auth::user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('home') ? 'active fw-bold' : '' }}" href="{{ Route::has('home') ? route('home') : '#' }}"><i class="bi bi-grid-1x2-fill text-primary"></i> Dashboard Utama</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('sipat/dashboard*') ? 'active fw-bold' : '' }}" href="{{ Route::has('sipat.dashboard') ? route('sipat.dashboard') : '#' }}"><i class="bi bi-geo-alt-fill text-info"></i> Dashboard SIPAT</a></li>
+                        @endif
                         @if(Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/dashboard*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif><i class="bi bi-box-seam-fill text-success"></i> Dashboard Arsip</a></li>
                         @endif
+                        @if(!Auth::check() || Auth::user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('erandis/dashboard*') ? 'active fw-bold' : '' }}" href="{{ Route::has('erandis.dashboard') ? route('erandis.dashboard') : '#' }}"><i class="bi bi-car-front-fill text-warning"></i> Dashboard eRANDIS</a></li>
+                        @endif
                     </ul>
                 </div>
 
+                @if(!Auth::check() || Auth::user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                 <!-- 2. PENSERTIFIKATAN TANAH -->
                 <div class="dropdown">
                     <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('sipat*') && !Request::is('sipat/dashboard*') && !Request::is('sipat/aset-bangunan*') && !Request::is('bangunan*') ? 'active-pill bg-info text-white shadow-sm' : 'bg-light hover-light' }}" 
@@ -91,7 +96,9 @@
                     </ul>
                 </div>
 
-                @if(Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin']))
+                @endif
+
+                @if(!empty($archiveGroups))
                 <!-- 5. MANAJEMEN ARSIP -->
                 <div class="dropdown">
                     <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('elabel*') && !Request::is('elabel/dashboard*') ? 'active-pill bg-success text-white shadow-sm' : 'bg-light hover-light' }}" 
@@ -118,6 +125,7 @@
                 </div>
                 @endif
 
+                @if(Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin'], true))
                 <!-- 6. MASTER DATA -->
                 <div class="dropdown">
                     <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('master-data*') || Request::is('opds*') || Request::is('sub-opds*') || Request::is('vehicle-types*') || Request::is('status-proses*') ? 'active-pill bg-primary text-white shadow-sm' : 'bg-light hover-light' }}" 
@@ -136,6 +144,7 @@
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('rekon-ebmd*') ? 'active fw-bold' : '' }}" href="{{ route('rekon-ebmd.index') }}"><i class="bi bi-arrow-repeat text-primary"></i> Rekonsiliasi e-BMD</a></li>
                     </ul>
                 </div>
+                @endif
 
                 @if(Auth::check() && Auth::user()->role === \App\Enums\UserRole::SUPERADMIN)
                 <!-- 7. PENGATURAN SISTEM -->

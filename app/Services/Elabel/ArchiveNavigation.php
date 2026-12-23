@@ -200,13 +200,16 @@ class ArchiveNavigation
         }
 
         $isDynamicItems = $request->routeIs('elabel.dynamic.items.*');
+        $isUnitCatalog = $request->routeIs('elabel.dynamic.catalog.*');
+        $useUnitCatalog = $context['feature_enabled'] && $context['unit_id'] !== null && ! $context['can_access_special'];
+
         foreach ($dynamicTypes as $type) {
             $selected = $context['type_id'] === (int) $type->id;
             $links[] = $this->link(
                 'Katalog '.$type->nama,
                 $type->icon ?: 'bi-folder2',
-                'dynamic.items.index',
-                $isDynamicItems && $selected,
+                $useUnitCatalog ? 'dynamic.catalog.index' : 'dynamic.items.index',
+                ($useUnitCatalog ? $isUnitCatalog : $isDynamicItems) && $selected,
                 ['type_id' => $type->id]
             );
         }
@@ -245,6 +248,7 @@ class ArchiveNavigation
         if ($context['feature_enabled']) {
             $links[] = $this->link('Manajemen Ruangan', 'bi-door-open', 'dynamic.rooms.index', $request->routeIs('elabel.dynamic.rooms.*'));
             $links[] = $this->link('Manajemen Rak', 'bi-bookshelf', 'dynamic.racks.index', $request->routeIs('elabel.dynamic.racks.*'));
+            $links[] = $this->link('Box Arsip Unit', 'bi-box-seam', 'dynamic.unit-boxes.index', $request->routeIs('elabel.dynamic.unit-boxes.*'));
         }
 
         if ($context['can_access_special']) {
@@ -253,16 +257,18 @@ class ArchiveNavigation
             $links[] = $this->link('Box Surat Penyerahan', 'bi-box-seam', 'surat-penyerahan-boxes.index', $request->routeIs('elabel.surat-penyerahan-boxes.*'));
         }
 
-        $isDynamicBoxes = $request->routeIs('elabel.dynamic.boxes.*');
-        foreach ($dynamicTypes as $type) {
-            $selected = $context['type_id'] === (int) $type->id;
-            $links[] = $this->link(
-                'Box '.$type->nama,
-                'bi-box-seam',
-                'dynamic.boxes.index',
-                $isDynamicBoxes && $selected,
-                ['type_id' => $type->id]
-            );
+        if ($context['can_access_special']) {
+            $isDynamicBoxes = $request->routeIs('elabel.dynamic.boxes.*');
+            foreach ($dynamicTypes as $type) {
+                $selected = $context['type_id'] === (int) $type->id;
+                $links[] = $this->link(
+                    'Box '.$type->nama,
+                    'bi-box-seam',
+                    'dynamic.boxes.index',
+                    $isDynamicBoxes && $selected,
+                    ['type_id' => $type->id]
+                );
+            }
         }
 
         if ($context['is_superadmin']) {
@@ -419,6 +425,12 @@ class ArchiveNavigation
                 'bi-diagram-3',
                 'dynamic.units.index',
                 $request->routeIs('elabel.dynamic.units.*')
+            );
+            $links[] = $this->link(
+                'Izin Dokumen Sensitif',
+                'bi-shield-lock',
+                'dynamic.sensitive-grants.index',
+                $request->routeIs('elabel.dynamic.sensitive-grants.*')
             );
         }
 

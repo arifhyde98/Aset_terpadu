@@ -97,17 +97,31 @@ class DynamicArchiveInventory
         }
 
         $sharedReferences = [];
+        $compatibilityMirroredReferences = [];
         foreach ($groupedByNormalizedPath as $path => $refs) {
             if (count($refs) > 1) {
-                $sharedReferences[] = [
+                $uniqueItemIds = array_values(array_unique(array_filter(array_column($refs, 'item_id'))));
+                $uniqueTables = array_values(array_unique(array_column($refs, 'table')));
+
+                $entry = [
                     'path' => $path,
                     'count' => count($refs),
+                    'item_ids' => $uniqueItemIds,
                     'references' => array_map(static fn (array $r): array => [
                         'table' => $r['table'],
                         'id' => $r['id'],
+                        'item_id' => $r['item_id'],
                         'column' => $r['column'],
                     ], $refs),
                 ];
+
+                // Pasangan sah kompatibilitas A4: 1 dokumen yang sama dirujuk oleh
+                // archive_items.file_scan_pdf dan archive_attachments.file_path
+                if (count($uniqueItemIds) === 1 && count($uniqueTables) === count($refs)) {
+                    $compatibilityMirroredReferences[] = $entry;
+                } else {
+                    $sharedReferences[] = $entry;
+                }
             }
         }
 
@@ -167,6 +181,7 @@ class DynamicArchiveInventory
             'public_file_count' => count($publicFiles),
             'missing_references' => $missingReferences,
             'shared_references' => $sharedReferences,
+            'compatibility_mirrored_references' => $compatibilityMirroredReferences,
             'ambiguous_paths' => $ambiguousPaths,
             'unreferenced_files' => $unreferencedFiles,
             'disk_conflicts' => [
@@ -177,6 +192,7 @@ class DynamicArchiveInventory
             'summary' => [
                 'missing_references' => count($missingReferences),
                 'shared_references' => count($sharedReferences),
+                'compatibility_mirrored_references' => count($compatibilityMirroredReferences),
                 'ambiguous_paths' => count($ambiguousPaths),
                 'unreferenced_files' => count($unreferencedFiles),
                 'both_disks_conflicts' => count($bothDisks),
@@ -209,6 +225,7 @@ class DynamicArchiveInventory
                     $references[] = [
                         'table' => 'archive_items',
                         'id' => (int) $row->id,
+                        'item_id' => (int) $row->id,
                         'column' => 'file_scan_pdf',
                         'path' => $path,
                     ];
@@ -218,7 +235,7 @@ class DynamicArchiveInventory
 
         if (Schema::hasTable('archive_attachments')) {
             $rows = DB::table('archive_attachments')
-                ->select(['id', 'file_path'])
+                ->select(['id', 'archive_item_id', 'file_path'])
                 ->whereNotNull('file_path')
                 ->where('file_path', '!=', '')
                 ->orderBy('id')
@@ -230,6 +247,7 @@ class DynamicArchiveInventory
                     $references[] = [
                         'table' => 'archive_attachments',
                         'id' => (int) $row->id,
+                        'item_id' => (int) $row->archive_item_id,
                         'column' => 'file_path',
                         'path' => $path,
                     ];

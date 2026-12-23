@@ -62,7 +62,23 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\View::composer('layouts.app', function ($view) {
             $navigation = app(\App\Services\Elabel\ArchiveNavigation::class);
-            $view->with('archiveGroups', $navigation->groups(request(), $view->getData()));
+            $activeUnitId = null;
+
+            try {
+                $user = request()->user();
+                if ($user && app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled()) {
+                    $readiness = app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
+                    if ($readiness->isOperationalReady()) {
+                        $activeUnit = app(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class)
+                            ->resolveActiveUnit(request(), $user, operationalOnly: true);
+                        $activeUnitId = $activeUnit?->id;
+                    }
+                }
+            } catch (\Throwable) {
+                $activeUnitId = null;
+            }
+
+            $view->with('archiveGroups', $navigation->groups(request(), $view->getData(), $activeUnitId));
         });
 
         // Pastikan direktori penyimpanan privat arsip tersedia sebelum backup dijalankan (termasuk saat config di-cache)

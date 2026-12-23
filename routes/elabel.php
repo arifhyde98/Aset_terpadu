@@ -44,6 +44,10 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
         Route::post('racks', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'racksStore'])->name('racks.store');
         Route::patch('racks/{rack}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'racksUpdate'])->whereNumber('rack')->name('racks.update');
 
+        // Menu 11 · Box Arsip Unit & Rak
+        Route::get('unit-boxes', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'boxesIndex'])->name('unit-boxes.index');
+        Route::post('unit-boxes', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'boxesStore'])->name('unit-boxes.store');
+
         // Menu 12 · Manajemen Map
         Route::get('folders', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'foldersIndex'])->name('folders.index');
         Route::post('folders', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'foldersStore'])->name('folders.store');
@@ -54,6 +58,7 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
 
         // Menu 31 · Form Builder & Penerbitan Versi
         Route::get('forms', [\App\Http\Controllers\Elabel\Dynamic\ArchiveFormBuilderController::class, 'formsIndex'])->name('forms.index');
+        Route::post('forms/types', [\App\Http\Controllers\Elabel\Dynamic\ArchiveFormBuilderController::class, 'storeType'])->name('forms.types.store');
         Route::post('types/{type}/versions', [\App\Http\Controllers\Elabel\Dynamic\ArchiveFormBuilderController::class, 'publishVersion'])->whereNumber('type')->name('types.versions.store');
 
         // Menu 32 · Konfigurasi Penyimpanan
@@ -71,6 +76,9 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
         Route::post('items/{item}/versions', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'uploadVersion'])->whereNumber('item')->name('items.versions.store');
         Route::get('items/{item}/versions/{version}/download', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'downloadVersion'])->whereNumber(['item', 'version'])->name('items.versions.download');
         Route::put('items/{item}/grants', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'syncGrants'])->whereNumber('item')->name('items.grants.sync');
+        Route::get('sensitive-grants', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'sensitiveGrantsIndex'])
+            ->middleware('role:superadmin')
+            ->name('sensitive-grants.index');
 
         // A5 · Perpindahan (Menu 14), Layanan & Pengembalian (Menu 15-19), Arsip Keluar & Pemulihan (Menu 20-21), Riwayat Aktivitas (Menu 28)
         Route::get('movements', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'movementsIndex'])->name('movements.index');

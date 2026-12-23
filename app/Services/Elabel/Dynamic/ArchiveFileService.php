@@ -8,6 +8,7 @@ use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -236,6 +237,47 @@ class ArchiveFileService
             'filename' => $attachment->file_title ?: basename($attachment->file_path),
             'mime' => $attachment->mime ?: 'application/octet-stream',
         ];
+    }
+
+    /**
+     * Hapus berkas fisik HANYA apabila tidak ada satu pun baris pada archive_items
+     * maupun archive_attachments yang masih mereferensikan path tersebut.
+     * Bila pemeriksaan referensi atau penghapusan gagal, berkas dipertahankan dan kegagalan dicatat.
+     */
+    public function safeDeleteUnreferencedFile(string $disk, ?string $path): bool
+    {
+        $normalized = ltrim(trim((string) $path), '/');
+        if ($normalized === '') {
+            return false;
+        }
+
+        $candidates = array_values(array_unique([$normalized, '/'.$normalized, (string) $path]));
+
+        try {
+            $referencedByItem = ArchiveItem::whereIn('file_scan_pdf', $candidates)->exists();
+            if ($referencedByItem) {
+                return false;
+            }
+
+            $referencedByAttachment = ArchiveAttachment::whereIn('file_path', $candidates)->exists();
+            if ($referencedByAttachment) {
+                return false;
+            }
+
+            if (Storage::disk($disk)->exists($normalized)) {
+                return Storage::disk($disk)->delete($normalized);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Gagal memeriksa referensi atau menghapus berkas lama pascacommit; berkas dipertahankan untuk percobaan ulang.', [
+                'disk' => $disk,
+                'path' => $normalized,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+
+        return false;
     }
 
     /**
