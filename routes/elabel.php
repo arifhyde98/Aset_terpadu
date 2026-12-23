@@ -55,6 +55,8 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
 
         // Menu 13 · Cetak Label
         Route::get('labels', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'labelsIndex'])->name('labels.index');
+        Route::get('labels/print/{box}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'printBoxLabel'])->whereNumber('box')->name('labels.print-single');
+        Route::get('labels/print-batch', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'printBatchLabels'])->name('labels.print-batch');
 
         // Menu 31 · Form Builder & Penerbitan Versi
         Route::get('forms', [\App\Http\Controllers\Elabel\Dynamic\ArchiveFormBuilderController::class, 'formsIndex'])->name('forms.index');

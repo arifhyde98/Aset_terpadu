@@ -53,6 +53,8 @@ class RestrictAdminArsip
         'elabel.dynamic.folders.store',
         'elabel.dynamic.folders.update',
         'elabel.dynamic.labels.index',
+        'elabel.dynamic.labels.print-single',
+        'elabel.dynamic.labels.print-batch',
         'elabel.dynamic.forms.index',
         'elabel.dynamic.forms.types.store',
         'elabel.dynamic.types.versions.store',

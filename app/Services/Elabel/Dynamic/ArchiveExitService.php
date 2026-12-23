@@ -142,7 +142,7 @@ class ArchiveExitService
 
                 if ($usedSlots >= (int) $box->kapasitas_maksimal) {
                     throw ValidationException::withMessages([
-                        'archive_box_id' => ["Box {$box->nomor_box} sudah penuh ({$usedSlots}/{$box->kapasitas_maksimal}). Pilih box lain yang masih memiliki slot kosong."],
+                        'archive_box_id' => ["Box {$box->nomor_box} sudah mencapai batas penyimpanan. Pilih box lain yang tersedia."],
                     ]);
                 }
 

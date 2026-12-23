@@ -12,9 +12,15 @@ use App\Models\Elabel\Dynamic\ArchiveRack;
 use App\Models\Elabel\Dynamic\ArchiveRoom;
 use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
+use App\Services\Elabel\Dynamic\ArchiveBoxQuery;
 use App\Services\Elabel\Dynamic\ArchiveEventLogger;
+use App\Services\Elabel\Dynamic\ArchiveQrCodeService;
 use App\Services\Elabel\Dynamic\ArchiveStorageService;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +34,10 @@ use Illuminate\View\View;
  */
 class ArchiveLocationController extends Controller implements HasMiddleware
 {
-    public function __construct(private ArchiveStorageService $storage) {}
+    public function __construct(
+        private ArchiveStorageService $storage,
+        private ArchiveBoxQuery $boxQuery
+    ) {}
 
     public static function middleware(): array
     {
@@ -145,21 +154,22 @@ class ArchiveLocationController extends Controller implements HasMiddleware
     public function boxesIndex(Request $request): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        Gate::authorize('viewAny', [ArchiveBox::class, $unit]);
+
         $types = ArchiveType::forUnit($unit->id)->active()->orderBy('nama')->get();
         $racks = ArchiveRack::with('room')
             ->where('active', true)
             ->whereHas('room', static fn ($q) => $q->where('unit_id', $unit->id))
             ->orderBy('kode')
             ->get();
-        $boxes = ArchiveBox::forUnit($unit->id)
-            ->with(['archiveType', 'rack.room'])
-            ->withCount('items')
-            ->orderByDesc('id')
-            ->get();
+        $boxes = $this->boxQuery->forUnitWithVisibleCount($request->user(), $unit, [], 'id_desc');
         $setting = $this->storage->getSettingsForUnit($unit);
 
         if ($request->expectsJson()) {
-            return response()->json(['unit_id' => $unit->id, 'data' => $boxes]);
+            return response()->json([
+                'unit_id' => $unit->id,
+                'data' => $boxes->map(fn (ArchiveBox $b): array => $this->boxQuery->formatBoxForJson($b))->values()->all(),
+            ]);
         }
 
         return view('elabel.dynamic.locations.boxes', compact('unit', 'types', 'racks', 'boxes', 'setting'));
@@ -170,11 +180,23 @@ class ArchiveLocationController extends Controller implements HasMiddleware
         $unit = $this->activeUnit($request);
         $setting = $this->storage->getSettingsForUnit($unit);
 
+        $qrService = app(ArchiveQrCodeService::class);
         $validated = $request->validate([
             'archive_type_id' => ['required', 'integer', 'exists:archive_types,id'],
             'rack_id' => ['nullable', 'integer', 'exists:archive_racks,id'],
             'shelf_no' => ['nullable', 'integer', 'min:1', 'max:20'],
-            'nomor_box' => ['required', 'string', 'max:100'],
+            'nomor_box' => [
+                'bail',
+                'required',
+                'string',
+                'max:100',
+                static function (string $attribute, mixed $value, \Closure $fail) use ($qrService): void {
+                    $err = $qrService->validatePayloadError(is_scalar($value) ? (string) $value : null);
+                    if ($err !== null) {
+                        $fail($err);
+                    }
+                },
+            ],
             'kapasitas_maksimal' => ['nullable', 'integer', 'min:1', 'max:5000'],
             'tahun' => ['nullable', 'integer', 'min:1900', 'max:2100'],
             'keterangan' => ['nullable', 'string', 'max:500'],
@@ -197,34 +219,57 @@ class ArchiveLocationController extends Controller implements HasMiddleware
         }
 
         $nomorBox = trim((string) $validated['nomor_box']);
-        if (ArchiveBox::where('nomor_box', $nomorBox)->exists()) {
-            throw ValidationException::withMessages(['nomor_box' => ['Nomor box sudah digunakan.']]);
+
+        try {
+            $box = DB::transaction(function () use ($unit, $type, $rack, $validated, $setting, $nomorBox, $request): ArchiveBox {
+                $conflict = ArchiveBox::query()
+                    ->where(static function ($q) use ($nomorBox): void {
+                        $q->where('nomor_box', $nomorBox)
+                            ->orWhere('barcode_code', $nomorBox)
+                            ->orWhereRaw('TRIM(COALESCE(barcode_code, "")) = ?', [$nomorBox])
+                            ->orWhereRaw('TRIM(COALESCE(nomor_box, "")) = ?', [$nomorBox]);
+                    })
+                    ->lockForUpdate()
+                    ->exists();
+
+                if ($conflict) {
+                    throw ValidationException::withMessages([
+                        'nomor_box' => ['Nomor atau kode identifikasi box sudah digunakan.'],
+                    ]);
+                }
+
+                $created = ArchiveBox::create([
+                    'unit_id' => $unit->id,
+                    'archive_type_id' => $type->id,
+                    'rack_id' => $rack?->id,
+                    'shelf_no' => $rack ? (! empty($validated['shelf_no']) ? (int) $validated['shelf_no'] : 1) : null,
+                    'nomor_box' => $nomorBox,
+                    'barcode_code' => $nomorBox,
+                    'lokasi_rak' => $rack ? trim(($rack->room?->kode ?? '').' / '.$rack->kode.' / T'.($validated['shelf_no'] ?? 1)) : null,
+                    'tahun' => $validated['tahun'] ?? null,
+                    'kapasitas_maksimal' => (int) ($validated['kapasitas_maksimal'] ?? $setting->capacity_default ?? 100),
+                    'keterangan' => $validated['keterangan'] ?? null,
+                    'active' => true,
+                    'created_by' => $request->user()->id,
+                ]);
+
+                app(ArchiveEventLogger::class)->log(
+                    action: 'box_created',
+                    subjectType: ArchiveBox::class,
+                    subjectId: $created->id,
+                    unitId: $unit->id,
+                    oldData: null,
+                    newData: ['nomor_box' => $created->nomor_box, 'rack_id' => $created->rack_id, 'shelf_no' => $created->shelf_no],
+                    actor: $request->user()
+                );
+
+                return $created;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'nomor_box' => ['Nomor atau kode identifikasi box sudah digunakan.'],
+            ]);
         }
-
-        $box = ArchiveBox::create([
-            'unit_id' => $unit->id,
-            'archive_type_id' => $type->id,
-            'rack_id' => $rack?->id,
-            'shelf_no' => $rack ? (! empty($validated['shelf_no']) ? (int) $validated['shelf_no'] : 1) : null,
-            'nomor_box' => $nomorBox,
-            'barcode_code' => $nomorBox,
-            'lokasi_rak' => $rack ? trim(($rack->room?->kode ?? '').' / '.$rack->kode.' / T'.($validated['shelf_no'] ?? 1)) : null,
-            'tahun' => $validated['tahun'] ?? null,
-            'kapasitas_maksimal' => (int) ($validated['kapasitas_maksimal'] ?? $setting->capacity_default ?? 100),
-            'keterangan' => $validated['keterangan'] ?? null,
-            'active' => true,
-            'created_by' => $request->user()->id,
-        ]);
-
-        app(ArchiveEventLogger::class)->log(
-            action: 'box_created',
-            subjectType: ArchiveBox::class,
-            subjectId: $box->id,
-            unitId: $unit->id,
-            oldData: null,
-            newData: ['nomor_box' => $box->nomor_box, 'rack_id' => $box->rack_id, 'shelf_no' => $box->shelf_no],
-            actor: $request->user()
-        );
 
         if ($request->expectsJson()) {
             return response()->json(['data' => $box], 201);
@@ -283,17 +328,133 @@ class ArchiveLocationController extends Controller implements HasMiddleware
     public function labelsIndex(Request $request): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
-        $boxes = ArchiveBox::forUnit($unit->id)
-            ->with(['archiveType', 'rack.room'])
-            ->withCount('items')
-            ->orderBy('nomor_box')
-            ->get();
+        Gate::authorize('viewAny', [ArchiveBox::class, $unit]);
+
+        $filters = ['q' => $request->query('q')];
+        $boxes = $this->boxQuery->forUnitWithVisibleCount($request->user(), $unit, $filters, 'nomor_asc');
+        $totalUnitBoxes = ArchiveBox::forUnit($unit->id)->count();
+        $hasActiveFilters = trim((string) ($filters['q'] ?? '')) !== '';
 
         if ($request->expectsJson()) {
-            return response()->json(['unit_id' => $unit->id, 'data' => $boxes]);
+            return response()->json([
+                'unit_id' => $unit->id,
+                'data' => $boxes->map(fn (ArchiveBox $b): array => $this->boxQuery->formatBoxForJson($b))->values()->all(),
+            ]);
         }
 
-        return view('elabel.dynamic.locations.labels', compact('unit', 'boxes'));
+        return view('elabel.dynamic.locations.labels', compact('unit', 'boxes', 'filters', 'totalUnitBoxes', 'hasActiveFilters'));
+    }
+
+    /**
+     * Pratinjau & cetak QR label mandiri untuk satu box milik unit aktif (BACKLOG-01).
+     */
+    public function printBoxLabel(Request $request, ArchiveBox $box): View|JsonResponse|RedirectResponse
+    {
+        $unit = $this->activeUnit($request);
+
+        try {
+            $labels = $this->boxQuery->resolvePrintableLabels($request->user(), $unit, [$box->id]);
+        } catch (ConflictHttpException|ValidationException $e) {
+            if ($request->expectsJson()) {
+                throw $e;
+            }
+            $msg = $e instanceof ValidationException
+                ? (collect($e->errors())->flatten()->first() ?: 'Label box tidak dapat dicetak.')
+                : $e->getMessage();
+
+            return redirect()->route('elabel.dynamic.labels.index')->with('error', $msg);
+        }
+
+        app(ArchiveEventLogger::class)->log(
+            action: 'box_label_printed',
+            subjectType: ArchiveBox::class,
+            subjectId: $box->id,
+            unitId: $unit->id,
+            oldData: null,
+            newData: ['mode' => 'single', 'box_ids' => [$box->id], 'count' => 1],
+            actor: $request->user()
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json(['unit_id' => $unit->id, 'count' => $labels->count(), 'data' => $labels->all()]);
+        }
+
+        return view('elabel.dynamic.locations.label-print', [
+            'unit' => $unit,
+            'labels' => $labels,
+            'isBatch' => false,
+        ]);
+    }
+
+    /**
+     * Pratinjau & cetak QR label mandiri untuk beberapa box terpilih sekaligus (BACKLOG-01).
+     */
+    public function printBatchLabels(Request $request): View|JsonResponse|RedirectResponse
+    {
+        $unit = $this->activeUnit($request);
+        Gate::authorize('viewAny', [ArchiveBox::class, $unit]);
+
+        $rawIds = $request->query('box_ids', []);
+        if (is_string($rawIds)) {
+            $rawIds = explode(',', $rawIds);
+        }
+        if (! is_array($rawIds)) {
+            $rawIds = [];
+        }
+
+        $boxIds = array_values(array_unique(array_filter(
+            array_map(static fn (mixed $v): int => (int) trim((string) $v), $rawIds),
+            static fn (int $v): bool => $v > 0
+        )));
+
+        if (empty($boxIds)) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Pilih minimal satu box untuk dicetak.'], 422);
+            }
+
+            return redirect()->route('elabel.dynamic.labels.index')->with('error', 'Pilih minimal satu box sebelum mencetak label.');
+        }
+
+        if (count($boxIds) > 50) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Maksimal 50 label box per sekali cetak.'], 422);
+            }
+
+            return redirect()->route('elabel.dynamic.labels.index')->with('error', 'Maksimal 50 label box per sekali cetak.');
+        }
+
+        try {
+            $labels = $this->boxQuery->resolvePrintableLabels($request->user(), $unit, $boxIds);
+        } catch (ConflictHttpException|ValidationException $e) {
+            if ($request->expectsJson()) {
+                throw $e;
+            }
+            $msg = $e instanceof ValidationException
+                ? (collect($e->errors())->flatten()->first() ?: 'Sebagian label box tidak dapat dicetak.')
+                : $e->getMessage();
+
+            return redirect()->route('elabel.dynamic.labels.index')->with('error', $msg);
+        }
+
+        app(ArchiveEventLogger::class)->log(
+            action: 'box_label_printed',
+            subjectType: ArchiveBox::class,
+            subjectId: $boxIds[0],
+            unitId: $unit->id,
+            oldData: null,
+            newData: ['mode' => 'batch', 'box_ids' => $boxIds, 'count' => count($boxIds)],
+            actor: $request->user()
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json(['unit_id' => $unit->id, 'count' => $labels->count(), 'data' => $labels->all()]);
+        }
+
+        return view('elabel.dynamic.locations.label-print', [
+            'unit' => $unit,
+            'labels' => $labels,
+            'isBatch' => true,
+        ]);
     }
 
     private function activeUnit(Request $request): ArchiveUnit

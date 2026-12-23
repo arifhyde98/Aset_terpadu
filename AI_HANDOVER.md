@@ -968,10 +968,10 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
   - **Roadmap & Tahap Berikutnya:**
     - `A6.1.1` — Penyempurnaan pasca-UAT *(V2 lulus audit & terintegrasi di commit `1215edc`; penerimaan operasional petugas belum dikonfirmasi)*
     - `A6.2` — Templat Berkas Kegiatan *(V2 lulus audit, terintegrasi, dimigrasikan Batch `30`, & aktif terbatas pada pilot Unit ID `1`; penerimaan operasional petugas belum dikonfirmasi)*
-    - **`BACKLOG-01` & `BACKLOG-02` *(Tahap Berikutnya — Prasyarat Wajib Sebelum Stock Opname)***:
-      - `BACKLOG-01` — Verifikasi dan perbaikan cetak QR Label Box mandiri milik Arsip Bidang
-      - `BACKLOG-02` — Verifikasi dan perbaikan potensi kebocoran hitungan dokumen sensitif pada daftar box dan cetak label
-    - `A6.3` — Stock Opname *(setelah BACKLOG-01 & BACKLOG-02)*
+    - **`BACKLOG-01` & `BACKLOG-02` *(V2 Selesai, Lulus Audit Independen & Pascaintegrasi Codex, Terintegrasi — Pengujian Printer Fisik Belum Dilakukan)***:
+      - `BACKLOG-01` — Cetak QR Label Box Mandiri Arsip Bidang: generator QR lokal pure-PHP ISO/IEC 18004 (`ArchiveQrCodeService`, tanpa layanan eksternal, batas UTF-8 `<= 128 byte`, penolakan karakter kontrol, dukungan kode `"0"`), policy `ArchiveBoxPolicy`, query `ArchiveBoxQuery` (validasi keunikan identitas efektif QR secara global + pemblokiran duplikat/konflik secara netral `409 Conflict` & proteksi transaksi/kunci saat simpan box), rute `elabel.dynamic.labels.print-single` & `print-batch` (whitelist `RestrictAdminArsip`), tata letak cetak A4 hemat tinta responsif untuk kode panjang hingga 100 karakter (`repeat(2, minmax(0, 1fr))`, `minmax(0, 1fr) 34mm`, `table-layout: fixed`, `overflow-wrap: anywhere`, quiet zone 4 modul terjaga; terverifikasi Chrome PDF + `jsQR` `63/63` & `10/10`), serta penanganan baris legacy tak valid secara graceful per baris pada `locations/labels.blade.php` & `locations/boxes.blade.php` tanpa melemahkan `ArchiveLegacyGuard`. Arsip audit: `docs/elabel/audit/2026-12-24-audit-final-backlog-01-02-v2.md`.
+      - `BACKLOG-02` — Privasi Informasi Box: mengganti `withCount('items')` tanpa filter pada `ArchiveLocationController::boxesIndex()` & `labelsIndex()` dengan `visible_items_count` berbasis `ArchiveCatalogQuery::applyVisibilityScope()`, menghilangkan jumlah/daftar dokumen pada label fisik, mempertahankan validasi kapasitas fisik aktual dengan pesan penolakan netral pada `ArchiveRegistrationService`, `ArchiveMovementService`, dan `ArchiveExitService`, memastikan kegagalan cetak tidak mencatat event `box_label_printed`, serta memperluas suite uji permanen `ArchiveBoxLabelAndPrivacyTest` (`8` tes / `166` asersi; regresi MySQL `159` tes / `2.756` asersi; `45` asersi privasi Codex). Tanpa migrasi baru dan tanpa perubahan `.env`; pengujian pada printer fisik belum dilakukan.
+    - **`A6.3` — Stock Opname *(Tahap Berikutnya)***
     - `A7–A9` — Sesuai roadmap existing
 
 

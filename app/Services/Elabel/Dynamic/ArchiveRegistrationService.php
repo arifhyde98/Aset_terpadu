@@ -133,7 +133,7 @@ class ArchiveRegistrationService
                         ->count();
                     if ($usedSlots >= (int) $box->kapasitas_maksimal) {
                         throw ValidationException::withMessages([
-                            'archive_box_id' => ["Box {$box->nomor_box} sudah mencapai kapasitas maksimal ({$box->kapasitas_maksimal})."],
+                            'archive_box_id' => ["Box {$box->nomor_box} sudah mencapai batas penyimpanan. Pilih box lain yang tersedia."],
                         ]);
                     }
 

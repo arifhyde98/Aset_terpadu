@@ -91,7 +91,7 @@ class ArchiveMovementService
 
                 if ($usedSlots >= (int) $toBox->kapasitas_maksimal) {
                     throw ValidationException::withMessages([
-                        'to_box_id' => ["Box tujuan {$toBox->nomor_box} sudah penuh ({$usedSlots}/{$toBox->kapasitas_maksimal})."],
+                        'to_box_id' => ["Box tujuan {$toBox->nomor_box} sudah mencapai batas penyimpanan. Pilih box lain yang tersedia."],
                     ]);
                 }
             }
