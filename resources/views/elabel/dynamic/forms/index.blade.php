@@ -1,10 +1,43 @@
 @extends('layouts.app')
 
 @section('content')
+@php
+    $oldFormContext = old('_form_context');
+    $isPublishOld = is_string($oldFormContext) && str_starts_with($oldFormContext, 'publish_version_');
+    $isCreateOld = ! $isPublishOld && ($oldFormContext === 'create_type' || $errors->any() || old('kode') !== null || old('nama') !== null || old('schema_fields') !== null);
+
+    $typeLabels = [
+        'text' => 'Teks',
+        'textarea' => 'Paragraf',
+        'number' => 'Angka',
+        'date' => 'Tanggal',
+        'select' => 'Pilihan (Select)',
+        'checkbox' => 'Centang',
+    ];
+
+    $rawCreateOldFields = $isCreateOld ? old('schema_fields') : null;
+    if (is_array($rawCreateOldFields) && count($rawCreateOldFields) > 0) {
+        $createRows = array_values($rawCreateOldFields);
+    } else {
+        $createRows = [[
+            'name' => '',
+            'label' => '',
+            'type' => 'text',
+            'options' => '',
+            'required' => ! $isCreateOld,
+        ]];
+    }
+    $createNextIndex = count($createRows);
+@endphp
 <div class="container-fluid py-3">
-    <div class="mb-4">
-        <h4 class="fw-bold text-navy mb-1"><i class="bi bi-sliders2-vertical me-2 text-primary"></i>Form Builder Berversi</h4>
-        <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>. Menerbitkan versi baru tidak mengubah data dokumen pada versi lama.</p>
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+        <div>
+            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-sliders2-vertical me-2 text-primary"></i>Form Builder Berversi</h4>
+            <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>. Menerbitkan versi baru tidak mengubah data dokumen pada versi lama.</p>
+        </div>
+        <button type="button" class="btn btn-outline-info btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#formBuilderGuideModal">
+            <i class="bi bi-question-circle me-1"></i>Panduan Pengisian
+        </button>
     </div>
 
     <div class="row g-3">
@@ -12,61 +45,112 @@
             <form method="POST" action="{{ route('elabel.dynamic.forms.types.store') }}" class="card border-0 shadow-sm rounded-4 p-3 js-form-builder" data-preview-target="createTypePreview">
                 @csrf
                 <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                <h6 class="fw-bold text-navy mb-3">Tambah Jenis Arsip Baru (v1)</h6>
+                <input type="hidden" name="_form_context" value="create_type">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold text-navy mb-0">Tambah Jenis Arsip Baru (v1)</h6>
+                    <button type="button" class="btn btn-link btn-sm text-decoration-none p-0 small" data-bs-toggle="modal" data-bs-target="#formBuilderGuideModal">
+                        <i class="bi bi-lightbulb me-1"></i>Lihat Contoh
+                    </button>
+                </div>
+
+                <div class="bg-info-subtle text-info-emphasis border border-info-subtle py-2 px-3 small rounded-3 mb-3">
+                    <i class="bi bi-info-circle me-1"></i>
+                    <strong>8 kolom standar sudah otomatis ada secara default:</strong> Jenis Arsip, Bentuk Dokumen, Nomor Dokumen, Tahun, Nama/Perihal, Lokasi (Box/Map), Tingkat Akses, dan Berkas Digital.
+                    <div class="mt-1">Bagian <strong>Kolom Metadata Khusus</strong> di bawah bersifat <strong>opsional</strong>—boleh dikosongkan jika 8 kolom standar sudah cukup.</div>
+                </div>
+
                 <div class="row g-2 mb-2">
                     <div class="col-12 col-sm-5">
-                        <label class="form-label small fw-semibold">Kode Jenis</label>
-                        <input type="text" name="kode" class="form-control form-control-sm font-monospace" placeholder="STG" required maxlength="50">
+                        <label class="form-label small fw-semibold mb-1">Kode Jenis</label>
+                        <input type="text" name="kode" value="{{ $isCreateOld && is_scalar(old('kode')) ? old('kode') : '' }}" class="form-control form-control-sm font-monospace {{ $isCreateOld && $errors->has('kode') ? 'is-invalid' : '' }}" placeholder="SK-HAPUS" required maxlength="50">
+                        @if($isCreateOld && $errors->has('kode'))
+                            <div class="invalid-feedback">{{ $errors->first('kode') }}</div>
+                        @else
+                            <div class="form-text mt-0" style="font-size: 0.72rem;">Singkatan unik, tanpa spasi.</div>
+                        @endif
                     </div>
                     <div class="col-12 col-sm-7">
-                        <label class="form-label small fw-semibold">Nama Jenis Arsip</label>
-                        <input type="text" name="nama" class="form-control form-control-sm" placeholder="Surat Tugas" required maxlength="150">
+                        <label class="form-label small fw-semibold mb-1">Nama Jenis Arsip</label>
+                        <input type="text" name="nama" value="{{ $isCreateOld && is_scalar(old('nama')) ? old('nama') : '' }}" class="form-control form-control-sm {{ $isCreateOld && $errors->has('nama') ? 'is-invalid' : '' }}" placeholder="SK Penghapusan BMD" required maxlength="150">
+                        @if($isCreateOld && $errors->has('nama'))
+                            <div class="invalid-feedback">{{ $errors->first('nama') }}</div>
+                        @else
+                            <div class="form-text mt-0" style="font-size: 0.72rem;">Nama lengkap yang tampil di menu & formulir.</div>
+                        @endif
                     </div>
                 </div>
 
                 <div class="d-flex justify-content-between align-items-center mt-2 mb-2">
-                    <label class="form-label small fw-semibold mb-0">Kolom Metadata Awal (Opsional)</label>
+                    <div>
+                        <label class="form-label small fw-semibold mb-0">Kolom Metadata Khusus (Opsional)</label>
+                        <div class="text-secondary" style="font-size: 0.72rem;">Tambahkan atribut khusus sesuai kebutuhan jenis arsip ini.</div>
+                    </div>
                     <button type="button" class="btn btn-outline-secondary btn-sm js-add-field-row">
                         <i class="bi bi-plus-lg me-1"></i>Tambah Kolom
                     </button>
                 </div>
 
-                <div class="js-field-rows d-flex flex-column gap-2 mb-2" data-next-index="1">
-                    <div class="border rounded-3 p-2 bg-light js-field-row">
-                        <div class="row g-1 mb-1">
-                            <div class="col-12 col-sm-4"><input type="text" name="schema_fields[0][name]" class="form-control form-control-sm font-monospace js-f-name" placeholder="tujuan"></div>
-                            <div class="col-12 col-sm-4"><input type="text" name="schema_fields[0][label]" class="form-control form-control-sm js-f-label" placeholder="Tujuan"></div>
-                            <div class="col-12 col-sm-4">
-                                <select name="schema_fields[0][type]" class="form-select form-select-sm js-f-type">
-                                    <option value="text">Teks</option>
-                                    <option value="textarea">Paragraf</option>
-                                    <option value="number">Angka</option>
-                                    <option value="date">Tanggal</option>
-                                    <option value="select">Pilihan (Select)</option>
-                                    <option value="checkbox">Centang</option>
-                                </select>
+                <div class="js-field-rows d-flex flex-column gap-2 mb-2" data-next-index="{{ $createNextIndex }}">
+                    @foreach($createRows as $idx => $row)
+                        @php
+                            $row = is_array($row) ? $row : [];
+                            $rName = is_scalar($row['name'] ?? null) ? (string) $row['name'] : '';
+                            $rLabel = is_scalar($row['label'] ?? null) ? (string) $row['label'] : '';
+                            $rType = is_scalar($row['type'] ?? null) ? (string) $row['type'] : 'text';
+                            $rawOpt = $row['options'] ?? '';
+                            $rOpts = is_array($rawOpt) ? implode(', ', array_map(static fn ($v) => is_scalar($v) ? (string) $v : '', $rawOpt)) : (is_scalar($rawOpt) ? (string) $rawOpt : '');
+                            $rReq = ! empty($row['required']);
+                            $errName = $isCreateOld ? $errors->first("schema_fields.{$idx}.name") : null;
+                            $errLabel = $isCreateOld ? $errors->first("schema_fields.{$idx}.label") : null;
+                            $errType = $isCreateOld ? $errors->first("schema_fields.{$idx}.type") : null;
+                            $errOpts = $isCreateOld ? $errors->first("schema_fields.{$idx}.options") : null;
+                        @endphp
+                        <div class="border rounded-3 p-2 bg-light js-field-row">
+                            <div class="row g-2 mb-1">
+                                <div class="col-12 col-sm-4">
+                                    <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Kode Field <span class="text-muted">(tanpa spasi)</span></label>
+                                    <input type="text" name="schema_fields[{{ $idx }}][name]" value="{{ $rName }}" class="form-control form-control-sm font-monospace js-f-name {{ $errName ? 'is-invalid' : '' }}" placeholder="tanggal_sk">
+                                    @if($errName)<div class="invalid-feedback">{{ $errName }}</div>@endif
+                                </div>
+                                <div class="col-12 col-sm-4">
+                                    <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Label Tampilan</label>
+                                    <input type="text" name="schema_fields[{{ $idx }}][label]" value="{{ $rLabel }}" class="form-control form-control-sm js-f-label {{ $errLabel ? 'is-invalid' : '' }}" placeholder="Tanggal SK">
+                                    @if($errLabel)<div class="invalid-feedback">{{ $errLabel }}</div>@endif
+                                </div>
+                                <div class="col-12 col-sm-4">
+                                    <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Tipe Input</label>
+                                    <select name="schema_fields[{{ $idx }}][type]" class="form-select form-select-sm js-f-type {{ $errType ? 'is-invalid' : '' }}">
+                                        @foreach($typeLabels as $ft => $ftLabel)
+                                            <option value="{{ $ft }}" @selected($rType === $ft)>{{ $ftLabel }}</option>
+                                        @endforeach
+                                    </select>
+                                    @if($errType)<div class="invalid-feedback">{{ $errType }}</div>@endif
+                                </div>
+                            </div>
+                            <div class="row g-2 align-items-end">
+                                <div class="col-12 col-sm-7">
+                                    <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Opsi Pilihan <span class="text-muted">(khusus Select, pisahkan koma)</span></label>
+                                    <input type="text" name="schema_fields[{{ $idx }}][options]" value="{{ $rOpts }}" class="form-control form-control-sm js-f-options {{ $errOpts ? 'is-invalid' : '' }}" placeholder="Contoh: Rusak Berat, Hibah, Lelang">
+                                    @if($errOpts)<div class="invalid-feedback">{{ $errOpts }}</div>@endif
+                                </div>
+                                <div class="col-8 col-sm-3 pb-1">
+                                    <label class="form-check small mb-0">
+                                        <input class="form-check-input js-f-required" type="checkbox" name="schema_fields[{{ $idx }}][required]" value="1" @checked($rReq)>
+                                        <span class="form-check-label">Wajib diisi</span>
+                                    </label>
+                                </div>
+                                <div class="col-4 col-sm-2 text-end">
+                                    <button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom"><i class="bi bi-trash"></i></button>
+                                </div>
                             </div>
                         </div>
-                        <div class="row g-1 align-items-center">
-                            <div class="col-12 col-sm-7">
-                                <input type="text" name="schema_fields[0][options]" class="form-control form-control-sm js-f-options" placeholder="Opsi pilihan (pisahkan koma, khusus Select)">
-                            </div>
-                            <div class="col-8 col-sm-3">
-                                <label class="form-check small mb-0">
-                                    <input class="form-check-input js-f-required" type="checkbox" name="schema_fields[0][required]" value="1" checked>
-                                    <span class="form-check-label">Wajib</span>
-                                </label>
-                            </div>
-                            <div class="col-4 col-sm-2 text-end">
-                                <button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom"><i class="bi bi-trash"></i></button>
-                            </div>
-                        </div>
-                    </div>
+                    @endforeach
                 </div>
 
                 <div class="border rounded-3 p-2 bg-white mb-3">
-                    <div class="small fw-semibold text-secondary mb-1">Pratinjau Skema</div>
-                    <div id="createTypePreview" class="row g-2 small text-muted">Belum ada kolom.</div>
+                    <div class="small fw-semibold text-secondary">Pratinjau Kolom Metadata Tambahan</div>
+                    <div class="text-muted mb-1" style="font-size: 0.72rem;">Contoh tampilan kolom khusus yang akan muncul di formulir Registrasi Arsip.</div>
+                    <div id="createTypePreview" class="row g-2 small text-muted">Belum ada kolom tambahan (tetap bisa disimpan memakai 8 kolom standar).</div>
                 </div>
 
                 <button type="submit" class="btn btn-primary btn-sm">Buat Jenis Arsip (v1)</button>
@@ -75,6 +159,12 @@
 
         <div class="col-12 col-xl-7">
             <div class="card border-0 shadow-sm rounded-4">
+                <div class="card-header bg-white border-bottom px-3 py-3 rounded-top-4">
+                    <h6 class="fw-bold text-navy mb-1">Daftar Jenis Arsip Unit Ini</h6>
+                    <p class="text-secondary small mb-0">
+                        Menampilkan seluruh jenis arsip yang sudah dibuat pada unit aktif. Klik <strong>Terbitkan v2/v3</strong> jika suatu saat ingin menambah atau mengubah kolom metadata tanpa merusak dokumen lama.
+                    </p>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
@@ -90,7 +180,10 @@
                             @forelse($types as $type)
                                 @php
                                     $currentFields = $type->latestVersion?->schema_fields ?? ($type->schema_fields ?? []);
-                                    $nextIdx = count($currentFields);
+                                    $isThisPublishOld = $oldFormContext === 'publish_version_' . $type->id;
+                                    $publishOldFields = $isThisPublishOld && is_array(old('schema_fields')) ? array_values(old('schema_fields')) : null;
+                                    $publishRows = ($publishOldFields !== null && count($publishOldFields) > 0) ? $publishOldFields : $currentFields;
+                                    $nextIdx = count($publishRows);
                                 @endphp
                                 <tr>
                                     <td class="ps-3 font-monospace fw-semibold">{{ $type->kode }}</td>
@@ -103,42 +196,67 @@
                                         </button>
                                     </td>
                                 </tr>
-                                <tr class="collapse" id="publishVersion-{{ $type->id }}">
+                                <tr class="collapse {{ $isThisPublishOld ? 'show' : '' }}" id="publishVersion-{{ $type->id }}">
                                     <td colspan="5" class="bg-light p-3">
                                         <form method="POST" action="{{ route('elabel.dynamic.types.versions.store', $type) }}" class="js-form-builder" data-preview-target="previewType-{{ $type->id }}">
                                             @csrf
                                             <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                                            <input type="hidden" name="_form_context" value="publish_version_{{ $type->id }}">
                                             <div class="d-flex justify-content-between align-items-center mb-2">
                                                 <div class="small fw-semibold text-navy">Skema Versi Baru untuk {{ $type->nama }}</div>
                                                 <button type="button" class="btn btn-outline-secondary btn-sm js-add-field-row">
                                                     <i class="bi bi-plus-lg me-1"></i>Tambah Kolom
                                                 </button>
                                             </div>
-                                            <div class="js-field-rows d-flex flex-column gap-2 mb-2" data-next-index="{{ $nextIdx + 1 }}">
-                                                @foreach($currentFields as $idx => $cf)
+                                            @if($isThisPublishOld && $errors->has('schema_fields'))
+                                                <div class="text-danger small mb-2">{{ $errors->first('schema_fields') }}</div>
+                                            @endif
+                                            <div class="js-field-rows d-flex flex-column gap-2 mb-2" data-next-index="{{ $publishOldFields !== null ? $nextIdx : $nextIdx + 1 }}">
+                                                @foreach($publishRows as $idx => $cf)
                                                     @php
-                                                        $optsStr = is_array($cf['options'] ?? null) ? implode(', ', $cf['options']) : (string) ($cf['options'] ?? '');
+                                                        $cf = is_array($cf) ? $cf : [];
+                                                        $cfName = is_scalar($cf['name'] ?? null) ? (string) $cf['name'] : '';
+                                                        $cfLabel = is_scalar($cf['label'] ?? null) ? (string) $cf['label'] : '';
+                                                        $cfType = is_scalar($cf['type'] ?? null) ? (string) $cf['type'] : 'text';
+                                                        $rawCfOpts = $cf['options'] ?? '';
+                                                        $optsStr = is_array($rawCfOpts) ? implode(', ', array_map(static fn ($v) => is_scalar($v) ? (string) $v : '', $rawCfOpts)) : (is_scalar($rawCfOpts) ? (string) $rawCfOpts : '');
+                                                        $pErrName = $isThisPublishOld ? $errors->first("schema_fields.{$idx}.name") : null;
+                                                        $pErrLabel = $isThisPublishOld ? $errors->first("schema_fields.{$idx}.label") : null;
+                                                        $pErrType = $isThisPublishOld ? $errors->first("schema_fields.{$idx}.type") : null;
+                                                        $pErrOpts = $isThisPublishOld ? $errors->first("schema_fields.{$idx}.options") : null;
                                                     @endphp
                                                     <div class="border rounded-3 p-2 bg-white js-field-row">
-                                                        <div class="row g-1 mb-1">
-                                                            <div class="col-12 col-sm-4"><input type="text" name="schema_fields[{{ $idx }}][name]" value="{{ $cf['name'] ?? '' }}" class="form-control form-control-sm font-monospace js-f-name" required></div>
-                                                            <div class="col-12 col-sm-4"><input type="text" name="schema_fields[{{ $idx }}][label]" value="{{ $cf['label'] ?? '' }}" class="form-control form-control-sm js-f-label" required></div>
+                                                        <div class="row g-2 mb-1">
                                                             <div class="col-12 col-sm-4">
-                                                                <select name="schema_fields[{{ $idx }}][type]" class="form-select form-select-sm js-f-type">
-                                                                    @foreach(['text', 'textarea', 'number', 'date', 'select', 'checkbox'] as $ft)
-                                                                        <option value="{{ $ft }}" @selected(($cf['type'] ?? 'text') === $ft)>{{ $ft }}</option>
+                                                                <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Kode Field</label>
+                                                                <input type="text" name="schema_fields[{{ $idx }}][name]" value="{{ $cfName }}" class="form-control form-control-sm font-monospace js-f-name {{ $pErrName ? 'is-invalid' : '' }}" required>
+                                                                @if($pErrName)<div class="invalid-feedback">{{ $pErrName }}</div>@endif
+                                                            </div>
+                                                            <div class="col-12 col-sm-4">
+                                                                <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Label Tampilan</label>
+                                                                <input type="text" name="schema_fields[{{ $idx }}][label]" value="{{ $cfLabel }}" class="form-control form-control-sm js-f-label {{ $pErrLabel ? 'is-invalid' : '' }}" required>
+                                                                @if($pErrLabel)<div class="invalid-feedback">{{ $pErrLabel }}</div>@endif
+                                                            </div>
+                                                            <div class="col-12 col-sm-4">
+                                                                <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Tipe Input</label>
+                                                                <select name="schema_fields[{{ $idx }}][type]" class="form-select form-select-sm js-f-type {{ $pErrType ? 'is-invalid' : '' }}">
+                                                                    @foreach($typeLabels as $ft => $ftLabel)
+                                                                        <option value="{{ $ft }}" @selected($cfType === $ft)>{{ $ftLabel }}</option>
                                                                     @endforeach
                                                                 </select>
+                                                                @if($pErrType)<div class="invalid-feedback">{{ $pErrType }}</div>@endif
                                                             </div>
                                                         </div>
-                                                        <div class="row g-1 align-items-center">
+                                                        <div class="row g-2 align-items-end">
                                                             <div class="col-12 col-sm-7">
-                                                                <input type="text" name="schema_fields[{{ $idx }}][options]" value="{{ $optsStr }}" class="form-control form-control-sm js-f-options" placeholder="Opsi pilihan (pisahkan koma, khusus Select)">
+                                                                <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Opsi Pilihan <span class="text-muted">(khusus Select)</span></label>
+                                                                <input type="text" name="schema_fields[{{ $idx }}][options]" value="{{ $optsStr }}" class="form-control form-control-sm js-f-options {{ $pErrOpts ? 'is-invalid' : '' }}" placeholder="Pisahkan dengan koma">
+                                                                @if($pErrOpts)<div class="invalid-feedback">{{ $pErrOpts }}</div>@endif
                                                             </div>
-                                                            <div class="col-8 col-sm-3">
+                                                            <div class="col-8 col-sm-3 pb-1">
                                                                 <label class="form-check small mb-0">
                                                                     <input type="checkbox" name="schema_fields[{{ $idx }}][required]" value="1" class="form-check-input js-f-required" @checked(!empty($cf['required']))>
-                                                                    <span class="form-check-label">Wajib</span>
+                                                                    <span class="form-check-label">Wajib diisi</span>
                                                                 </label>
                                                             </div>
                                                             <div class="col-4 col-sm-2 text-end">
@@ -147,36 +265,43 @@
                                                         </div>
                                                     </div>
                                                 @endforeach
-                                                <div class="border rounded-3 p-2 bg-white js-field-row">
-                                                    <div class="row g-1 mb-1">
-                                                        <div class="col-12 col-sm-4"><input type="text" name="schema_fields[{{ $nextIdx }}][name]" class="form-control form-control-sm font-monospace js-f-name" placeholder="kolom_baru"></div>
-                                                        <div class="col-12 col-sm-4"><input type="text" name="schema_fields[{{ $nextIdx }}][label]" class="form-control form-control-sm js-f-label" placeholder="Label Kolom Baru"></div>
-                                                        <div class="col-12 col-sm-4">
-                                                            <select name="schema_fields[{{ $nextIdx }}][type]" class="form-select form-select-sm js-f-type">
-                                                                <option value="text">text</option>
-                                                                <option value="textarea">textarea</option>
-                                                                <option value="number">number</option>
-                                                                <option value="date">date</option>
-                                                                <option value="select">select</option>
-                                                                <option value="checkbox">checkbox</option>
-                                                            </select>
+                                                @if($publishOldFields === null)
+                                                    <div class="border rounded-3 p-2 bg-white js-field-row">
+                                                        <div class="row g-2 mb-1">
+                                                            <div class="col-12 col-sm-4">
+                                                                <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Kode Field</label>
+                                                                <input type="text" name="schema_fields[{{ $nextIdx }}][name]" class="form-control form-control-sm font-monospace js-f-name" placeholder="kolom_baru">
+                                                            </div>
+                                                            <div class="col-12 col-sm-4">
+                                                                <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Label Tampilan</label>
+                                                                <input type="text" name="schema_fields[{{ $nextIdx }}][label]" class="form-control form-control-sm js-f-label" placeholder="Label Kolom Baru">
+                                                            </div>
+                                                            <div class="col-12 col-sm-4">
+                                                                <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Tipe Input</label>
+                                                                <select name="schema_fields[{{ $nextIdx }}][type]" class="form-select form-select-sm js-f-type">
+                                                                    @foreach($typeLabels as $ft => $ftLabel)
+                                                                        <option value="{{ $ft }}">{{ $ftLabel }}</option>
+                                                                    @endforeach
+                                                                </select>
+                                                            </div>
+                                                        </div>
+                                                        <div class="row g-2 align-items-end">
+                                                            <div class="col-12 col-sm-7">
+                                                                <label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Opsi Pilihan <span class="text-muted">(khusus Select)</span></label>
+                                                                <input type="text" name="schema_fields[{{ $nextIdx }}][options]" class="form-control form-control-sm js-f-options" placeholder="Contoh: Opsi A, Opsi B">
+                                                            </div>
+                                                            <div class="col-8 col-sm-3 pb-1">
+                                                                <label class="form-check small mb-0">
+                                                                    <input type="checkbox" name="schema_fields[{{ $nextIdx }}][required]" value="1" class="form-check-input js-f-required">
+                                                                    <span class="form-check-label">Wajib diisi</span>
+                                                                </label>
+                                                            </div>
+                                                            <div class="col-4 col-sm-2 text-end">
+                                                                <button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom"><i class="bi bi-trash"></i></button>
+                                                            </div>
                                                         </div>
                                                     </div>
-                                                    <div class="row g-1 align-items-center">
-                                                        <div class="col-12 col-sm-7">
-                                                            <input type="text" name="schema_fields[{{ $nextIdx }}][options]" class="form-control form-control-sm js-f-options" placeholder="Opsi pilihan (pisahkan koma, khusus Select)">
-                                                        </div>
-                                                        <div class="col-8 col-sm-3">
-                                                            <label class="form-check small mb-0">
-                                                                <input type="checkbox" name="schema_fields[{{ $nextIdx }}][required]" value="1" class="form-check-input js-f-required">
-                                                                <span class="form-check-label">Wajib</span>
-                                                            </label>
-                                                        </div>
-                                                        <div class="col-4 col-sm-2 text-end">
-                                                            <button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom"><i class="bi bi-trash"></i></button>
-                                                        </div>
-                                                    </div>
-                                                </div>
+                                                @endif
                                             </div>
                                             <div class="border rounded-3 p-2 bg-white mb-2">
                                                 <div class="small fw-semibold text-secondary mb-1">Pratinjau Skema</div>
@@ -197,26 +322,166 @@
     </div>
 </div>
 
+<div class="modal fade" id="formBuilderGuideModal" tabindex="-1" aria-labelledby="formBuilderGuideModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold text-navy" id="formBuilderGuideModalLabel">
+                    <i class="bi bi-book me-2 text-primary"></i>Panduan Pengisian Form Builder Arsip
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body small">
+                <div class="bg-info-subtle text-info-emphasis border border-info-subtle py-2 px-3 rounded-3 mb-3">
+                    <strong>Kolom standar sudah tersedia otomatis</strong> di halaman Registrasi Arsip:
+                    <em>Nomor Dokumen, Tahun Dokumen, Nama/Perihal, Bentuk Dokumen, Box Fisik, Map, Tingkat Akses, dan Berkas PDF/Gambar.</em>
+                    Anda cukup menambahkan <strong>kolom metadata khusus</strong> yang dibutuhkan jenis arsip ini.
+                </div>
+
+                <h6 class="fw-bold text-navy mb-2">1. Arti Setiap Bagian Kolom Metadata</h6>
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 24%;">Bagian</th>
+                                <th>Cara Mengisi</th>
+                                <th style="width: 28%;">Contoh</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="fw-semibold">Kode Field</td>
+                                <td>Huruf kecil, <strong>tanpa spasi</strong>, gunakan garis bawah (<code>_</code>).</td>
+                                <td><code>tanggal_sk</code>, <code>jenis_bmd</code></td>
+                            </tr>
+                            <tr>
+                                <td class="fw-semibold">Label Tampilan</td>
+                                <td>Nama rapi yang tampil di formulir petugas saat input arsip.</td>
+                                <td>Tanggal SK, Jenis BMD</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-semibold">Tipe Input</td>
+                                <td><code>Teks</code> (1 baris), <code>Paragraf</code> (catatan panjang), <code>Angka</code> (jumlah/nominal), <code>Tanggal</code>, <code>Pilihan (Select)</code> (dropdown), <code>Centang</code> (Ya/Tidak).</td>
+                                <td>Tanggal, Pilihan (Select)</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-semibold">Opsi Pilihan</td>
+                                <td>Diisi <strong>khusus jika Tipe = Pilihan (Select)</strong>, pisahkan tiap opsi dengan koma.</td>
+                                <td><code>Rusak Berat, Hibah, Lelang</code></td>
+                            </tr>
+                            <tr>
+                                <td class="fw-semibold">Wajib diisi</td>
+                                <td>Centang jika kolom harus diisi saat mendaftarkan arsip baru.</td>
+                                <td>Centang / tidak</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <h6 class="fw-bold text-navy mb-2">2. Contoh Siap Pakai: SK Penghapusan BMD (<code>SK-HAPUS</code>)</h6>
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-striped align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Kode Field</th>
+                                <th>Label Tampilan</th>
+                                <th>Tipe Input</th>
+                                <th>Opsi Pilihan</th>
+                                <th>Wajib</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><code>tanggal_sk</code></td>
+                                <td>Tanggal SK</td>
+                                <td>Tanggal</td>
+                                <td class="text-muted">—</td>
+                                <td>Ya</td>
+                            </tr>
+                            <tr>
+                                <td><code>jenis_bmd</code></td>
+                                <td>Jenis BMD</td>
+                                <td>Pilihan (Select)</td>
+                                <td>Tanah, Peralatan dan Mesin, Gedung dan Bangunan, Jalan Irigasi dan Jaringan</td>
+                                <td>Ya</td>
+                            </tr>
+                            <tr>
+                                <td><code>sebab_penghapusan</code></td>
+                                <td>Sebab Penghapusan</td>
+                                <td>Pilihan (Select)</td>
+                                <td>Rusak Berat, Lelang / Penjualan, Hibah, Tukar Menukar, Hilang / Musnah</td>
+                                <td>Ya</td>
+                            </tr>
+                            <tr>
+                                <td><code>opd_pengguna</code></td>
+                                <td>OPD Pengguna Barang</td>
+                                <td>Teks</td>
+                                <td class="text-muted">—</td>
+                                <td>Ya</td>
+                            </tr>
+                            <tr>
+                                <td><code>jumlah_barang</code></td>
+                                <td>Jumlah Unit Barang</td>
+                                <td>Angka</td>
+                                <td class="text-muted">—</td>
+                                <td>Ya</td>
+                            </tr>
+                            <tr>
+                                <td><code>nomor_ba</code></td>
+                                <td>Nomor BA / Catatan</td>
+                                <td>Paragraf</td>
+                                <td class="text-muted">—</td>
+                                <td>Opsional</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="bg-light rounded-3 p-2 px-3 text-secondary">
+                    <i class="bi bi-shield-check text-success me-1"></i>
+                    <strong>Aman untuk perubahan di masa depan:</strong> jika suatu saat Anda butuh menambah atau mengubah kolom, klik <strong>Terbitkan v2</strong> pada tabel jenis arsip. Dokumen lama yang memakai v1 tetap utuh dan tidak rusak.
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-primary btn-sm px-3" data-bs-dismiss="modal">Mengerti</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     function buildFieldRow(idx) {
         const wrapper = document.createElement('div');
         wrapper.className = 'border rounded-3 p-2 bg-white js-field-row';
         wrapper.innerHTML =
-            '<div class="row g-1 mb-1">' +
-                '<div class="col-12 col-sm-4"><input type="text" name="schema_fields[' + idx + '][name]" class="form-control form-control-sm font-monospace js-f-name" placeholder="nama_kolom"></div>' +
-                '<div class="col-12 col-sm-4"><input type="text" name="schema_fields[' + idx + '][label]" class="form-control form-control-sm js-f-label" placeholder="Label Kolom"></div>' +
-                '<div class="col-12 col-sm-4"><select name="schema_fields[' + idx + '][type]" class="form-select form-select-sm js-f-type">' +
-                    '<option value="text">text</option><option value="textarea">textarea</option><option value="number">number</option>' +
-                    '<option value="date">date</option><option value="select">select</option><option value="checkbox">checkbox</option>' +
+            '<div class="row g-2 mb-1">' +
+                '<div class="col-12 col-sm-4"><label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Kode Field <span class="text-muted">(tanpa spasi)</span></label><input type="text" name="schema_fields[' + idx + '][name]" class="form-control form-control-sm font-monospace js-f-name" placeholder="nama_kolom"></div>' +
+                '<div class="col-12 col-sm-4"><label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Label Tampilan</label><input type="text" name="schema_fields[' + idx + '][label]" class="form-control form-control-sm js-f-label" placeholder="Label Kolom"></div>' +
+                '<div class="col-12 col-sm-4"><label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Tipe Input</label><select name="schema_fields[' + idx + '][type]" class="form-select form-select-sm js-f-type">' +
+                    '<option value="text">Teks</option><option value="textarea">Paragraf</option><option value="number">Angka</option>' +
+                    '<option value="date">Tanggal</option><option value="select">Pilihan (Select)</option><option value="checkbox">Centang</option>' +
                 '</select></div>' +
             '</div>' +
-            '<div class="row g-1 align-items-center">' +
-                '<div class="col-12 col-sm-7"><input type="text" name="schema_fields[' + idx + '][options]" class="form-control form-control-sm js-f-options" placeholder="Opsi pilihan (pisahkan koma, khusus Select)"></div>' +
-                '<div class="col-8 col-sm-3"><label class="form-check small mb-0"><input type="checkbox" name="schema_fields[' + idx + '][required]" value="1" class="form-check-input js-f-required"><span class="form-check-label">Wajib</span></label></div>' +
+            '<div class="row g-2 align-items-end">' +
+                '<div class="col-12 col-sm-7"><label class="form-label mb-0 text-secondary" style="font-size: 0.7rem;">Opsi Pilihan <span class="text-muted">(khusus Select, pisahkan koma)</span></label><input type="text" name="schema_fields[' + idx + '][options]" class="form-control form-control-sm js-f-options" placeholder="Contoh: Opsi A, Opsi B"></div>' +
+                '<div class="col-8 col-sm-3 pb-1"><label class="form-check small mb-0"><input type="checkbox" name="schema_fields[' + idx + '][required]" value="1" class="form-check-input js-f-required"><span class="form-check-label">Wajib diisi</span></label></div>' +
                 '<div class="col-4 col-sm-2 text-end"><button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom"><i class="bi bi-trash"></i></button></div>' +
             '</div>';
         return wrapper;
+    }
+
+    function syncOptionsVisibility(form) {
+        form.querySelectorAll('.js-field-row').forEach(function (row) {
+            const type = row.querySelector('.js-f-type')?.value || 'text';
+            const opts = row.querySelector('.js-f-options');
+            if (!opts) return;
+            const isSelect = type === 'select';
+            opts.readOnly = !isSelect;
+            opts.classList.toggle('bg-light', !isSelect);
+            opts.classList.toggle('text-muted', !isSelect);
+            opts.placeholder = isSelect ? 'Contoh: Rusak Berat, Hibah, Lelang' : 'Hanya dipakai jika Tipe = Pilihan (Select)';
+        });
     }
 
     function renderPreview(form) {
@@ -281,7 +546,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         if (rendered === 0) {
-            preview.textContent = 'Belum ada kolom.';
+            preview.textContent = 'Belum ada kolom tambahan (tetap bisa disimpan memakai 8 kolom standar).';
         }
     }
 
@@ -293,6 +558,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const nextIdx = parseInt(container.getAttribute('data-next-index') || '0', 10);
                 container.appendChild(buildFieldRow(nextIdx));
                 container.setAttribute('data-next-index', String(nextIdx + 1));
+                syncOptionsVisibility(form);
                 renderPreview(form);
             });
         }
@@ -304,7 +570,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
         form.addEventListener('input', function () { renderPreview(form); });
-        form.addEventListener('change', function () { renderPreview(form); });
+        form.addEventListener('change', function () { syncOptionsVisibility(form); renderPreview(form); });
+        syncOptionsVisibility(form);
         renderPreview(form);
     });
 });

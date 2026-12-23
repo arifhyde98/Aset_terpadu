@@ -7,12 +7,15 @@ use App\Http\Requests\Elabel\Dynamic\PublishArchiveTypeVersionRequest;
 use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Services\Elabel\Dynamic\ArchiveTypeVersionService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -69,6 +72,11 @@ class ArchiveFormBuilderController extends Controller implements HasMiddleware
     {
         $unit = $this->activeUnit($request);
 
+        $rawKode = $request->input('kode');
+        if (is_string($rawKode)) {
+            $request->merge(['kode' => strtoupper(trim($rawKode))]);
+        }
+
         $rawFields = $request->input('schema_fields');
         if (is_array($rawFields)) {
             $filteredFields = array_values(array_filter($rawFields, static function ($row): bool {
@@ -76,13 +84,19 @@ class ArchiveFormBuilderController extends Controller implements HasMiddleware
                     return false;
                 }
 
-                return trim((string) ($row['name'] ?? '')) !== '' || trim((string) ($row['label'] ?? '')) !== '';
+                $name = is_scalar($row['name'] ?? null) ? trim((string) $row['name']) : '';
+                $label = is_scalar($row['label'] ?? null) ? trim((string) $row['label']) : '';
+                $options = is_scalar($row['options'] ?? null) ? trim((string) $row['options']) : '';
+
+                return $name !== '' || $label !== '' || $options !== '';
             }));
             $request->merge(['schema_fields' => $filteredFields]);
         }
 
+        $duplicateKodeMessage = 'Kode jenis ":input" sudah digunakan (termasuk oleh arsip lama atau unit lain). Silakan gunakan kode unik lain, misalnya SK-HAPUS.';
+
         $validated = $request->validate([
-            'kode' => ['required', 'string', 'max:50', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'kode' => ['bail', 'required', 'string', 'max:50', 'regex:/^[A-Za-z0-9_-]+$/', Rule::unique('archive_types', 'kode')],
             'nama' => ['required', 'string', 'max:150'],
             'deskripsi' => ['nullable', 'string', 'max:1000'],
             'schema_fields' => ['nullable', 'array'],
@@ -91,6 +105,12 @@ class ArchiveFormBuilderController extends Controller implements HasMiddleware
             'schema_fields.*.type' => ['required_with:schema_fields', 'string', 'in:text,textarea,number,date,select,checkbox'],
             'schema_fields.*.required' => ['sometimes', 'boolean'],
             'schema_fields.*.options' => ['nullable'],
+        ], [
+            'kode.unique' => $duplicateKodeMessage,
+            'kode.regex' => 'Kode jenis hanya boleh berisi huruf, angka, tanda hubung (-), atau garis bawah (_).',
+            'schema_fields.*.name.required_with' => 'Kode field wajib diisi.',
+            'schema_fields.*.label.required_with' => 'Label tampilan wajib diisi.',
+            'schema_fields.*.type.in' => 'Tipe input tidak valid.',
         ]);
 
         $fields = [];
@@ -116,12 +136,24 @@ class ArchiveFormBuilderController extends Controller implements HasMiddleware
             ];
         }
 
-        $type = $this->versionService->createType($unit, [
-            'kode' => strtoupper(trim((string) $validated['kode'])),
-            'nama' => trim((string) $validated['nama']),
-            'deskripsi' => $validated['deskripsi'] ?? null,
-            'schema_fields' => $fields,
-        ], $request->user());
+        $normalizedKode = strtoupper(trim((string) $validated['kode']));
+
+        try {
+            $type = $this->versionService->createType($unit, [
+                'kode' => $normalizedKode,
+                'nama' => trim((string) $validated['nama']),
+                'deskripsi' => $validated['deskripsi'] ?? null,
+                'schema_fields' => $fields,
+            ], $request->user());
+        } catch (UniqueConstraintViolationException $e) {
+            if ($this->isArchiveTypeCodeUniqueViolation($e)) {
+                throw ValidationException::withMessages([
+                    'kode' => [str_replace(':input', $normalizedKode, $duplicateKodeMessage)],
+                ]);
+            }
+
+            throw $e;
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['data' => $type], 201);
@@ -130,6 +162,14 @@ class ArchiveFormBuilderController extends Controller implements HasMiddleware
         return redirect()
             ->route('elabel.dynamic.forms.index')
             ->with('success', "Jenis arsip {$type->nama} (v1) berhasil dibuat pada unit {$unit->kode}.");
+    }
+
+    private function isArchiveTypeCodeUniqueViolation(UniqueConstraintViolationException $e): bool
+    {
+        $message = strtolower($e->getMessage());
+
+        return str_contains($message, 'archive_types_kode_unique')
+            || str_contains($message, 'archive_types.kode');
     }
 
     public function publishVersion(PublishArchiveTypeVersionRequest $request, ArchiveType $type): RedirectResponse|JsonResponse
