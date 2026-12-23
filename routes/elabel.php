@@ -93,6 +93,21 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
         Route::post('items/{item}/exit', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'exitItem'])->whereNumber('item')->name('items.exit');
         Route::post('exits/{exit}/restore', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'restoreExit'])->whereNumber('exit')->name('exits.restore');
         Route::get('reports/activity', [\App\Http\Controllers\Elabel\Dynamic\ArchiveOperationsController::class, 'activityIndex'])->name('reports.activity');
+
+        // A6.1 · Berkas Kegiatan Manual (Tab Menu 04, sakelar & kesiapan skema independen dari A0–A5)
+        Route::middleware(['archive.feature:dossier', 'archive.schema:dossier'])->group(function () {
+            Route::get('dossiers', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'index'])->name('dossiers.index');
+            Route::post('dossiers', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'store'])->name('dossiers.store');
+            Route::get('dossiers/{dossier}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'show'])->whereNumber('dossier')->name('dossiers.show');
+            Route::patch('dossiers/{dossier}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'update'])->whereNumber('dossier')->name('dossiers.update');
+            Route::post('dossiers/{dossier}/entries', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'storeEntry'])->whereNumber('dossier')->name('dossiers.entries.store');
+            Route::patch('dossiers/{dossier}/entries/{entry}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'updateEntry'])->whereNumber(['dossier', 'entry'])->name('dossiers.entries.update');
+            Route::delete('dossiers/{dossier}/entries/{entry}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'destroyEntry'])->whereNumber(['dossier', 'entry'])->name('dossiers.entries.destroy');
+            Route::post('dossiers/{dossier}/entries/{entry}/link', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'linkItem'])->whereNumber(['dossier', 'entry'])->name('dossiers.entries.link');
+            Route::post('dossiers/{dossier}/entries/{entry}/unlink', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'unlinkItem'])->whereNumber(['dossier', 'entry'])->name('dossiers.entries.unlink');
+            Route::get('dossiers/{dossier}/search-items', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'searchItems'])->whereNumber('dossier')->name('dossiers.search-items');
+            Route::post('dossiers/{dossier}/close', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierController::class, 'close'])->whereNumber('dossier')->name('dossiers.close');
+        });
     });
 });
 

@@ -174,7 +174,8 @@ class ArchiveNavigation
                 'Seluruh Arsip',
                 'bi-collection',
                 'dynamic.catalog.index',
-                $request->routeIs('elabel.dynamic.catalog.*') && $request->query('digital') !== 'missing'
+                ($request->routeIs('elabel.dynamic.catalog.*') && $request->query('digital') !== 'missing')
+                    || $request->routeIs('elabel.dynamic.dossiers.*')
             );
         }
 

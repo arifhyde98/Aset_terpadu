@@ -82,6 +82,25 @@ class RestrictAdminArsip
         'elabel.dynamic.reports.activity',
     ];
 
+    /**
+     * Rute sub-fitur Berkas Kegiatan (A6.1) yang diizinkan untuk Admin Arsip saat A6.1 aktif.
+     *
+     * @var array<int, string>
+     */
+    private const ALLOWED_DOSSIER_ROUTES = [
+        'elabel.dynamic.dossiers.index',
+        'elabel.dynamic.dossiers.store',
+        'elabel.dynamic.dossiers.show',
+        'elabel.dynamic.dossiers.update',
+        'elabel.dynamic.dossiers.entries.store',
+        'elabel.dynamic.dossiers.entries.update',
+        'elabel.dynamic.dossiers.entries.destroy',
+        'elabel.dynamic.dossiers.entries.link',
+        'elabel.dynamic.dossiers.entries.unlink',
+        'elabel.dynamic.dossiers.search-items',
+        'elabel.dynamic.dossiers.close',
+    ];
+
     public function __construct(
         private ArchiveFeatureFlag $features,
         private ArchiveEventLogger $events
@@ -111,6 +130,10 @@ class RestrictAdminArsip
         }
 
         if ($this->features->isEnabled() && in_array($routeName, self::ALLOWED_ARCHIVE_ROUTES, true)) {
+            return $next($request);
+        }
+
+        if ($this->features->isDossierEnabled() && in_array($routeName, self::ALLOWED_DOSSIER_ROUTES, true)) {
             return $next($request);
         }
 

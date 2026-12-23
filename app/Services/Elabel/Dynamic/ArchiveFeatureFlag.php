@@ -66,4 +66,21 @@ class ArchiveFeatureFlag
     {
         return $this->isEnabled() && ! empty($this->pilotUnitIds());
     }
+
+    /**
+     * Apakah sub-fitur Berkas Kegiatan (A6.1) diaktifkan secara global.
+     * Independen dari pilot A0-A5 dan secara bawaan nonaktif.
+     */
+    public function isDossierEnabled(): bool
+    {
+        return $this->isEnabled() && (bool) config('archives.features.dossier', false);
+    }
+
+    /**
+     * Apakah sub-fitur Berkas Kegiatan (A6.1) aktif untuk unit pengelola tertentu.
+     */
+    public function isDossierUnitEnabled(?int $unitId): bool
+    {
+        return $this->isDossierEnabled() && $this->isUnitEnabled($unitId);
+    }
 }

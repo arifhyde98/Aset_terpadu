@@ -2,7 +2,7 @@
 
 **Tanggal:** 23 Desember 2026  
 **Acuan Commit Terakhir (sebelum dokumentasi penutupan ini):** `a63d705` (branch `main`, tersinkronisasi, working tree bersih)  
-**Status Operasional Production:** Skema A0–A5 terpasang (`55` migrasi `Ran`, `72` tabel), backup pra-migrasi terverifikasi, **pilot terbatas aktif pada Unit ID `1` (`BPKAD-BIDANG-ASET` — `BIDANG ASET`)**, UAT pilot masih berlangsung, dan **Paket A6 belum dimulai**.
+**Status Operasional Production:** Skema A0–A5 terpasang (`55` migrasi `Ran`, `72` tabel), backup pra-migrasi terverifikasi, **pilot terbatas aktif pada Unit ID `1` (`BPKAD-BIDANG-ASET` — `BIDANG ASET`)**, UAT operasional masih berlangsung. **Source code Paket A6.1 V4 (Berkas Kegiatan Manual) telah lulus audit independen & audit pasca-integrasi Codex dan terintegrasi**, sementara **migrasi database A6.1 dan aktivasi fitur (`ARSIP_BIDANG_DOSSIER_ENABLED=false`) masih pending** menunggu persetujuan pemilik sistem.
 
 ---
 
@@ -37,6 +37,7 @@ Seluruh laporan audit independen Codex tersimpan kronologis di repositori:
 - Audit ulang A5.1 B–D: [2026-12-23-audit-ulang-a5.1-bcd.md](audit/2026-12-23-audit-ulang-a5.1-bcd.md)
 - Audit Final A5.1 V2 (**LULUS**): [2026-12-23-audit-final-a5.1-v2.md](audit/2026-12-23-audit-final-a5.1-v2.md) — MySQL 8.0.46 arsip & eLABEL **117/117** (1.478 asersi), cache aktif **24/24** (351 asersi), SQLite terfokus **85/85** (1.266 asersi), Chrome headless desktop `1366px` & mobile `390px` lulus, tidak ada regresi tambahan dibanding baseline sebelum A0.
 - Audit Pasca-UAT Form Builder (**LULUS**): [2026-12-23-audit-pasca-uat-form-builder.md](audit/2026-12-23-audit-pasca-uat-form-builder.md) — SQLite terfokus **24/24** (335 asersi), cache aktif **24/24**, suite arsip + eLABEL **92/92** (1.342 asersi), Chrome headless `390px` & `1366px` lulus.
+- Audit Final A6.1 V4 (**LULUS** & audit pasca-integrasi **LULUS**): [2026-12-23-audit-final-a6.1-v4.md](audit/2026-12-23-audit-final-a6.1-v4.md) — MySQL 8.0.46 arsip & eLABEL **138/138** (2.158 asersi), cache aktif **14/14** (604 asersi), SQLite tanpa/dengan cache **14/14** (604 asersi), uji 2 koneksi MySQL `[200, 409]`, Chrome headless `390px` & `1366px` lulus, paritas integrasi **33/33** berkas terverifikasi.
 
 ---
 
@@ -84,13 +85,20 @@ Seluruh laporan audit independen Codex tersimpan kronologis di repositori:
 
 ---
 
-## 6. Rencana Tahap Berikutnya: Paket A6 (Berkas Kegiatan & Stock Opname)
+## 6. Rencana Tahap Berikutnya: Paket A6 (Dipecah Bertahap: A6.1, A6.2, A6.3)
 
-Mengacu pada [eksekusi-arsip-bidang.md](eksekusi-arsip-bidang.md) dan [desain-teknis-arsip-bidang.md](desain-teknis-arsip-bidang.md):
-- **Lingkup A6:**
-  - Penambahan tab **Berkas Kegiatan (Dossier)** pada Menu 04 (*Katalog Dokumen*) untuk mengelompokkan dokumen terkait satu kegiatan, memeriksa kelengkapan, dan menautkan referensi lintas dokumen sesuai izin (membatalkan relasi tidak menghapus dokumen sumber; rujukan katalog khusus tidak bocor ke `admin_arsip`).
-  - Penambahan tab **Stock Opname** pada Menu 11 (*Penyimpanan Fisik / Box*) dengan dukungan pindai QR, pencatatan hasil pemeriksaan (*lengkap, dipinjam, salah lokasi, rusak, tidak ditemukan*), serta penguncian hasil saat sesi pemeriksaan ditutup.
-  - Pengujian permanen `ArchiveDossierTest` dan `ArchiveInventoryTest` (skenario U08), plus regresi penuh A0–A5 dan katalog khusus.
+Mengacu pada keputusan arsitektur terbaru Pemilik Sistem (23 Desember 2026):
+- **Arsitektur Independen Arsip Bidang:** Modul Arsip Bidang merupakan modul independen dan universal untuk seluruh bidang. **Tidak ada** integrasi, referensi lintas katalog, kolom `special_source`/`special_id`, pencarian, maupun ketergantungan baru terhadap BPKB, Sertifikat Tanah, atau Surat Penyerahan. Seluruh dokumen Berkas Kegiatan bersumber eksklusif dari `archive_items`.
+- **Paket A6.1 — Berkas Kegiatan Manual *(V4 Lulus Audit Independen & Pasca-Integrasi Codex; Source Code Terintegrasi; Migrasi & Aktivasi Production Masih Pending)*:**
+  - Tab **Berkas Kegiatan** pada Menu 04 (`elabel.dynamic.catalog.index`) di balik sakelar independen `ARSIP_BIDANG_DOSSIER_ENABLED=false` dan kesiapan skema `archive.schema:dossier` (`archive_dossiers`, `archive_dossier_entries`).
+  - Pengelolaan persyaratan wajib/opsional, penautan/pelepasan dokumen `archive_items` tanpa menghapus sumber, pencegahan duplikasi, kewajiban `lock_version` ketat, progres kelengkapan terlindungi izin metadata, riwayat aktivitas tersaring (Menu 28 & detail), dan penutupan berkas terkunci (`ArchiveDossierTest`, 14 tes / 604 asersi).
+  - Laporan audit final tersimpan di [2026-12-23-audit-final-a6.1-v4.md](audit/2026-12-23-audit-final-a6.1-v4.md).
+- **Backlog Terjadwal Sebelum Stock Opname (A6.3):**
+  - **BACKLOG-01:** Verifikasi dan perbaikan cetak QR Label Box mandiri milik Arsip Bidang.
+  - **BACKLOG-02:** Verifikasi dan perbaikan potensi kebocoran hitungan dokumen sensitif pada daftar box dan cetak label.
+- **Tahap Berikutnya (Di Luar Lingkup A6.1):**
+  - **A6.2:** Templat Berkas Kegiatan.
+  - **A6.3:** Stock Opname (setelah BACKLOG-01 dan BACKLOG-02 diselesaikan).
 - **Pembagian Peran Kerja:**
   - **AGY:** Pelaksana implementasi, pengujian terisolasi, penyusunan patch, dan pembaruan dokumentasi.
   - **Codex:** Penyusun rancangan, pemeriksa kode, auditor independen, dan verifikator regresi/keamanan.

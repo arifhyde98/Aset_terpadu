@@ -59,6 +59,10 @@ class AppServiceProvider extends ServiceProvider
             \App\Models\Elabel\Dynamic\ArchiveItem::class,
             \App\Policies\Elabel\Dynamic\ArchiveItemPolicy::class
         );
+        \Illuminate\Support\Facades\Gate::policy(
+            \App\Models\Elabel\Dynamic\ArchiveDossier::class,
+            \App\Policies\Elabel\Dynamic\ArchiveDossierPolicy::class
+        );
 
         \Illuminate\Support\Facades\View::composer('layouts.app', function ($view) {
             $navigation = app(\App\Services\Elabel\ArchiveNavigation::class);

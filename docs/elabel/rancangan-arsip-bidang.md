@@ -23,7 +23,9 @@
 
 ## Keputusan lingkup
 
-- Arsip Bidang melanjutkan modul Arsip Dinamis di SIPAT Terpadu. Pintu masuknya berada di menu Manajemen Arsip.
+- Arsip Bidang melanjutkan modul Arsip Dinamis di SIPAT Terpadu sebagai **modul independen dan universal untuk seluruh bidang**. Pintu masuknya berada di menu Manajemen Arsip.
+- **Keputusan arsitektur terbaru pemilik sistem (23 Des 2026):** Tidak ada integrasi, referensi lintas katalog, pencarian, statistik, maupun ketergantungan baru terhadap **BPKB, Sertifikat Tanah, dan Surat Penyerahan** (termasuk pada Berkas Kegiatan A6.1 yang bersumber eksklusif dari `archive_items`). Ketiga arsip lama tetap utuh dan terpisah untuk penataan modul masing-masing pada pekerjaan terpisah.
+- Paket A6 dipecah bertahap: **A6.1** (Berkas Kegiatan Manual — V4 lulus audit & source code terintegrasi; migrasi & aktivasi pending), **A6.2** (Templat Berkas Kegiatan), dan **A6.3** (Stock Opname, didahului **BACKLOG-01** & **BACKLOG-02**).
 - Pengguna awal berada di Bidang Aset. Struktur data harus bisa menampung bidang lain dalam satu SKPD.
 - Admin Aset tetap dapat mengelola arsip. Tambahkan peran khusus Admin Arsip.
 - Sistem mendukung arsip fisik, dokumen elektronik, serta dokumen yang memiliki kedua bentuk.

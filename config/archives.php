@@ -29,6 +29,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Sakelar Sub-Fitur Arsip Bidang (Independen dari Pilot A0-A5)
+    |--------------------------------------------------------------------------
+    |
+    | Sub-fitur lanjutan seperti Berkas Kegiatan (A6.1) secara bawaan nonaktif
+    | sehingga dapat diaktifkan bertahap tanpa mengganggu operasional A0-A5.
+    */
+    'features' => [
+        'dossier' => filter_var(env('ARSIP_BIDANG_DOSSIER_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Batas Sistem Penyimpanan & Unggahan Arsip Dinamis
     |--------------------------------------------------------------------------
     */

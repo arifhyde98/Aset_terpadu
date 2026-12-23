@@ -25,23 +25,35 @@ class EnsureArchiveSchemaReady
         if (! $this->featureFlag->isEnabled()) {
             return $next($request);
         }
-        $missing = $stage === 'preparation'
-            ? $this->readiness->missingForPreparation()
-            : $this->readiness->missingForOperation();
+        $missing = match ($stage) {
+            'preparation' => $this->readiness->missingForPreparation(),
+            'dossier' => array_values(array_unique(array_merge(
+                $this->readiness->missingForOperation(),
+                $this->readiness->missingForDossier()
+            ))),
+            default => $this->readiness->missingForOperation(),
+        };
 
         if (empty($missing)) {
             return $next($request);
         }
 
-        $message = $stage === 'preparation'
-            ? 'Struktur database persiapan Unit Pengelola Arsip (A2) belum tersedia. Jalankan migrasi yang diperlukan terlebih dahulu.'
-            : 'Struktur database operasional Arsip Bidang (A2–A5) belum lengkap sehingga aktivasi atau operasi ini belum dapat dijalankan.';
+        $message = match ($stage) {
+            'preparation' => 'Struktur database persiapan Unit Pengelola Arsip (A2) belum tersedia. Jalankan migrasi yang diperlukan terlebih dahulu.',
+            'dossier' => 'Struktur database Berkas Kegiatan (A6.1) belum tersedia. Jalankan migrasi A6.1 terlebih dahulu sebelum menggunakan fitur ini.',
+            default => 'Struktur database operasional Arsip Bidang (A2–A5) belum lengkap sehingga aktivasi atau operasi ini belum dapat dijalankan.',
+        };
 
         if ($request->expectsJson()) {
             return response()->json([
                 'message' => $message,
                 'missing' => $missing,
             ], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        // Untuk tahap A6.1, arahkan kembali ke katalog dokumen A0-A5 bila operasional A0-A5 sudah siap
+        if ($stage === 'dossier' && $this->readiness->isOperationalReady()) {
+            return redirect()->route('elabel.dynamic.catalog.index')->with('error', $message);
         }
 
         // Hindari redirect loop atau 500 bila persiapan unit juga belum tersedia

@@ -78,6 +78,45 @@ class ArchiveSchemaReadiness
     ];
 
     /**
+     * Tabel dan kolom khusus sub-fitur Berkas Kegiatan (A6.1).
+     * Dipisahkan dari prasyarat A0-A5 agar ketiadaan skema A6.1 tidak mengganggu A0-A5.
+     *
+     * @var array<int, string>
+     */
+    public const DOSSIER_TABLES = [
+        'archive_dossiers',
+        'archive_dossier_entries',
+    ];
+
+    /**
+     * @var array<string, array<int, string>>
+     */
+    public const DOSSIER_COLUMNS = [
+        'archive_dossiers' => [
+            'unit_id',
+            'kode',
+            'nama',
+            'tahun',
+            'keterangan',
+            'responsible_user_id',
+            'status',
+            'access_level',
+            'created_by',
+            'closed_by',
+            'closed_at',
+            'lock_version',
+        ],
+        'archive_dossier_entries' => [
+            'dossier_id',
+            'archive_item_id',
+            'expected_label',
+            'required',
+            'sort_order',
+            'created_by',
+        ],
+    ];
+
+    /**
      * Memoisasi request-scoped untuk menghindari pengulangan kueri skema
      * dalam satu permintaan HTTP (tidak pernah di-cache secara permanen).
      *
@@ -159,6 +198,51 @@ class ArchiveSchemaReadiness
     public function isOperationalReady(): bool
     {
         return empty($this->missingForOperation());
+    }
+
+    /**
+     * Daftar tabel atau kolom Berkas Kegiatan (A6.1) yang belum tersedia.
+     *
+     * @return array<int, string>
+     */
+    public function missingForDossier(): array
+    {
+        $this->ensureFreshForCurrentRequest();
+
+        if (array_key_exists('missing_dossier', $this->memoized)) {
+            return $this->memoized['missing_dossier'];
+        }
+
+        $tables = $this->currentTables();
+        $missing = [];
+
+        foreach (self::DOSSIER_TABLES as $table) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+            }
+        }
+
+        foreach (self::DOSSIER_COLUMNS as $table => $columns) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+
+                continue;
+            }
+
+            $existingColumns = array_flip(Schema::getColumnListing($table));
+            foreach ($columns as $column) {
+                if (! isset($existingColumns[$column])) {
+                    $missing[] = "{$table}.{$column}";
+                }
+            }
+        }
+
+        return $this->memoized['missing_dossier'] = array_values(array_unique($missing));
+    }
+
+    public function isDossierReady(): bool
+    {
+        return $this->isOperationalReady() && empty($this->missingForDossier());
     }
 
     public function flushMemoized(): void

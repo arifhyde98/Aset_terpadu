@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Elabel\Dynamic;
 use App\Http\Controllers\Controller;
 use App\Models\Elabel\Dynamic\ArchiveAttachment;
 use App\Models\Elabel\Dynamic\ArchiveBox;
+use App\Models\Elabel\Dynamic\ArchiveDossier;
 use App\Models\Elabel\Dynamic\ArchiveEvent;
 use App\Models\Elabel\Dynamic\ArchiveExit;
 use App\Models\Elabel\Dynamic\ArchiveItem;
@@ -398,6 +399,20 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
                             ->whereIn('subject_id', $hiddenExitIds);
                     });
                 }
+
+                // Saring event ArchiveDossier yang merujuk dokumen sensitif tersembunyi (aman terhadap SQL NULL)
+                $q->where(static function ($sub) use ($hiddenItemIds): void {
+                    $sub->where('subject_type', '!=', ArchiveDossier::class)
+                        ->orWhere(static function ($dossierQ) use ($hiddenItemIds): void {
+                            $dossierQ->where(static function ($newQ) use ($hiddenItemIds): void {
+                                $newQ->whereNull('new_data->archive_item_id')
+                                    ->orWhereNotIn('new_data->archive_item_id', $hiddenItemIds);
+                            })->where(static function ($oldQ) use ($hiddenItemIds): void {
+                                $oldQ->whereNull('old_data->archive_item_id')
+                                    ->orWhereNotIn('old_data->archive_item_id', $hiddenItemIds);
+                            });
+                        });
+                });
             });
         }
 

@@ -16,9 +16,11 @@ use App\Models\Opd;
 use App\Models\User;
 use App\Services\Elabel\Dynamic\ArchiveCatalogQuery;
 use App\Services\Elabel\Dynamic\ArchiveEventLogger;
+use App\Services\Elabel\Dynamic\ArchiveFeatureFlag;
 use App\Services\Elabel\Dynamic\ArchiveFileService;
 use App\Services\Elabel\Dynamic\ArchiveGrantService;
 use App\Services\Elabel\Dynamic\ArchiveRegistrationService;
+use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,7 +42,9 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         private ArchiveRegistrationService $registration,
         private ArchiveFileService $files,
         private ArchiveGrantService $grants,
-        private ArchiveEventLogger $events
+        private ArchiveEventLogger $events,
+        private ArchiveFeatureFlag $features,
+        private ArchiveSchemaReadiness $schemaReadiness
     ) {}
 
     public static function middleware(): array
@@ -85,6 +89,8 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         }
 
         $types = ArchiveType::forUnit($unit->id)->active()->orderBy('nama')->get();
+        $dossierEnabled = $this->features->isDossierUnitEnabled((int) $unit->id)
+            && $this->schemaReadiness->isDossierReady();
 
         return view('elabel.dynamic.catalog.index', [
             'unit' => $unit,
@@ -92,6 +98,7 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             'types' => $types,
             'filters' => $filters,
             'catalogQuery' => $this->catalog,
+            'dossierEnabled' => $dossierEnabled,
         ]);
     }
 
