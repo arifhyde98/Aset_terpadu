@@ -38,6 +38,7 @@ return [
     'features' => [
         'dossier' => filter_var(env('ARSIP_BIDANG_DOSSIER_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'dossier_template' => filter_var(env('ARSIP_BIDANG_DOSSIER_TEMPLATE_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'inventory' => filter_var(env('ARSIP_BIDANG_INVENTORY_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     /*

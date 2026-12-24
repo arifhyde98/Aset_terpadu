@@ -36,6 +36,10 @@ class EnsureArchiveSchemaReady
                 $this->readiness->missingForDossier(),
                 $this->readiness->missingForDossierTemplate()
             ))),
+            'inventory' => array_values(array_unique(array_merge(
+                $this->readiness->missingForOperation(),
+                $this->readiness->missingForInventory()
+            ))),
             default => $this->readiness->missingForOperation(),
         };
 
@@ -47,6 +51,7 @@ class EnsureArchiveSchemaReady
             'preparation' => 'Struktur database persiapan Unit Pengelola Arsip (A2) belum tersedia. Jalankan migrasi yang diperlukan terlebih dahulu.',
             'dossier' => 'Struktur database Berkas Kegiatan (A6.1) belum tersedia. Jalankan migrasi A6.1 terlebih dahulu sebelum menggunakan fitur ini.',
             'dossier_template' => 'Struktur database Templat Berkas Kegiatan (A6.2) belum tersedia. Jalankan migrasi A6.2 terlebih dahulu sebelum menggunakan fitur ini.',
+            'inventory' => 'Struktur database Stock Opname (A6.3) belum tersedia. Jalankan migrasi A6.3 terlebih dahulu sebelum menggunakan fitur ini.',
             default => 'Struktur database operasional Arsip Bidang (A2–A5) belum lengkap sehingga aktivasi atau operasi ini belum dapat dijalankan.',
         };
 
@@ -55,6 +60,11 @@ class EnsureArchiveSchemaReady
                 'message' => $message,
                 'missing' => $missing,
             ], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        // Untuk tahap A6.3, arahkan kembali ke Manajemen Box bila operasional A0-A5 sudah siap
+        if ($stage === 'inventory' && $this->readiness->isOperationalReady()) {
+            return redirect()->route('elabel.dynamic.unit-boxes.index')->with('error', $message);
         }
 
         // Untuk tahap A6.2, arahkan kembali ke daftar Berkas Kegiatan bila skema A6.1 sudah siap

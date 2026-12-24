@@ -152,6 +152,58 @@ class ArchiveSchemaReadiness
     ];
 
     /**
+     * Tabel dan kolom khusus sub-fitur Stock Opname (A6.3).
+     * Dipisahkan dari prasyarat A0-A6.2 agar ketiadaan skema A6.3 tidak mengganggu modul sebelumnya.
+     *
+     * @var array<int, string>
+     */
+    public const INVENTORY_TABLES = [
+        'archive_inventories',
+        'archive_inventory_lines',
+    ];
+
+    /**
+     * @var array<string, array<int, string>>
+     */
+    public const INVENTORY_COLUMNS = [
+        'archive_inventories' => [
+            'unit_id',
+            'archive_box_id',
+            'kode',
+            'state',
+            'active_box_id',
+            'expected_box_snapshot',
+            'notes',
+            'closing_notes',
+            'box_drift_acknowledged_at',
+            'box_drift_acknowledged_by',
+            'box_drift_reviewed_item_ids',
+            'scope_reviews',
+            'started_by',
+            'started_at',
+            'closed_by',
+            'closed_at',
+            'lock_version',
+        ],
+        'archive_inventory_lines' => [
+            'inventory_id',
+            'archive_item_id',
+            'line_type',
+            'expected_location',
+            'result',
+            'notes',
+            'actual_box_id',
+            'actual_location_note',
+            'active_loan_id',
+            'observed_at',
+            'actor_id',
+            'review_acknowledged_at',
+            'reviewed_state',
+            'result_history',
+        ],
+    ];
+
+    /**
      * Memoisasi request-scoped untuk menghindari pengulangan kueri skema
      * dalam satu permintaan HTTP (tidak pernah di-cache secara permanen).
      *
@@ -323,6 +375,51 @@ class ArchiveSchemaReadiness
     public function isDossierTemplateReady(): bool
     {
         return $this->isDossierReady() && empty($this->missingForDossierTemplate());
+    }
+
+    /**
+     * Daftar tabel atau kolom Stock Opname (A6.3) yang belum tersedia.
+     *
+     * @return array<int, string>
+     */
+    public function missingForInventory(): array
+    {
+        $this->ensureFreshForCurrentRequest();
+
+        if (array_key_exists('missing_inventory', $this->memoized)) {
+            return $this->memoized['missing_inventory'];
+        }
+
+        $tables = $this->currentTables();
+        $missing = [];
+
+        foreach (self::INVENTORY_TABLES as $table) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+            }
+        }
+
+        foreach (self::INVENTORY_COLUMNS as $table => $columns) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+
+                continue;
+            }
+
+            $existingColumns = array_flip(Schema::getColumnListing($table));
+            foreach ($columns as $column) {
+                if (! isset($existingColumns[$column])) {
+                    $missing[] = "{$table}.{$column}";
+                }
+            }
+        }
+
+        return $this->memoized['missing_inventory'] = array_values(array_unique($missing));
+    }
+
+    public function isInventoryReady(): bool
+    {
+        return $this->isOperationalReady() && empty($this->missingForInventory());
     }
 
     public function flushMemoized(): void

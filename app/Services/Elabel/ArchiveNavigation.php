@@ -249,7 +249,7 @@ class ArchiveNavigation
         if ($context['feature_enabled']) {
             $links[] = $this->link('Manajemen Ruangan', 'bi-door-open', 'dynamic.rooms.index', $request->routeIs('elabel.dynamic.rooms.*'));
             $links[] = $this->link('Manajemen Rak', 'bi-bookshelf', 'dynamic.racks.index', $request->routeIs('elabel.dynamic.racks.*'));
-            $links[] = $this->link('Box Arsip Unit', 'bi-box-seam', 'dynamic.unit-boxes.index', $request->routeIs('elabel.dynamic.unit-boxes.*'));
+            $links[] = $this->link('Box Arsip Unit', 'bi-box-seam', 'dynamic.unit-boxes.index', $request->routeIs('elabel.dynamic.unit-boxes.*', 'elabel.dynamic.inventories.*'));
         }
 
         if ($context['can_access_special']) {

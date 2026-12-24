@@ -119,6 +119,19 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
             Route::patch('dossier-templates/{template}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierTemplateController::class, 'update'])->whereNumber('template')->name('dossier-templates.update');
             Route::post('dossier-templates/{template}/deactivate', [\App\Http\Controllers\Elabel\Dynamic\ArchiveDossierTemplateController::class, 'deactivate'])->whereNumber('template')->name('dossier-templates.deactivate');
         });
+
+        // Paket A6.3: Stock Opname Arsip Bidang (Tab Menu 11 Manajemen Box, sakelar & skema independen)
+        Route::middleware(['archive.feature:inventory', 'archive.schema:inventory', 'archive.unit:required'])->group(function () {
+            Route::get('inventories', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'index'])->name('inventories.index');
+            Route::post('inventories/resolve-box', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'resolveBox'])->name('inventories.resolve-box');
+            Route::post('inventories', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'store'])->name('inventories.store');
+            Route::get('inventories/{inventory}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'show'])->whereNumber('inventory')->name('inventories.show');
+            Route::put('inventories/{inventory}/lines/{item}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'updateLine'])->whereNumber(['inventory', 'item'])->name('inventories.lines.update');
+            Route::post('inventories/{inventory}/unexpected-found', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'recordUnexpectedFound'])->whereNumber('inventory')->name('inventories.unexpected-found');
+            Route::get('inventories/{inventory}/search-misplaced', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'searchMisplaced'])->whereNumber('inventory')->name('inventories.search-misplaced');
+            Route::post('inventories/{inventory}/acknowledge-box-drift', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'acknowledgeBoxDrift'])->whereNumber('inventory')->name('inventories.acknowledge-box-drift');
+            Route::post('inventories/{inventory}/close', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'close'])->whereNumber('inventory')->name('inventories.close');
+        });
     });
 });
 

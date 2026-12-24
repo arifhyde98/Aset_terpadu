@@ -14,7 +14,9 @@ use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Services\Elabel\Dynamic\ArchiveBoxQuery;
 use App\Services\Elabel\Dynamic\ArchiveEventLogger;
+use App\Services\Elabel\Dynamic\ArchiveFeatureFlag;
 use App\Services\Elabel\Dynamic\ArchiveQrCodeService;
+use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use App\Services\Elabel\Dynamic\ArchiveStorageService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -164,6 +166,8 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             ->get();
         $boxes = $this->boxQuery->forUnitWithVisibleCount($request->user(), $unit, [], 'id_desc');
         $setting = $this->storage->getSettingsForUnit($unit);
+        $inventoryTabAvailable = app(ArchiveFeatureFlag::class)->isInventoryUnitEnabled($unit->id)
+            && app(ArchiveSchemaReadiness::class)->isInventoryReady();
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -172,7 +176,7 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             ]);
         }
 
-        return view('elabel.dynamic.locations.boxes', compact('unit', 'types', 'racks', 'boxes', 'setting'));
+        return view('elabel.dynamic.locations.boxes', compact('unit', 'types', 'racks', 'boxes', 'setting', 'inventoryTabAvailable'));
     }
 
     public function boxesStore(Request $request): RedirectResponse|JsonResponse

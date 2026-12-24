@@ -116,6 +116,23 @@ class RestrictAdminArsip
         'elabel.dynamic.dossier-templates.deactivate',
     ];
 
+    /**
+     * Rute sub-fitur Stock Opname (A6.3) yang diizinkan untuk Admin Arsip saat A6.3 aktif.
+     *
+     * @var array<int, string>
+     */
+    private const ALLOWED_INVENTORY_ROUTES = [
+        'elabel.dynamic.inventories.index',
+        'elabel.dynamic.inventories.resolve-box',
+        'elabel.dynamic.inventories.store',
+        'elabel.dynamic.inventories.show',
+        'elabel.dynamic.inventories.lines.update',
+        'elabel.dynamic.inventories.unexpected-found',
+        'elabel.dynamic.inventories.search-misplaced',
+        'elabel.dynamic.inventories.acknowledge-box-drift',
+        'elabel.dynamic.inventories.close',
+    ];
+
     public function __construct(
         private ArchiveFeatureFlag $features,
         private ArchiveEventLogger $events
@@ -153,6 +170,10 @@ class RestrictAdminArsip
         }
 
         if ($this->features->isDossierTemplateEnabled() && in_array($routeName, self::ALLOWED_DOSSIER_TEMPLATE_ROUTES, true)) {
+            return $next($request);
+        }
+
+        if ($this->features->isInventoryEnabled() && in_array($routeName, self::ALLOWED_INVENTORY_ROUTES, true)) {
             return $next($request);
         }
 

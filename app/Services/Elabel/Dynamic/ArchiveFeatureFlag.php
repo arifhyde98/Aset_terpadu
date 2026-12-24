@@ -100,4 +100,21 @@ class ArchiveFeatureFlag
     {
         return $this->isDossierTemplateEnabled() && $this->isUnitEnabled($unitId);
     }
+
+    /**
+     * Apakah sub-fitur Stock Opname (A6.3) diaktifkan secara global.
+     * Independen dari Berkas Kegiatan dan secara bawaan nonaktif.
+     */
+    public function isInventoryEnabled(): bool
+    {
+        return $this->isEnabled() && (bool) config('archives.features.inventory', false);
+    }
+
+    /**
+     * Apakah sub-fitur Stock Opname (A6.3) aktif untuk unit pengelola tertentu.
+     */
+    public function isInventoryUnitEnabled(?int $unitId): bool
+    {
+        return $this->isInventoryEnabled() && $this->isUnitEnabled($unitId);
+    }
 }

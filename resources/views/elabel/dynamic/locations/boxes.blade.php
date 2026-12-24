@@ -12,6 +12,21 @@
         </a>
     </div>
 
+    @if($inventoryTabAvailable ?? false)
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <a class="nav-link active fw-semibold" aria-current="page" href="{{ route('elabel.dynamic.unit-boxes.index') }}">
+                    <i class="bi bi-box-seam me-1"></i>Daftar Box
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link fw-semibold" href="{{ route('elabel.dynamic.inventories.index') }}">
+                    <i class="bi bi-clipboard2-check me-1"></i>Stock Opname
+                </a>
+            </li>
+        </ul>
+    @endif
+
     <div class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-4 p-3 mb-3 small">
         <i class="bi bi-shield-check me-1"></i>
         Kolom <strong>Dokumen dalam Izin Anda</strong> hanya menampilkan jumlah dokumen yang berhak Anda lihat sesuai kewenangan metadata. Validasi batas penyimpanan fisik saat registrasi atau pemindahan tetap memperhitungkan seluruh isi aktual box di server.

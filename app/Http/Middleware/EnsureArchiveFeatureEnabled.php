@@ -21,6 +21,7 @@ class EnsureArchiveFeatureEnabled
         $enabled = match ($feature) {
             'dossier' => $this->features->isDossierEnabled(),
             'dossier_template' => $this->features->isDossierTemplateEnabled(),
+            'inventory' => $this->features->isInventoryEnabled(),
             default => $this->features->isEnabled(),
         };
 
@@ -30,6 +31,7 @@ class EnsureArchiveFeatureEnabled
                     'message' => match ($feature) {
                         'dossier' => 'Fitur Berkas Kegiatan Arsip Bidang belum diaktifkan.',
                         'dossier_template' => 'Fitur Templat Berkas Kegiatan Arsip Bidang belum diaktifkan.',
+                        'inventory' => 'Fitur Stock Opname Arsip Bidang belum diaktifkan.',
                         default => 'Fitur Manajemen Arsip Bidang belum diaktifkan.',
                     },
                 ], Response::HTTP_NOT_FOUND);

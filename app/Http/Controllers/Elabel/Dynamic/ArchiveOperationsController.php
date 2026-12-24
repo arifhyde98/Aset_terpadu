@@ -8,6 +8,7 @@ use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveDossier;
 use App\Models\Elabel\Dynamic\ArchiveEvent;
 use App\Models\Elabel\Dynamic\ArchiveExit;
+use App\Models\Elabel\Dynamic\ArchiveInventory;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveLoan;
 use App\Models\Elabel\Dynamic\ArchiveMovement;
@@ -400,11 +401,11 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
                     });
                 }
 
-                // Saring event ArchiveDossier yang merujuk dokumen sensitif tersembunyi (aman terhadap SQL NULL)
+                // Saring event ArchiveDossier & ArchiveInventory yang merujuk dokumen sensitif tersembunyi (aman terhadap SQL NULL)
                 $q->where(static function ($sub) use ($hiddenItemIds): void {
-                    $sub->where('subject_type', '!=', ArchiveDossier::class)
-                        ->orWhere(static function ($dossierQ) use ($hiddenItemIds): void {
-                            $dossierQ->where(static function ($newQ) use ($hiddenItemIds): void {
+                    $sub->whereNotIn('subject_type', [ArchiveDossier::class, ArchiveInventory::class])
+                        ->orWhere(static function ($scopedQ) use ($hiddenItemIds): void {
+                            $scopedQ->where(static function ($newQ) use ($hiddenItemIds): void {
                                 $newQ->whereNull('new_data->archive_item_id')
                                     ->orWhereNotIn('new_data->archive_item_id', $hiddenItemIds);
                             })->where(static function ($oldQ) use ($hiddenItemIds): void {
