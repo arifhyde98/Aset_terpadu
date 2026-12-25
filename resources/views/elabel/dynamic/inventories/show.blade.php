@@ -442,7 +442,7 @@
                         </div>
 
                         <div class="mb-3">
-                            <div id="recordLineWarning" class="alert alert-warning small d-none" role="alert"></div>
+                            <div id="recordLineWarning" class="bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-3 p-2 mb-2 small d-none" role="status" aria-live="polite"></div>
                             <label for="recordLineResult" class="form-label small fw-semibold">Status Hasil Pemeriksaan</label>
                             <select id="recordLineResult" name="result" class="form-select form-select-sm" required>
                                 <option value="" disabled>Pilih hasil setelah pemeriksaan ulang</option>
@@ -564,14 +564,17 @@ document.addEventListener('DOMContentLoaded', function () {
             recordForm.action = btn.dataset.action || '';
             document.getElementById('recordLineToken').value = btn.dataset.reviewToken || '';
             const warning = document.getElementById('recordLineWarning');
-            warning.textContent = btn.dataset.warning || '';
-            warning.classList.toggle('d-none', !warning.textContent);
+            const warningText = btn.dataset.warning || '';
+            if (warning) {
+                warning.textContent = warningText;
+                warning.classList.toggle('d-none', !warningText);
+            }
             if (docTitleEl) docTitleEl.textContent = btn.dataset.docTitle || '-';
             if (docMetaEl) docMetaEl.textContent = btn.dataset.docMeta || '-';
             currentHasLoan = btn.dataset.hasActiveLoan === '1';
             if (resultSel) {
                 const existing = btn.dataset.result || 'belum_diperiksa';
-                resultSel.value = warning.textContent ? '' : (existing === 'belum_diperiksa' ? 'lengkap' : existing);
+                resultSel.value = warningText ? '' : (existing === 'belum_diperiksa' ? 'lengkap' : existing);
             }
             if (notesIn) notesIn.value = btn.dataset.notes || '';
             if (actualBoxSel) actualBoxSel.value = btn.dataset.actualBoxId || '';

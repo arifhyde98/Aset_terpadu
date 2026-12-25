@@ -856,4 +856,23 @@ class ArchiveInventoryTest extends TestCase
         $form['lock_version'] = 2;
         $this->putJson($line, $form)->assertStatus(409);
     }
+
+    public function test_open_inventory_page_renders_record_line_warning_without_alert_class(): void
+    {
+        [, $a, , $make, $name] = $this->inventoryScenario();
+        $make('SO-WARN');
+        $id = $this->postJson(route($name.'store'), ['archive_box_id' => $a->id])->assertCreated()->json('data.id');
+
+        $this->flushHeaders();
+        $response = $this->get(route($name.'show', $id))->assertOk();
+        $html = $response->getContent();
+
+        $this->assertMatchesRegularExpression('/<[^>]*\bid="recordLineWarning"[^>]*>/', $html);
+        preg_match('/<[^>]*\bid="recordLineWarning"[^>]*>/', $html, $matches);
+        $this->assertNotEmpty($matches);
+
+        if (preg_match('/\bclass="([^"]*)"/', $matches[0], $classMatch)) {
+            $this->assertDoesNotMatchRegularExpression('/(?:^|\s)alert(?:\s|$)/', $classMatch[1]);
+        }
+    }
 }
