@@ -10,7 +10,7 @@
 
 ## 1. Posisi Git & Jaminan Keamanan `main` / Production
 
-- **Branch Pengembangan Lokal:** `dev/neon-hydrogen-arsip-bidang` *(lokal saja, TIDAK pernah di-push ke `origin/main`)*
+- **Branch Pengembangan Lokal:** `dev/neon-hydrogen-a6.3.1-a7` *(lokal saja, TIDAK pernah di-push ke `origin/main`)*
 - **Baseline `main` & `origin/main`:** `4d5e943` *(100% utuh, tidak tersentuh)*
 - **Commit Fitur Terakhir Sebelum Dokumen Ini:** `65f4c78` (**11 commit atomik**, `46` berkas berubah, `+7.177 / -16` baris)
 - **Isolasi Modul Khusus & Lama:** **0 baris berubah** pada SIPAT, eRANDIS, Bangunan, Katalog BPKB, Katalog Sertifikat Tanah, dan Surat Penyerahan (terverifikasi `git diff main..HEAD` = `0`).
@@ -21,7 +21,7 @@
 
 ---
 
-## 2. Daftar Commit Kronologis (`main..dev/neon-hydrogen-arsip-bidang`)
+## 2. Daftar Commit Kronologis (`main..dev/neon-hydrogen-a6.3.1-a7`)
 
 | No | Commit | Paket | Ringkasan Perubahan |
 |---|---|---|---|
@@ -55,10 +55,10 @@
 
 ## 4. Instruksi Audit & Tindak Lanjut untuk Direktur CGPT
 
-Mohon Direktur CGPT melakukan audit independen terhadap branch `dev/neon-hydrogen-arsip-bidang`:
+Mohon Direktur CGPT melakukan audit independen terhadap branch `dev/neon-hydrogen-a6.3.1-a7`:
 1. **Inspeksi Diff & Isolasi:**
-   - `git log --oneline main..dev/neon-hydrogen-arsip-bidang`
-   - `git diff --stat main..dev/neon-hydrogen-arsip-bidang`
+   - `git log --oneline main..dev/neon-hydrogen-a6.3.1-a7`
+   - `git diff --stat main..dev/neon-hydrogen-a6.3.1-a7`
    - Periksa 4 laporan audit detail di `docs/elabel/audit/2026-12-25-audit-a6.3.1-neon.md`, `a7.1`, `a7.2`, dan `a7.3`.
 2. **Fokus Audit Kritis yang Disarankan:**
    - Privasi dokumen sensitif pada baris batch (`ArchiveBatchQuery::canViewRowDetails`), daftar kandidat Upload Massal (`uploadsIndex`), ekspor privat (`ArchiveExportService`), dan 3 laporan Menu 25–27 (`ArchiveReportQuery`).
@@ -69,5 +69,5 @@ Mohon Direktur CGPT melakukan audit independen terhadap branch `dev/neon-hydroge
    - Penerimaan UAT operasional petugas lapangan, kamera perangkat fisik (A6.3), dan printer fisik (BACKLOG-01) tetap terpisah.
    - Pembaruan `AI_HANDOVER.md` & `PROJECT_MASTER.md` disarankan dilakukan setelah Direktur CGPT menyetujui integrasi ke `main`.
 4. **Langkah Setelah Lulus Audit Direktur CGPT:**
-   - Integrasi/merge `dev/neon-hydrogen-arsip-bidang` → `main` atas persetujuan Pemilik Sistem, backup DB production, jalankan migrasi `2026_12_25_000001_create_archive_batches_tables.php`, aktifkan bertahap `ARSIP_BIDANG_BATCH_ENABLED` & `ARSIP_BIDANG_REPORTS_ENABLED` untuk pilot Unit 1.
+   - Integrasi/merge `dev/neon-hydrogen-a6.3.1-a7` → `main` atas persetujuan Pemilik Sistem, backup DB production, jalankan migrasi `2026_12_25_000001_create_archive_batches_tables.php`, aktifkan bertahap `ARSIP_BIDANG_BATCH_ENABLED` & `ARSIP_BIDANG_REPORTS_ENABLED` untuk pilot Unit 1.
    - Lanjutkan pengembangan **Paket A8 (Aturan Retensi di Master Jenis Arsip & Tinjauan Retensi di Rekapitulasi Arsip)** dan **Paket A9 (Uji Penerimaan Kantor & Simulasi Perluasan Bidang Kedua)**.
