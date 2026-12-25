@@ -163,6 +163,19 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
             Route::get('reports/loans', [\App\Http\Controllers\Elabel\Dynamic\ArchiveReportController::class, 'loans'])->name('reports.loans');
             Route::get('reports/loans/export', [\App\Http\Controllers\Elabel\Dynamic\ArchiveReportController::class, 'loansExport'])->name('reports.loans.export');
         });
+
+        // Paket A8: Retensi & Tinjauan Penyusutan Arsip (JRA)
+        Route::middleware(['archive.feature:retention', 'archive.schema:retention', 'archive.unit:required'])->group(function () {
+            Route::get('retention-rules', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'rulesIndex'])->name('retention-rules.index');
+            Route::post('retention-rules', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'storeRule'])->name('retention-rules.store');
+            Route::post('retention-rules/{rule}/approve', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'approveRule'])->whereNumber('rule')->name('retention-rules.approve');
+            Route::get('retention-reviews', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'reviewsIndex'])->name('retention-reviews.index');
+            Route::post('retention-reviews/evaluate', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'evaluate'])->name('retention-reviews.evaluate');
+            Route::post('retention-reviews/{review}/hold', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'hold'])->whereNumber('review')->name('retention-reviews.hold');
+            Route::post('retention-reviews/{review}/release-hold', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'releaseHold'])->whereNumber('review')->name('retention-reviews.release-hold');
+            Route::post('retention-reviews/{review}/decision', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'decision'])->whereNumber('review')->name('retention-reviews.decision');
+            Route::get('retention-reviews/{review}/evidence', [\App\Http\Controllers\Elabel\Dynamic\ArchiveRetentionController::class, 'downloadEvidence'])->whereNumber('review')->name('retention-reviews.evidence');
+        });
     });
 });
 

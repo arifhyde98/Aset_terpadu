@@ -40,6 +40,21 @@
         </button>
     </div>
 
+    @if(app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isRetentionUnitEnabled($unit->id) && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isRetentionReady())
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <a class="nav-link active fw-semibold" aria-current="page" href="{{ route('elabel.dynamic.forms.index') }}">
+                    <i class="bi bi-sliders2-vertical me-1"></i>Form Builder
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link fw-semibold" href="{{ route('elabel.dynamic.retention-rules.index') }}">
+                    <i class="bi bi-calendar-check me-1"></i>Aturan Retensi (JRA)
+                </a>
+            </li>
+        </ul>
+    @endif
+
     <div class="row g-3">
         <div class="col-12 col-xl-5">
             <form method="POST" action="{{ route('elabel.dynamic.forms.types.store') }}" class="card border-0 shadow-sm rounded-4 p-3 js-form-builder" data-preview-target="createTypePreview">

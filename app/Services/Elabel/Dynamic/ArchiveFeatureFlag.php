@@ -150,4 +150,20 @@ class ArchiveFeatureFlag
     {
         return $this->isReportsEnabled() && $this->isUnitEnabled($unitId);
     }
+
+    /**
+     * Apakah sub-fitur Retensi & Tinjauan Penyusutan JRA (A8) diaktifkan secara global.
+     */
+    public function isRetentionEnabled(): bool
+    {
+        return $this->isEnabled() && (bool) config('archives.features.retention', false);
+    }
+
+    /**
+     * Apakah sub-fitur Retensi & Tinjauan Penyusutan JRA (A8) aktif untuk unit pengelola tertentu.
+     */
+    public function isRetentionUnitEnabled(?int $unitId): bool
+    {
+        return $this->isRetentionEnabled() && $this->isUnitEnabled($unitId);
+    }
 }

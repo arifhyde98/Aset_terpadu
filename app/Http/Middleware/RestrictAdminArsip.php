@@ -167,6 +167,23 @@ class RestrictAdminArsip
         'elabel.dynamic.reports.loans.export',
     ];
 
+    /**
+     * Rute sub-fitur Retensi & Tinjauan Penyusutan JRA (A8) yang diizinkan untuk Admin Arsip saat A8 aktif.
+     *
+     * @var array<int, string>
+     */
+    private const ALLOWED_RETENTION_ROUTES = [
+        'elabel.dynamic.retention-rules.index',
+        'elabel.dynamic.retention-rules.store',
+        'elabel.dynamic.retention-rules.approve',
+        'elabel.dynamic.retention-reviews.index',
+        'elabel.dynamic.retention-reviews.evaluate',
+        'elabel.dynamic.retention-reviews.hold',
+        'elabel.dynamic.retention-reviews.release-hold',
+        'elabel.dynamic.retention-reviews.decision',
+        'elabel.dynamic.retention-reviews.evidence',
+    ];
+
     public function __construct(
         private ArchiveFeatureFlag $features,
         private ArchiveEventLogger $events
@@ -216,6 +233,10 @@ class RestrictAdminArsip
         }
 
         if ($this->features->isReportsEnabled() && in_array($routeName, self::ALLOWED_REPORT_ROUTES, true)) {
+            return $next($request);
+        }
+
+        if ($this->features->isRetentionEnabled() && in_array($routeName, self::ALLOWED_RETENTION_ROUTES, true)) {
             return $next($request);
         }
 

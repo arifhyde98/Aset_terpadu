@@ -79,6 +79,14 @@ class AppServiceProvider extends ServiceProvider
             \App\Models\Elabel\Dynamic\ArchiveBatch::class,
             \App\Policies\Elabel\Dynamic\ArchiveBatchPolicy::class
         );
+        \Illuminate\Support\Facades\Gate::policy(
+            \App\Models\Elabel\Dynamic\ArchiveRetentionRule::class,
+            \App\Policies\Elabel\Dynamic\ArchiveRetentionPolicy::class
+        );
+        \Illuminate\Support\Facades\Gate::policy(
+            \App\Models\Elabel\Dynamic\ArchiveRetentionReview::class,
+            \App\Policies\Elabel\Dynamic\ArchiveRetentionPolicy::class
+        );
 
         \Illuminate\Support\Facades\View::composer('layouts.app', function ($view) {
             $navigation = app(\App\Services\Elabel\ArchiveNavigation::class);

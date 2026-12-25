@@ -24,6 +24,7 @@ class EnsureArchiveFeatureEnabled
             'inventory' => $this->features->isInventoryEnabled(),
             'batch' => $this->features->isBatchEnabled(),
             'reports' => $this->features->isReportsEnabled(),
+            'retention' => $this->features->isRetentionEnabled(),
             default => $this->features->isEnabled(),
         };
 
@@ -36,6 +37,7 @@ class EnsureArchiveFeatureEnabled
                         'inventory' => 'Fitur Stock Opname Arsip Bidang belum diaktifkan.',
                         'batch' => 'Fitur Impor Massal & Batch Arsip Bidang belum diaktifkan.',
                         'reports' => 'Fitur Laporan Terpadu Arsip Bidang belum diaktifkan.',
+                        'retention' => 'Fitur Retensi & Tinjauan Penyusutan Arsip (JRA) belum diaktifkan.',
                         default => 'Fitur Manajemen Arsip Bidang belum diaktifkan.',
                     },
                 ], Response::HTTP_NOT_FOUND);

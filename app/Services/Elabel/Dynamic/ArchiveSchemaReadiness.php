@@ -253,6 +253,55 @@ class ArchiveSchemaReadiness
     ];
 
     /**
+     * Tabel dan kolom khusus sub-fitur Retensi & Penyusutan JRA (A8).
+     *
+     * @var array<int, string>
+     */
+    public const RETENTION_TABLES = [
+        'archive_retention_rules',
+        'archive_retention_reviews',
+    ];
+
+    /**
+     * @var array<string, array<int, string>>
+     */
+    public const RETENTION_COLUMNS = [
+        'archive_retention_rules' => [
+            'unit_id',
+            'archive_type_id',
+            'version',
+            'basis',
+            'trigger_event',
+            'active_months',
+            'inactive_months',
+            'final_disposition',
+            'notes',
+            'approved_by',
+            'approved_at',
+            'created_by',
+        ],
+        'archive_retention_reviews' => [
+            'unit_id',
+            'archive_item_id',
+            'rule_id',
+            'trigger_date',
+            'inactive_on',
+            'due_on',
+            'status',
+            'hold_reason',
+            'held_by',
+            'held_at',
+            'decision',
+            'decision_notes',
+            'decided_by',
+            'decided_at',
+            'evidence_path',
+            'evidence_name',
+            'lock_version',
+        ],
+    ];
+
+    /**
      * Memoisasi request-scoped untuk menghindari pengulangan kueri skema
      * dalam satu permintaan HTTP (tidak pernah di-cache secara permanen).
      *
@@ -514,6 +563,51 @@ class ArchiveSchemaReadiness
     public function isBatchReady(): bool
     {
         return $this->isOperationalReady() && empty($this->missingForBatch());
+    }
+
+    /**
+     * Daftar tabel atau kolom Retensi & Penyusutan JRA (A8) yang belum tersedia.
+     *
+     * @return array<int, string>
+     */
+    public function missingForRetention(): array
+    {
+        $this->ensureFreshForCurrentRequest();
+
+        if (array_key_exists('missing_retention', $this->memoized)) {
+            return $this->memoized['missing_retention'];
+        }
+
+        $tables = $this->currentTables();
+        $missing = [];
+
+        foreach (self::RETENTION_TABLES as $table) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+            }
+        }
+
+        foreach (self::RETENTION_COLUMNS as $table => $columns) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+
+                continue;
+            }
+
+            $existingColumns = array_flip(Schema::getColumnListing($table));
+            foreach ($columns as $column) {
+                if (! isset($existingColumns[$column])) {
+                    $missing[] = "{$table}.{$column}";
+                }
+            }
+        }
+
+        return $this->memoized['missing_retention'] = array_values(array_unique($missing));
+    }
+
+    public function isRetentionReady(): bool
+    {
+        return $this->isOperationalReady() && empty($this->missingForRetention());
     }
 
     public function flushMemoized(): void
