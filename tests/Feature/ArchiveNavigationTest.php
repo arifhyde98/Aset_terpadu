@@ -20,6 +20,7 @@ class ArchiveNavigationTest extends TestCase
 
     public function test_three_navigations_render_cleanly_with_zero_dynamic_types(): void
     {
+        config(['archives.enabled' => true]);
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
 
         $response = $this->actingAs($superadmin)->get(route('elabel.dashboard'));
@@ -33,12 +34,15 @@ class ArchiveNavigationTest extends TestCase
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Katalog BPKB'));
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Katalog Sertifikat'));
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Surat Penyerahan'));
-        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Semua Berkas Dinamis'));
-        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Master Kategori &amp; Form'));
+        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Seluruh Arsip'));
+        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Form Builder'));
+        $this->assertStringNotContainsString('Semua Berkas Dinamis', $html);
+        $this->assertStringNotContainsString('Master Kategori &amp; Form', $html);
     }
 
     public function test_three_navigations_render_two_active_dynamic_types_and_hide_inactive(): void
     {
+        config(['archives.enabled' => true]);
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
 
         $typeA = ArchiveType::create([
@@ -67,9 +71,10 @@ class ArchiveNavigationTest extends TestCase
 
         // Muncul di 3 tampilan navigasi (sidebar, topbar, mobile)
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Katalog '.$typeA->nama));
-        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Box '.$typeA->nama));
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Katalog '.$typeB->nama));
-        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Box '.$typeB->nama));
+        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Box Arsip Unit'));
+        $this->assertStringNotContainsString('Box '.$typeA->nama, $html);
+        $this->assertStringNotContainsString('Manajemen Box Dinamis', $html);
 
         // Jenis nonaktif tidak muncul di mana pun
         $this->assertStringNotContainsString('Jenis Nonaktif', $html);
@@ -105,8 +110,10 @@ class ArchiveNavigationTest extends TestCase
         $this->assertTrue($missingGroups['digital']['active']);
         $this->assertFalse($missingGroups['catalog']['active']);
 
-        // 2. Dynamic items dengan type_id aktif
-        $dynRes = $this->actingAs($superadmin)->get(route('elabel.dynamic.items.index', ['type_id' => $typeA->id]));
+        // 2. Katalog Arsip Bidang dengan type_id aktif
+        $dynRes = $this->actingAs($superadmin)
+            ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
+            ->get(route('elabel.dynamic.catalog.index', ['type_id' => $typeA->id]));
         $dynRes->assertOk();
         $dynGroups = app(ArchiveNavigation::class)->groups(request(), [], $unit->id);
         $this->assertTrue($dynGroups['catalog']['active']);

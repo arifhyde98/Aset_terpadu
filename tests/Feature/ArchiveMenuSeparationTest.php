@@ -40,6 +40,10 @@ class ArchiveMenuSeparationTest extends TestCase
                 'BPKB Keluar',
                 'Smart Folder Scanner',
                 'Verifikasi OCR BPKB',
+                'Semua Berkas Dinamis',
+                'Manajemen Box Dinamis',
+                'Peminjaman Arsip Dinamis',
+                'Master Kategori & Form',
             ] as $removedLabel) {
                 $this->assertNotContains($removedLabel, $allArchiveLabels);
             }

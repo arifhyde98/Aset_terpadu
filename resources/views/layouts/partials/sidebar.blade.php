@@ -549,14 +549,6 @@
                                             <span>Jenis Kendaraan</span>
                                         </a>
                                     </li>
-                                    @if(auth()->user()->role === \App\Enums\UserRole::SUPERADMIN)
-                                        <li class="{{ Request::is('elabel/dynamic/types*') ? 'active' : '' }}">
-                                            <a href="{{ route('elabel.dynamic.types.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Master Kategori & Form Builder Arsip Dinamis">
-                                                <i class="bi bi-sliders"></i>
-                                                <span>Kategori Form Arsip</span>
-                                            </a>
-                                        </li>
-                                    @endif
                                 </ul>
                             </div>
                         </div>

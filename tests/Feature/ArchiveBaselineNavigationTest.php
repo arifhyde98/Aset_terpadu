@@ -97,6 +97,7 @@ class ArchiveBaselineNavigationTest extends TestCase
 
     public function test_dashboard_renders_archive_navigation_in_sidebar_topbar_and_mobile(): void
     {
+        config(['archives.enabled' => true]);
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
 
         $type = ArchiveType::create([
@@ -114,9 +115,10 @@ class ArchiveBaselineNavigationTest extends TestCase
         $response->assertSee('Katalog Sertifikat');
         $response->assertSee('Surat Penyerahan');
         $response->assertSee('Katalog '.$type->nama);
-        $response->assertSee('Master Kategori &amp; Form', false);
+        $response->assertSee('Form Builder');
         $response->assertSee('Smart Folder Scanner');
         $response->assertSee('Verifikasi OCR BPKB');
+        $response->assertDontSee('Master Kategori &amp; Form', false);
     }
 
     public function test_admin_does_not_see_dynamic_type_settings_in_rendered_navigation(): void

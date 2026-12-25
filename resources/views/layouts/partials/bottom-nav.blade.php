@@ -349,11 +349,6 @@
                                     <a href="{{ route('vehicle-types.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ request()->routeIs('vehicle-types.*') ? 'active rounded' : '' }}">
                                         <i class="bi bi-car-front me-2 text-warning"></i> Jenis Kendaraan
                                     </a>
-                                    @if(auth()->user()->role === \App\Enums\UserRole::SUPERADMIN)
-                                        <a href="{{ route('elabel.dynamic.types.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ request()->routeIs('elabel.dynamic.types.*') ? 'active rounded' : '' }}">
-                                            <i class="bi bi-sliders me-2 text-warning"></i> Kategori Form Arsip
-                                        </a>
-                                    @endif
 
                                     <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">Integrasi & Import</div>
                                     <a href="{{ route('master.import.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ request()->routeIs('master.import.*') ? 'active rounded' : '' }}">
