@@ -1,8 +1,8 @@
 @php
-    $isSipatActive = request()->routeIs('sipat.*') || (request()->routeIs('master.*') && !request()->routeIs('master.opd-mapping.*')) || (request()->routeIs('activities.*') && request('module') === 'sipat');
-    $isErandisActive = request()->routeIs('erandis.*', 'vehicles.*', 'vehicle-types.*', 'opds.*', 'sub-opds.*', 'master.opd-mapping.*', 'maintenance.*', 'reports.*') || (request()->routeIs('activities.*') && request('module') !== 'sipat');
-    $isElabelActive = request()->routeIs('elabel.*');
-    $isArchiveModuleActive = $isElabelActive && !request()->routeIs('elabel.dashboard');
+    $isSipatActive = request()->routeIs('sipat.*') || (request()->routeIs('master.*') && !request()->routeIs('master.opd-mapping.*')) || (request()->routeIs('activities.*') && request('module') === 'sipat') || Request::is('elabel/sertifikat*', 'elabel/sertifikat-boxes*', 'elabel/surat-penyerahan*', 'elabel/surat-penyerahan-boxes*');
+    $isErandisActive = request()->routeIs('erandis.*', 'vehicles.*', 'vehicle-types.*', 'opds.*', 'sub-opds.*', 'master.opd-mapping.*', 'maintenance.*', 'reports.*') || (request()->routeIs('activities.*') && request('module') !== 'sipat') || Request::is('elabel/bpkb*', 'elabel/boxes*', 'elabel/peminjaman*');
+    $isElabelActive = Request::is('elabel/dynamic*') || request()->routeIs('elabel.dashboard');
+    $isArchiveModuleActive = Request::is('elabel/dynamic*');
 @endphp
 <!-- Bottom Navigation for Mobile -->
 <nav class="bottom-nav d-md-none" aria-label="Mobile Navigation">
@@ -179,6 +179,22 @@
                                 <i class="bi bi-arrow-left-right me-2 text-info"></i> Rekonsiliasi Arsip
                             </a>
 
+                            @if(auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
+                                <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">ARSIP PERTANAHAN</div>
+                                <a href="{{ route('elabel.sertifikat.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/sertifikat*') && !Request::is('elabel/sertifikat-boxes*') ? 'active-sub-sipat' : '' }}">
+                                    <i class="bi bi-patch-check me-2 text-primary"></i> Katalog Sertifikat Tanah
+                                </a>
+                                <a href="{{ route('elabel.sertifikat-boxes.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/sertifikat-boxes*') ? 'active-sub-sipat' : '' }}">
+                                    <i class="bi bi-box-seam me-2 text-primary"></i> Box Sertifikat Tanah
+                                </a>
+                                <a href="{{ route('elabel.surat-penyerahan.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/surat-penyerahan*') && !Request::is('elabel/surat-penyerahan-boxes*') ? 'active-sub-sipat' : '' }}">
+                                    <i class="bi bi-file-earmark-text me-2 text-primary"></i> Surat Penyerahan
+                                </a>
+                                <a href="{{ route('elabel.surat-penyerahan-boxes.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/surat-penyerahan-boxes*') ? 'active-sub-sipat' : '' }}">
+                                    <i class="bi bi-box-seam me-2 text-primary"></i> Box Surat Penyerahan
+                                </a>
+                            @endif
+
                         </div>
                     </div>
                 </div>
@@ -209,6 +225,28 @@
                             <a href="{{ route('reports.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ request()->routeIs('reports.*') ? 'active-sub-erandis' : '' }}">
                                 <i class="bi bi-graph-up me-2 text-success"></i> Laporan Kendaraan
                             </a>
+
+                            @if(auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
+                                <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">ARSIP BPKB</div>
+                                <a href="{{ route('elabel.bpkb.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb*') && !Request::is('elabel/bpkb-smart-extractor*') && request('ocr_status') !== 'pending' ? 'active-sub-erandis' : '' }}">
+                                    <i class="bi bi-journal-check me-2 text-warning"></i> Katalog BPKB
+                                </a>
+                                <a href="{{ route('elabel.boxes.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/boxes*') ? 'active-sub-erandis' : '' }}">
+                                    <i class="bi bi-box-seam me-2 text-warning"></i> Box BPKB
+                                </a>
+                                <a href="{{ route('elabel.bpkb.smart-extractor.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb-smart-extractor*') ? 'active-sub-erandis' : '' }}">
+                                    <i class="bi bi-folder-symlink me-2 text-warning"></i> Smart Folder Scanner
+                                </a>
+                                <a href="{{ route('elabel.bpkb.index', ['ocr_status' => 'pending']) }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb') && request('ocr_status') === 'pending' ? 'active-sub-erandis' : '' }}">
+                                    <i class="bi bi-file-earmark-check me-2 text-warning"></i> Verifikasi OCR BPKB
+                                </a>
+                                <a href="{{ route('elabel.peminjaman.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/peminjaman*') ? 'active-sub-erandis' : '' }}">
+                                    <i class="bi bi-arrow-left-right me-2 text-warning"></i> Peminjaman &amp; Scan BPKB
+                                </a>
+                                <a href="{{ route('elabel.bpkb-deleted.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb-deleted*') ? 'active-sub-erandis' : '' }}">
+                                    <i class="bi bi-archive me-2 text-warning"></i> BPKB Keluar
+                                </a>
+                            @endif
 
                         </div>
                     </div>

@@ -78,27 +78,37 @@ class ArchiveNavigationTest extends TestCase
     public function test_active_menu_state_highlights_exact_current_route_and_query(): void
     {
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $opd = \App\Models\Opd::create(['nama' => 'OPD Nav Test', 'singkatan' => 'NAV-TST']);
+        $unit = \App\Models\Elabel\Dynamic\ArchiveUnit::create([
+            'opd_id' => $opd->id,
+            'kode' => 'UNIT-NAV',
+            'nama' => 'Unit Nav Test',
+            'active' => true,
+            'activated_at' => now()->utc(),
+        ]);
+        config()->set('archives.pilot_unit_ids', [$unit->id]);
+
         $typeA = ArchiveType::create([
+            'unit_id' => $unit->id,
             'kode' => 'STG',
             'nama' => 'Surat Tugas',
             'is_active' => true,
         ]);
 
-        // 1. Katalog BPKB normal vs Verifikasi OCR
-        $bpkbRes = $this->actingAs($superadmin)->get(route('elabel.bpkb.index'));
-        $bpkbRes->assertOk();
-        $bpkbRes->assertSee('aria-current="page"', false);
-
-        $ocrRes = $this->actingAs($superadmin)->get(route('elabel.bpkb.index', ['ocr_status' => 'pending']));
-        $ocrRes->assertOk();
-        $ocrGroups = app(ArchiveNavigation::class)->groups(request(), []);
-        $this->assertTrue($ocrGroups['digital']['active']);
-        $this->assertFalse($ocrGroups['catalog']['active']);
+        // 1. Belum Digitalisasi vs Katalog Dinamis
+        config(['archives.enabled' => true, 'archives.pilot_unit_ids' => [$unit->id]]);
+        $missingRes = $this->actingAs($superadmin)
+            ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
+            ->get(route('elabel.dynamic.catalog.index', ['digital' => 'missing']));
+        $missingRes->assertOk();
+        $missingGroups = app(ArchiveNavigation::class)->groups(request(), [], $unit->id);
+        $this->assertTrue($missingGroups['digital']['active']);
+        $this->assertFalse($missingGroups['catalog']['active']);
 
         // 2. Dynamic items dengan type_id aktif
         $dynRes = $this->actingAs($superadmin)->get(route('elabel.dynamic.items.index', ['type_id' => $typeA->id]));
         $dynRes->assertOk();
-        $dynGroups = app(ArchiveNavigation::class)->groups(request(), []);
+        $dynGroups = app(ArchiveNavigation::class)->groups(request(), [], $unit->id);
         $this->assertTrue($dynGroups['catalog']['active']);
 
         $activeCatalogLinks = array_values(array_filter(
@@ -108,20 +118,22 @@ class ArchiveNavigationTest extends TestCase
         $this->assertCount(1, $activeCatalogLinks);
         $this->assertSame('Katalog Surat Tugas', $activeCatalogLinks[0]['label']);
 
-        // 3. Layanan BPKB dengan filter query spesifik
-        $loanRes = $this->actingAs($superadmin)->get(route('elabel.peminjaman.index', [
-            'loan_type' => 'pinjam_fisik',
-            'status' => 'Dipinjam',
-        ]));
+        // 3. Layanan Arsip Bidang dengan filter query spesifik
+        $loanRes = $this->actingAs($superadmin)
+            ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
+            ->get(route('elabel.dynamic.services.index', [
+                'jenis_layanan' => 'pinjam_fisik',
+                'status' => 'approved',
+            ]));
         $loanRes->assertOk();
-        $loanGroups = app(ArchiveNavigation::class)->groups(request(), []);
+        $loanGroups = app(ArchiveNavigation::class)->groups(request(), [], $unit->id);
         $this->assertTrue($loanGroups['services']['active']);
         $activeServiceLinks = array_values(array_filter(
             $loanGroups['services']['links'],
             static fn (array $link): bool => $link['active'] === true
         ));
         $this->assertCount(1, $activeServiceLinks);
-        $this->assertSame('BPKB Dipinjamkan', $activeServiceLinks[0]['label']);
+        $this->assertSame('Sedang Dipinjam', $activeServiceLinks[0]['label']);
     }
 
     public function test_category_loading_failure_logs_warning_and_falls_back_to_static_permitted_menus(): void

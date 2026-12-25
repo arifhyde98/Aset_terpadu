@@ -83,11 +83,15 @@
 
             @if(!auth()->check() || auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
             <!-- MODUL: SIPAT (Blue Accent) -->
+            @php
+                $isSipatSidebarActive = Request::is('sipat*', 'elabel/sertifikat*', 'elabel/sertifikat-boxes*', 'elabel/surat-penyerahan*', 'elabel/surat-penyerahan-boxes*');
+                $isSipatArsipSidebarActive = Request::is('elabel/sertifikat*', 'elabel/sertifikat-boxes*', 'elabel/surat-penyerahan*', 'elabel/surat-penyerahan-boxes*');
+            @endphp
             <div class="module-group module-sipat">
-                <a class="module-header {{ Request::is('sipat*') ? '' : 'collapsed' }}" 
+                <a class="module-header {{ $isSipatSidebarActive ? '' : 'collapsed' }}"
                    data-bs-toggle="collapse" 
                    data-bs-target="#moduleSipat" 
-                   aria-expanded="{{ Request::is('sipat*') ? 'true' : 'false' }}"
+                   aria-expanded="{{ $isSipatSidebarActive ? 'true' : 'false' }}"
                    data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="PENSERTIFIKATAN TANAH">
                     <div class="module-header-title">
                         <i class="bi bi-geo-alt-fill module-icon text-primary"></i>
@@ -95,7 +99,7 @@
                     </div>
                     <i class="bi bi-chevron-down chevron-icon"></i>
                 </a>
-                <div id="moduleSipat" class="collapse {{ Request::is('sipat*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+                <div id="moduleSipat" class="collapse {{ $isSipatSidebarActive ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
                     
                     <!-- Nested Submenu 1: Aset & Inventaris -->
                     <div class="nested-group">
@@ -180,6 +184,48 @@
                     </div>
                     @endif
 
+                    @if(auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
+                    <!-- Nested Submenu 3: Arsip Pertanahan -->
+                    <div class="nested-group">
+                        <a class="nested-header {{ $isSipatArsipSidebarActive ? '' : 'collapsed' }}"
+                           data-bs-toggle="collapse"
+                           href="#sipatSubArsip"
+                           role="button"
+                           aria-expanded="{{ $isSipatArsipSidebarActive ? 'true' : 'false' }}">
+                            <span><i class="bi bi-archive me-1 text-primary"></i> ARSIP PERTANAHAN</span>
+                            <i class="bi bi-chevron-down nested-chevron"></i>
+                        </a>
+                        <div id="sipatSubArsip" class="collapse {{ $isSipatArsipSidebarActive ? 'show' : '' }}">
+                            <ul class="submenu-list">
+                                <li class="{{ Request::is('elabel/sertifikat*') && !Request::is('elabel/sertifikat-boxes*') ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.sertifikat.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Katalog Sertifikat Tanah">
+                                        <i class="bi bi-patch-check"></i>
+                                        <span>Katalog Sertifikat Tanah</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('elabel/sertifikat-boxes*') ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.sertifikat-boxes.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Box Sertifikat Tanah">
+                                        <i class="bi bi-box-seam"></i>
+                                        <span>Box Sertifikat Tanah</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('elabel/surat-penyerahan*') && !Request::is('elabel/surat-penyerahan-boxes*') ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.surat-penyerahan.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Surat Penyerahan">
+                                        <i class="bi bi-file-earmark-text"></i>
+                                        <span>Surat Penyerahan</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('elabel/surat-penyerahan-boxes*') ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.surat-penyerahan-boxes.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Box Surat Penyerahan">
+                                        <i class="bi bi-box-seam"></i>
+                                        <span>Box Surat Penyerahan</span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                    @endif
+
                 </div>
             </div>
             <!-- MODUL: BANGUNAN (KIB C) -->
@@ -226,11 +272,15 @@
             </div>
 
             <!-- MODUL: ERANDIS (Yellow/Orange Accent) -->
+            @php
+                $isErandisSidebarActive = (Request::is('vehicles*', 'reports*', 'elabel/bpkb*', 'elabel/boxes*', 'elabel/peminjaman*') && !Request::is('reports/settings*'));
+                $isErandisBpkbSidebarActive = Request::is('elabel/bpkb*', 'elabel/boxes*', 'elabel/peminjaman*');
+            @endphp
             <div class="module-group module-erandis">
-                <a class="module-header {{ (Request::is('vehicles*', 'reports*') && !Request::is('reports/settings*')) ? '' : 'collapsed' }}" 
+                <a class="module-header {{ $isErandisSidebarActive ? '' : 'collapsed' }}"
                    data-bs-toggle="collapse" 
                    data-bs-target="#moduleErandis" 
-                   aria-expanded="{{ (Request::is('vehicles*', 'reports*') && !Request::is('reports/settings*')) ? 'true' : 'false' }}"
+                   aria-expanded="{{ $isErandisSidebarActive ? 'true' : 'false' }}"
                    data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="ERANDIS">
                     <div class="module-header-title">
                         <i class="bi bi-car-front-fill module-icon text-warning"></i>
@@ -238,7 +288,60 @@
                     </div>
                     <i class="bi bi-chevron-down chevron-icon"></i>
                 </a>
-                <div id="moduleErandis" class="collapse {{ (Request::is('vehicles*', 'reports*') && !Request::is('reports/settings*')) ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+                <div id="moduleErandis" class="collapse {{ $isErandisSidebarActive ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+                    @if(auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
+                    <!-- Nested Submenu: Arsip BPKB -->
+                    <div class="nested-group">
+                        <a class="nested-header {{ $isErandisBpkbSidebarActive ? '' : 'collapsed' }}"
+                           data-bs-toggle="collapse"
+                           href="#erandisSubBpkb"
+                           role="button"
+                           aria-expanded="{{ $isErandisBpkbSidebarActive ? 'true' : 'false' }}">
+                            <span><i class="bi bi-journal-check me-1 text-warning"></i> ARSIP BPKB</span>
+                            <i class="bi bi-chevron-down nested-chevron"></i>
+                        </a>
+                        <div id="erandisSubBpkb" class="collapse {{ $isErandisBpkbSidebarActive ? 'show' : '' }}">
+                            <ul class="submenu-list">
+                                <li class="{{ Request::is('elabel/bpkb*') && !Request::is('elabel/bpkb-smart-extractor*') && request('ocr_status') !== 'pending' ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.bpkb.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Katalog BPKB">
+                                        <i class="bi bi-journal-check"></i>
+                                        <span>Katalog BPKB</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('elabel/boxes*') ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.boxes.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Box BPKB">
+                                        <i class="bi bi-box-seam"></i>
+                                        <span>Box BPKB</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('elabel/bpkb-smart-extractor*') ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.bpkb.smart-extractor.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Smart Folder Scanner">
+                                        <i class="bi bi-folder-symlink"></i>
+                                        <span>Smart Folder Scanner</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('elabel/bpkb') && request('ocr_status') === 'pending' ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.bpkb.index', ['ocr_status' => 'pending']) }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Verifikasi OCR BPKB">
+                                        <i class="bi bi-file-earmark-check"></i>
+                                        <span>Verifikasi OCR BPKB</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('elabel/peminjaman*') ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.peminjaman.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Peminjaman & Scan BPKB">
+                                        <i class="bi bi-arrow-left-right"></i>
+                                        <span>Peminjaman &amp; Scan BPKB</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('elabel/bpkb-deleted*') ? 'active' : '' }}">
+                                    <a href="{{ route('elabel.bpkb-deleted.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="BPKB Keluar">
+                                        <i class="bi bi-archive"></i>
+                                        <span>BPKB Keluar</span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                    @endif
                     
                     <!-- Nested Submenu 1: Inventaris Kendaraan -->
                     <div class="nested-group">
@@ -293,10 +396,10 @@
             @if(!empty($archiveGroups))
             <!-- MODUL: ELABEL (Light Blue/Cyan Accent) -->
             <div class="module-group module-elabel">
-                <a class="module-header {{ request()->routeIs('elabel.*') && !request()->routeIs('elabel.dashboard') ? '' : 'collapsed' }}"
+                <a class="module-header {{ Request::is('elabel/dynamic*') ? '' : 'collapsed' }}"
                    data-bs-toggle="collapse" 
                    data-bs-target="#moduleElabel" 
-                   aria-expanded="{{ request()->routeIs('elabel.*') && !request()->routeIs('elabel.dashboard') ? 'true' : 'false' }}"
+                   aria-expanded="{{ Request::is('elabel/dynamic*') ? 'true' : 'false' }}"
                    data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="Manajemen Arsip">
                     <div class="module-header-title">
                         <i class="bi bi-archive-fill module-icon text-info"></i>
@@ -304,7 +407,7 @@
                     </div>
                     <i class="bi bi-chevron-down chevron-icon"></i>
                 </a>
-                <div id="moduleElabel" class="collapse {{ request()->routeIs('elabel.*') && !request()->routeIs('elabel.dashboard') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+                <div id="moduleElabel" class="collapse {{ Request::is('elabel/dynamic*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
                     @foreach($archiveGroups as $key => $group)
                         <div class="nested-group">
                             <a class="nested-header {{ $group['active'] ? '' : 'collapsed' }}"

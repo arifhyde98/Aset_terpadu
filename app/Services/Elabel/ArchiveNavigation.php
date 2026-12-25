@@ -187,27 +187,6 @@ class ArchiveNavigation
             );
         }
 
-        if ($context['can_access_special']) {
-            $links[] = $this->link(
-                'Katalog BPKB',
-                'bi-journal-check',
-                'bpkb.index',
-                $request->routeIs('elabel.bpkb.*') && ! $context['is_scanner'] && ! $context['is_review']
-            );
-            $links[] = $this->link(
-                'Katalog Sertifikat',
-                'bi-patch-check',
-                'sertifikat.index',
-                $request->routeIs('elabel.sertifikat.*')
-            );
-            $links[] = $this->link(
-                'Surat Penyerahan',
-                'bi-file-earmark-text',
-                'surat-penyerahan.index',
-                $request->routeIs('elabel.surat-penyerahan.*')
-            );
-        }
-
         $isDynamicItems = $request->routeIs('elabel.dynamic.items.*');
         $isUnitCatalog = $request->routeIs('elabel.dynamic.catalog.*');
         $useUnitCatalog = $context['feature_enabled'] && $context['unit_id'] !== null && ! $context['can_access_special'];
@@ -258,12 +237,6 @@ class ArchiveNavigation
             $links[] = $this->link('Manajemen Ruangan', 'bi-door-open', 'dynamic.rooms.index', $request->routeIs('elabel.dynamic.rooms.*'));
             $links[] = $this->link('Manajemen Rak', 'bi-bookshelf', 'dynamic.racks.index', $request->routeIs('elabel.dynamic.racks.*'));
             $links[] = $this->link('Box Arsip Unit', 'bi-box-seam', 'dynamic.unit-boxes.index', $request->routeIs('elabel.dynamic.unit-boxes.*', 'elabel.dynamic.inventories.*'));
-        }
-
-        if ($context['can_access_special']) {
-            $links[] = $this->link('Box BPKB', 'bi-box-seam', 'boxes.index', $request->routeIs('elabel.boxes.*'));
-            $links[] = $this->link('Box Sertifikat Tanah', 'bi-box-seam', 'sertifikat-boxes.index', $request->routeIs('elabel.sertifikat-boxes.*'));
-            $links[] = $this->link('Box Surat Penyerahan', 'bi-box-seam', 'surat-penyerahan-boxes.index', $request->routeIs('elabel.surat-penyerahan-boxes.*'));
         }
 
         if ($context['can_access_special']) {
@@ -320,20 +293,6 @@ class ArchiveNavigation
             $links[] = $this->link('Riwayat Layanan', 'bi-clock-history', 'dynamic.services.index', false, ['status' => 'returned']);
         }
 
-        if ($context['can_access_special']) {
-            $loans = $request->routeIs('elabel.peminjaman.index');
-            $physical = $request->query('loan_type') === 'pinjam_fisik';
-            $scan = $request->query('loan_type') === 'scan_digital';
-            $borrowed = $physical && $request->query('status') === 'Dipinjam';
-            $returned = $physical && $request->query('status') === 'Dikembalikan';
-
-            $links[] = $this->link('Request Scan & Pinjam BPKB', 'bi-clock-history', 'peminjaman.index', $loans && ! $physical && ! $scan);
-            $links[] = $this->link('Permintaan Scan BPKB', 'bi-file-earmark-pdf', 'peminjaman.index', $loans && $scan, ['loan_type' => 'scan_digital']);
-            $links[] = $this->link('Pinjam Fisik BPKB', 'bi-arrow-left-right', 'peminjaman.index', $loans && $physical && ! $borrowed && ! $returned, ['loan_type' => 'pinjam_fisik']);
-            $links[] = $this->link('BPKB Dipinjamkan', 'bi-box-arrow-up-right', 'peminjaman.index', $loans && $borrowed, ['loan_type' => 'pinjam_fisik', 'status' => 'Dipinjam']);
-            $links[] = $this->link('Riwayat Pengembalian BPKB', 'bi-box-arrow-in-down', 'peminjaman.index', $loans && $returned, ['loan_type' => 'pinjam_fisik', 'status' => 'Dikembalikan']);
-        }
-
         if ($context['is_superadmin']) {
             $links[] = $this->link('Peminjaman Arsip Dinamis', 'bi-arrow-left-right', 'dynamic.loans.index', $request->routeIs('elabel.dynamic.loans.*'));
         }
@@ -358,10 +317,6 @@ class ArchiveNavigation
             $links[] = $this->link('Pemulihan Arsip', 'bi-arrow-counterclockwise', 'dynamic.exits.index', $isExits && $isOpen, ['state' => 'open']);
         }
 
-        if ($context['can_access_special']) {
-            $links[] = $this->link('BPKB Keluar', 'bi-archive', 'bpkb-deleted.index', $request->routeIs('elabel.bpkb-deleted.*'));
-        }
-
         if (empty($links)) {
             return null;
         }
@@ -378,11 +333,6 @@ class ArchiveNavigation
     protected function digitalGroup(Request $request, array $context): ?array
     {
         $links = [];
-
-        if ($context['can_access_special']) {
-            $links[] = $this->link('Smart Folder Scanner', 'bi-folder-symlink', 'bpkb.smart-extractor.index', $context['is_scanner']);
-            $links[] = $this->link('Verifikasi OCR BPKB', 'bi-file-earmark-check', 'bpkb.index', $context['is_review'], ['ocr_status' => 'pending']);
-        }
 
         if ($context['feature_enabled']) {
             $links[] = $this->link(

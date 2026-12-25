@@ -66,6 +66,7 @@ class ArchiveBaselineNavigationTest extends TestCase
 
     public function test_navigation_groups_follow_role_boundaries(): void
     {
+        config(['archives.enabled' => true]);
         $navigation = app(ArchiveNavigation::class);
 
         $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
@@ -81,11 +82,14 @@ class ArchiveBaselineNavigationTest extends TestCase
         };
 
         $superGroups = $navigation->groups($makeRequest($superadmin), []);
-        $this->assertSame(['catalog', 'storage', 'services', 'outgoing', 'digital', 'settings'], array_keys($superGroups));
+        $this->assertSame(['registration', 'catalog', 'storage', 'services', 'outgoing', 'digital', 'reports', 'settings'], array_keys($superGroups));
 
         $adminGroups = $navigation->groups($makeRequest($admin), []);
-        $this->assertSame(['catalog', 'storage', 'services', 'outgoing', 'digital'], array_keys($adminGroups));
-        $this->assertArrayNotHasKey('settings', $adminGroups);
+        $this->assertSame(['registration', 'catalog', 'storage', 'services', 'outgoing', 'digital', 'reports', 'settings'], array_keys($adminGroups));
+        $adminSettingsLabels = array_column($adminGroups['settings']['links'], 'label');
+        $this->assertNotContains('Master Kategori & Form', $adminSettingsLabels);
+        $this->assertNotContains('Unit Pengelola Arsip', $adminSettingsLabels);
+        $this->assertNotContains('Izin Dokumen Sensitif', $adminSettingsLabels);
 
         $this->assertSame([], $navigation->groups($makeRequest($opd), []));
         $this->assertSame([], $navigation->groups($makeRequest($kpb), []));

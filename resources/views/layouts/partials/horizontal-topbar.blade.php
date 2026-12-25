@@ -44,10 +44,13 @@
 
                 @if(!Auth::check() || Auth::user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                 <!-- 2. PENSERTIFIKATAN TANAH -->
+                @php
+                    $isSipatTopbarActive = Request::is('sipat*', 'elabel/sertifikat*', 'elabel/sertifikat-boxes*', 'elabel/surat-penyerahan*', 'elabel/surat-penyerahan-boxes*') && !Request::is('sipat/dashboard*') && !Request::is('sipat/aset-bangunan*') && !Request::is('bangunan*');
+                @endphp
                 <div class="dropdown">
-                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('sipat*') && !Request::is('sipat/dashboard*') && !Request::is('sipat/aset-bangunan*') && !Request::is('bangunan*') ? 'active-pill bg-info text-white shadow-sm' : 'bg-light hover-light' }}" 
+                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ $isSipatTopbarActive ? 'active-pill bg-info text-white shadow-sm' : 'bg-light hover-light' }}"
                             type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-geo-alt-fill {{ Request::is('sipat*') && !Request::is('sipat/dashboard*') && !Request::is('sipat/aset-bangunan*') && !Request::is('bangunan*') ? 'text-white' : 'text-info' }}"></i> 
+                        <i class="bi bi-geo-alt-fill {{ $isSipatTopbarActive ? 'text-white' : 'text-info' }}"></i>
                         <span>Aset Tanah</span> 
                         <i class="bi bi-chevron-down opacity-75 small" style="font-size: 0.65rem;"></i>
                     </button>
@@ -60,6 +63,14 @@
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('sipat/surat*') ? 'active fw-bold' : '' }}" href="{{ Route::has('sipat.surat.skpt') ? route('sipat.surat.skpt') : '#' }}"><i class="bi bi-file-earmark-pdf-fill text-danger"></i> Cetak Dokumen SKPT</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('sipat/rekonsiliasi*') ? 'active fw-bold' : '' }}" href="{{ Route::has('sipat.rekonsiliasi.index') ? route('sipat.rekonsiliasi.index') : '#' }}"><i class="bi bi-intersect text-secondary"></i> Rekonsiliasi Arsip</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('rekon-ebmd*') && request('category') === 'tanah' ? 'active fw-bold' : '' }}" href="{{ route('rekon-ebmd.index', ['category' => 'tanah']) }}"><i class="bi bi-arrow-repeat text-info"></i> Rekonsiliasi e-BMD</a></li>
+                        @if(Auth::check() && in_array(Auth::user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
+                            <li><hr class="dropdown-divider"></li>
+                            <li><h6 class="dropdown-header text-uppercase fw-bold pt-1">ARSIP PERTANAHAN</h6></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/sertifikat*') && !Request::is('elabel/sertifikat-boxes*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.sertifikat.index') }}"><i class="bi bi-patch-check text-primary"></i> Katalog Sertifikat Tanah</a></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/sertifikat-boxes*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.sertifikat-boxes.index') }}"><i class="bi bi-box-seam text-primary"></i> Box Sertifikat Tanah</a></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/surat-penyerahan*') && !Request::is('elabel/surat-penyerahan-boxes*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.surat-penyerahan.index') }}"><i class="bi bi-file-earmark-text text-primary"></i> Surat Penyerahan</a></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/surat-penyerahan-boxes*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.surat-penyerahan-boxes.index') }}"><i class="bi bi-box-seam text-primary"></i> Box Surat Penyerahan</a></li>
+                        @endif
                     </ul>
                 </div>
 
@@ -80,10 +91,13 @@
                 </div>
 
                 <!-- 4. KENDARAAN DINAS -->
+                @php
+                    $isErandisTopbarActive = Request::is('vehicles*', 'reports*', 'elabel/bpkb*', 'elabel/boxes*', 'elabel/peminjaman*');
+                @endphp
                 <div class="dropdown">
-                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('vehicles*') || Request::is('reports*') ? 'active-pill bg-warning text-dark shadow-sm fw-bold' : 'bg-light hover-light' }}" 
+                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ $isErandisTopbarActive ? 'active-pill bg-warning text-dark shadow-sm fw-bold' : 'bg-light hover-light' }}"
                             type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-car-front-fill {{ Request::is('vehicles*') || Request::is('reports*') ? 'text-dark' : 'text-warning' }}"></i> 
+                        <i class="bi bi-car-front-fill {{ $isErandisTopbarActive ? 'text-dark' : 'text-warning' }}"></i>
                         <span>Kendaraan</span> 
                         <i class="bi bi-chevron-down opacity-75 small" style="font-size: 0.65rem;"></i>
                     </button>
@@ -93,6 +107,16 @@
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('vehicles/rekon-bpkb*') ? 'active fw-bold' : '' }}" href="{{ Route::has('vehicles.rekon-bpkb') ? route('vehicles.rekon-bpkb') : '#' }}"><i class="bi bi-intersect text-info"></i> Rekonsiliasi BPKB</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('vehicles/pinjam-pakai*') ? 'active fw-bold' : '' }}" href="{{ Route::has('vehicles.pinjam-pakai.index') ? route('vehicles.pinjam-pakai.index') : '#' }}"><i class="bi bi-journal-arrow-up text-danger"></i> Pinjam Pakai Kendaraan</a></li>
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('rekon-ebmd*') && (request('category') === 'vehicle' || !request()->has('category')) ? 'active fw-bold' : '' }}" href="{{ route('rekon-ebmd.index', ['category' => 'vehicle']) }}"><i class="bi bi-arrow-repeat text-warning"></i> Rekonsiliasi e-BMD</a></li>
+                        @if(Auth::check() && in_array(Auth::user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
+                            <li><hr class="dropdown-divider"></li>
+                            <li><h6 class="dropdown-header text-uppercase fw-bold pt-1">ARSIP BPKB</h6></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/bpkb*') && !Request::is('elabel/bpkb-smart-extractor*') && request('ocr_status') !== 'pending' ? 'active fw-bold' : '' }}" href="{{ route('elabel.bpkb.index') }}"><i class="bi bi-journal-check text-warning"></i> Katalog BPKB</a></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/boxes*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.boxes.index') }}"><i class="bi bi-box-seam text-warning"></i> Box BPKB</a></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/bpkb-smart-extractor*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.bpkb.smart-extractor.index') }}"><i class="bi bi-folder-symlink text-warning"></i> Smart Folder Scanner</a></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/bpkb') && request('ocr_status') === 'pending' ? 'active fw-bold' : '' }}" href="{{ route('elabel.bpkb.index', ['ocr_status' => 'pending']) }}"><i class="bi bi-file-earmark-check text-warning"></i> Verifikasi OCR BPKB</a></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/peminjaman*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.peminjaman.index') }}"><i class="bi bi-arrow-left-right text-warning"></i> Peminjaman &amp; Scan BPKB</a></li>
+                            <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/bpkb-deleted*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.bpkb-deleted.index') }}"><i class="bi bi-archive text-warning"></i> BPKB Keluar</a></li>
+                        @endif
                     </ul>
                 </div>
 
@@ -101,9 +125,9 @@
                 @if(!empty($archiveGroups))
                 <!-- 5. MANAJEMEN ARSIP -->
                 <div class="dropdown">
-                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('elabel*') && !Request::is('elabel/dashboard*') ? 'active-pill bg-success text-white shadow-sm' : 'bg-light hover-light' }}" 
+                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('elabel/dynamic*') ? 'active-pill bg-success text-white shadow-sm' : 'bg-light hover-light' }}"
                             type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-archive-fill {{ Request::is('elabel*') && !Request::is('elabel/dashboard*') ? 'text-white' : 'text-success' }}"></i> 
+                        <i class="bi bi-archive-fill {{ Request::is('elabel/dynamic*') ? 'text-white' : 'text-success' }}"></i>
                         <span>Manajemen Arsip</span>
                         <i class="bi bi-chevron-down opacity-75 small" style="font-size: 0.65rem;"></i>
                     </button>
