@@ -10,7 +10,12 @@
             </h4>
             <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
+            @if(file_exists(public_path('docs/panduan-pengguna-admin-arsip.pdf')))
+                <a href="{{ asset('docs/panduan-pengguna-admin-arsip.pdf') }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-book me-1"></i>Panduan PDF
+                </a>
+            @endif
             <a href="{{ route('elabel.dynamic.catalog.export', $filters) }}" class="btn btn-outline-success btn-sm">
                 <i class="bi bi-download me-1"></i>Ekspor CSV
             </a>
