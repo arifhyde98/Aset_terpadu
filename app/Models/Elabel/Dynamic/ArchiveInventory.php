@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -45,9 +46,9 @@ class ArchiveInventory extends Model
         'expected_box_snapshot' => 'array',
         'box_drift_reviewed_item_ids' => 'array',
         'scope_reviews' => 'array',
-        'box_drift_acknowledged_at' => 'datetime',
-        'started_at' => 'datetime',
-        'closed_at' => 'datetime',
+        'box_drift_acknowledged_at' => UtcDatetimeCast::class,
+        'started_at' => UtcDatetimeCast::class,
+        'closed_at' => UtcDatetimeCast::class,
         'lock_version' => 'integer',
     ];
 

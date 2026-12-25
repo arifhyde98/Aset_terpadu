@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -63,8 +64,8 @@ class ArchiveInventoryLine extends Model
         'expected_location' => 'array',
         'reviewed_state' => 'array',
         'result_history' => 'array',
-        'observed_at' => 'datetime',
-        'review_acknowledged_at' => 'datetime',
+        'observed_at' => UtcDatetimeCast::class,
+        'review_acknowledged_at' => UtcDatetimeCast::class,
     ];
 
     public function inventory(): BelongsTo

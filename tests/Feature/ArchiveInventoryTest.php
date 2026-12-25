@@ -21,6 +21,7 @@ use App\Services\Elabel\Dynamic\ArchiveMovementService;
 use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use App\Services\Elabel\Dynamic\ArchiveTypeVersionService;
 use App\Services\Elabel\Dynamic\ArchiveUnitService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -873,6 +874,64 @@ class ArchiveInventoryTest extends TestCase
 
         if (preg_match('/\bclass="([^"]*)"/', $matches[0], $classMatch)) {
             $this->assertDoesNotMatchRegularExpression('/(?:^|\s)alert(?:\s|$)/', $classMatch[1]);
+        }
+    }
+
+    public function test_inventory_timestamps_are_stored_in_utc_and_formatted_accurately_in_wita(): void
+    {
+        config(['app.timezone' => 'Asia/Makassar']);
+        $frozenWita = Carbon::create(2026, 12, 25, 10, 30, 0, 'Asia/Makassar');
+        Carbon::setTestNow($frozenWita);
+
+        try {
+            [, $a, , $make, $name] = $this->inventoryScenario();
+            $item = $make('SO-WITA');
+
+            $id = $this->postJson(route($name.'store'), ['archive_box_id' => $a->id])
+                ->assertCreated()
+                ->json('data.id');
+
+            $this->putJson(route($name.'lines.update', [$id, $item->id]), [
+                'lock_version' => 1,
+                'review_token' => $this->lineToken($id, $item->id),
+                'result' => 'lengkap',
+            ])->assertOk();
+
+            $this->postJson(route($name.'close', $id), ['lock_version' => 2])->assertOk();
+
+            $rawInv = DB::table('archive_inventories')->where('id', $id)->first();
+            $rawLine = DB::table('archive_inventory_lines')->where('inventory_id', $id)->first();
+
+            $this->assertSame('2026-12-25 02:30:00', $rawInv->started_at);
+            $this->assertSame('2026-12-25 02:30:00', $rawInv->closed_at);
+            $this->assertSame('2026-12-25 02:30:00', $rawLine->observed_at);
+            $this->assertSame('2026-12-25 02:30:00', $rawLine->review_acknowledged_at);
+
+            $inv = ArchiveInventory::findOrFail($id)->fresh();
+            $line = ArchiveInventoryLine::where('inventory_id', $id)->firstOrFail()->fresh();
+
+            $this->assertSame('UTC', $inv->started_at->timezoneName);
+            $this->assertSame('UTC', $inv->closed_at->timezoneName);
+            $this->assertSame('UTC', $line->observed_at->timezoneName);
+            $this->assertSame('UTC', $line->review_acknowledged_at->timezoneName);
+
+            $this->getJson(route($name.'index'))
+                ->assertOk()
+                ->assertJsonPath('data.0.started_at_wita', '2026-12-25 10:30:00')
+                ->assertJsonPath('data.0.closed_at_wita', '2026-12-25 10:30:00');
+
+            $this->getJson(route($name.'show', $id))
+                ->assertOk()
+                ->assertJsonPath('data.started_at_wita', '2026-12-25 10:30:00')
+                ->assertJsonPath('data.closed_at_wita', '2026-12-25 10:30:00')
+                ->assertJsonPath('data.lines.0.observed_at_wita', '2026-12-25 10:30:00');
+
+            $this->flushHeaders();
+            $this->get(route($name.'show', $id))
+                ->assertOk()
+                ->assertSee('25/12/2026 10:30 WITA');
+        } finally {
+            Carbon::setTestNow();
         }
     }
 }
