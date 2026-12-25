@@ -132,6 +132,17 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
             Route::post('inventories/{inventory}/acknowledge-box-drift', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'acknowledgeBoxDrift'])->whereNumber('inventory')->name('inventories.acknowledge-box-drift');
             Route::post('inventories/{inventory}/close', [\App\Http\Controllers\Elabel\Dynamic\ArchiveInventoryController::class, 'close'])->whereNumber('inventory')->name('inventories.close');
         });
+
+        // Paket A7.1: Fondasi Batch & Impor Massal Metadata Per Versi (Menu 02, sakelar & skema independen)
+        Route::middleware(['archive.feature:batch', 'archive.schema:batch', 'archive.unit:required'])->group(function () {
+            Route::get('imports', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'index'])->name('imports.index');
+            Route::get('imports/template', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'template'])->name('imports.template');
+            Route::post('imports/preview', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'preview'])->name('imports.preview');
+            Route::post('imports/{batch}/commit', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'commit'])->whereNumber('batch')->name('imports.commit');
+            Route::get('batches/{batch}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'show'])->whereNumber('batch')->name('batches.show');
+            Route::get('batches/{batch}/errors', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'errors'])->whereNumber('batch')->name('batches.errors');
+            Route::post('batches/{batch}/retry', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'retry'])->whereNumber('batch')->name('batches.retry');
+        });
     });
 });
 

@@ -22,6 +22,7 @@ class EnsureArchiveFeatureEnabled
             'dossier' => $this->features->isDossierEnabled(),
             'dossier_template' => $this->features->isDossierTemplateEnabled(),
             'inventory' => $this->features->isInventoryEnabled(),
+            'batch' => $this->features->isBatchEnabled(),
             default => $this->features->isEnabled(),
         };
 
@@ -32,6 +33,7 @@ class EnsureArchiveFeatureEnabled
                         'dossier' => 'Fitur Berkas Kegiatan Arsip Bidang belum diaktifkan.',
                         'dossier_template' => 'Fitur Templat Berkas Kegiatan Arsip Bidang belum diaktifkan.',
                         'inventory' => 'Fitur Stock Opname Arsip Bidang belum diaktifkan.',
+                        'batch' => 'Fitur Impor Massal & Batch Arsip Bidang belum diaktifkan.',
                         default => 'Fitur Manajemen Arsip Bidang belum diaktifkan.',
                     },
                 ], Response::HTTP_NOT_FOUND);

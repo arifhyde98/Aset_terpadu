@@ -133,6 +133,21 @@ class RestrictAdminArsip
         'elabel.dynamic.inventories.close',
     ];
 
+    /**
+     * Rute sub-fitur Batch & Impor Massal (A7.1) yang diizinkan untuk Admin Arsip saat A7.1 aktif.
+     *
+     * @var array<int, string>
+     */
+    private const ALLOWED_BATCH_ROUTES = [
+        'elabel.dynamic.imports.index',
+        'elabel.dynamic.imports.template',
+        'elabel.dynamic.imports.preview',
+        'elabel.dynamic.imports.commit',
+        'elabel.dynamic.batches.show',
+        'elabel.dynamic.batches.errors',
+        'elabel.dynamic.batches.retry',
+    ];
+
     public function __construct(
         private ArchiveFeatureFlag $features,
         private ArchiveEventLogger $events
@@ -174,6 +189,10 @@ class RestrictAdminArsip
         }
 
         if ($this->features->isInventoryEnabled() && in_array($routeName, self::ALLOWED_INVENTORY_ROUTES, true)) {
+            return $next($request);
+        }
+
+        if ($this->features->isBatchEnabled() && in_array($routeName, self::ALLOWED_BATCH_ROUTES, true)) {
             return $next($request);
         }
 

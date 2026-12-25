@@ -204,6 +204,55 @@ class ArchiveSchemaReadiness
     ];
 
     /**
+     * Tabel dan kolom khusus sub-fitur Batch & Impor Massal (A7.1).
+     * Dipisahkan dari prasyarat A0-A6.3 agar ketiadaan skema A7.1 tidak mengganggu modul sebelumnya.
+     *
+     * @var array<int, string>
+     */
+    public const BATCH_TABLES = [
+        'archive_batches',
+        'archive_batch_rows',
+    ];
+
+    /**
+     * @var array<string, array<int, string>>
+     */
+    public const BATCH_COLUMNS = [
+        'archive_batches' => [
+            'unit_id',
+            'actor_id',
+            'archive_type_id',
+            'archive_type_version_id',
+            'kind',
+            'kode',
+            'source_filename',
+            'source_path',
+            'source_checksum',
+            'idempotency_key',
+            'payload_meta',
+            'result_path',
+            'result_checksum',
+            'state',
+            'total_rows',
+            'valid_rows',
+            'invalid_rows',
+            'processed_rows',
+            'committed_at',
+            'expires_at',
+            'lock_version',
+        ],
+        'archive_batch_rows' => [
+            'batch_id',
+            'row_no',
+            'raw_payload',
+            'normalized_payload',
+            'errors',
+            'archive_item_id',
+            'state',
+        ],
+    ];
+
+    /**
      * Memoisasi request-scoped untuk menghindari pengulangan kueri skema
      * dalam satu permintaan HTTP (tidak pernah di-cache secara permanen).
      *
@@ -420,6 +469,51 @@ class ArchiveSchemaReadiness
     public function isInventoryReady(): bool
     {
         return $this->isOperationalReady() && empty($this->missingForInventory());
+    }
+
+    /**
+     * Daftar tabel atau kolom Batch & Impor Massal (A7.1) yang belum tersedia.
+     *
+     * @return array<int, string>
+     */
+    public function missingForBatch(): array
+    {
+        $this->ensureFreshForCurrentRequest();
+
+        if (array_key_exists('missing_batch', $this->memoized)) {
+            return $this->memoized['missing_batch'];
+        }
+
+        $tables = $this->currentTables();
+        $missing = [];
+
+        foreach (self::BATCH_TABLES as $table) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+            }
+        }
+
+        foreach (self::BATCH_COLUMNS as $table => $columns) {
+            if (! isset($tables[$table])) {
+                $missing[] = $table;
+
+                continue;
+            }
+
+            $existingColumns = array_flip(Schema::getColumnListing($table));
+            foreach ($columns as $column) {
+                if (! isset($existingColumns[$column])) {
+                    $missing[] = "{$table}.{$column}";
+                }
+            }
+        }
+
+        return $this->memoized['missing_batch'] = array_values(array_unique($missing));
+    }
+
+    public function isBatchReady(): bool
+    {
+        return $this->isOperationalReady() && empty($this->missingForBatch());
     }
 
     public function flushMemoized(): void

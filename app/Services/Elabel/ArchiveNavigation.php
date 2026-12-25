@@ -154,9 +154,16 @@ class ArchiveNavigation
             return null;
         }
 
-        return $this->group('Registrasi Arsip', 'bi-plus-square', [
+        $links = [
             $this->link('Tambah Arsip', 'bi-file-earmark-plus', 'dynamic.register.create', $request->routeIs('elabel.dynamic.register.*')),
-        ]);
+        ];
+
+        $unitId = $context['unit_id'] ?? null;
+        if ($this->features->isBatchUnitEnabled($unitId) && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isBatchReady()) {
+            $links[] = $this->link('Import Massal', 'bi-file-earmark-arrow-up', 'dynamic.imports.index', $request->routeIs('elabel.dynamic.imports.*') || $request->routeIs('elabel.dynamic.batches.*'));
+        }
+
+        return $this->group('Registrasi Arsip', 'bi-plus-square', $links);
     }
 
     /**

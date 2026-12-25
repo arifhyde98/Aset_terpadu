@@ -40,6 +40,10 @@ class EnsureArchiveSchemaReady
                 $this->readiness->missingForOperation(),
                 $this->readiness->missingForInventory()
             ))),
+            'batch' => array_values(array_unique(array_merge(
+                $this->readiness->missingForOperation(),
+                $this->readiness->missingForBatch()
+            ))),
             default => $this->readiness->missingForOperation(),
         };
 
@@ -52,6 +56,7 @@ class EnsureArchiveSchemaReady
             'dossier' => 'Struktur database Berkas Kegiatan (A6.1) belum tersedia. Jalankan migrasi A6.1 terlebih dahulu sebelum menggunakan fitur ini.',
             'dossier_template' => 'Struktur database Templat Berkas Kegiatan (A6.2) belum tersedia. Jalankan migrasi A6.2 terlebih dahulu sebelum menggunakan fitur ini.',
             'inventory' => 'Struktur database Stock Opname (A6.3) belum tersedia. Jalankan migrasi A6.3 terlebih dahulu sebelum menggunakan fitur ini.',
+            'batch' => 'Struktur database Batch & Impor Massal (A7.1) belum tersedia. Jalankan migrasi A7.1 terlebih dahulu sebelum menggunakan fitur ini.',
             default => 'Struktur database operasional Arsip Bidang (A2–A5) belum lengkap sehingga aktivasi atau operasi ini belum dapat dijalankan.',
         };
 
@@ -60,6 +65,11 @@ class EnsureArchiveSchemaReady
                 'message' => $message,
                 'missing' => $missing,
             ], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        // Untuk tahap A7.1, arahkan kembali ke katalog dokumen A0-A5 bila operasional A0-A5 sudah siap
+        if ($stage === 'batch' && $this->readiness->isOperationalReady()) {
+            return redirect()->route('elabel.dynamic.catalog.index')->with('error', $message);
         }
 
         // Untuk tahap A6.3, arahkan kembali ke Manajemen Box bila operasional A0-A5 sudah siap

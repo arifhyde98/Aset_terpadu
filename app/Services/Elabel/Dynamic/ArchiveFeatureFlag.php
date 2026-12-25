@@ -117,4 +117,21 @@ class ArchiveFeatureFlag
     {
         return $this->isInventoryEnabled() && $this->isUnitEnabled($unitId);
     }
+
+    /**
+     * Apakah sub-fitur Batch & Impor Massal (A7.1) diaktifkan secara global.
+     * Independen dari Berkas Kegiatan & Stock Opname dan secara bawaan nonaktif.
+     */
+    public function isBatchEnabled(): bool
+    {
+        return $this->isEnabled() && (bool) config('archives.features.batch', false);
+    }
+
+    /**
+     * Apakah sub-fitur Batch & Impor Massal (A7.1) aktif untuk unit pengelola tertentu.
+     */
+    public function isBatchUnitEnabled(?int $unitId): bool
+    {
+        return $this->isBatchEnabled() && $this->isUnitEnabled($unitId);
+    }
 }
