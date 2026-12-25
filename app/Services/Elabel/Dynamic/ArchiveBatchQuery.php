@@ -46,6 +46,41 @@ class ArchiveBatchQuery
     }
 
     /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function paginateUploadAndExportBatchesForUnit(ArchiveUnit $unit, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $query = ArchiveBatch::query()
+            ->forUnit($unit->id)
+            ->whereIn('kind', [ArchiveBatch::KIND_UPLOAD_FILES, ArchiveBatch::KIND_EXPORT_CATALOG])
+            ->with([
+                'actor:id,name',
+                'archiveType:id,kode,nama',
+            ])
+            ->orderByDesc('id');
+
+        $kind = (string) ($filters['kind'] ?? '');
+        if ($kind !== '' && in_array($kind, [ArchiveBatch::KIND_UPLOAD_FILES, ArchiveBatch::KIND_EXPORT_CATALOG], true)) {
+            $query->where('kind', $kind);
+        }
+
+        $state = (string) ($filters['state'] ?? '');
+        if ($state !== '' && in_array($state, ArchiveBatch::STATES, true)) {
+            $query->where('state', $state);
+        }
+
+        $keyword = trim((string) ($filters['q'] ?? ''));
+        if ($keyword !== '') {
+            $query->where(static function (Builder $q) use ($keyword): void {
+                $q->where('kode', 'LIKE', "%{$keyword}%")
+                    ->orWhere('source_filename', 'LIKE', "%{$keyword}%");
+            });
+        }
+
+        return $query->paginate($perPage)->withQueryString();
+    }
+
+    /**
      * @return Collection<int, ArchiveType>
      */
     public function activeTypesForUnit(ArchiveUnit $unit): Collection

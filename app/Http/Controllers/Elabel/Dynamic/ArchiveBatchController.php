@@ -8,6 +8,8 @@ use App\Models\Elabel\Dynamic\ArchiveBatchRow;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Services\Elabel\Dynamic\ArchiveBatchImportService;
 use App\Services\Elabel\Dynamic\ArchiveBatchQuery;
+use App\Services\Elabel\Dynamic\ArchiveBulkUploadService;
+use App\Services\Elabel\Dynamic\ArchiveExportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +26,9 @@ class ArchiveBatchController extends Controller
 {
     public function __construct(
         private ArchiveBatchQuery $queries,
-        private ArchiveBatchImportService $service
+        private ArchiveBatchImportService $service,
+        private ArchiveBulkUploadService $bulkUploads,
+        private ArchiveExportService $exports
     ) {}
 
     public function index(Request $request): View|JsonResponse
@@ -327,6 +331,150 @@ class ArchiveBatchController extends Controller
         }
 
         return $this->service->exportErrorsCsv($batch, $actor);
+    }
+
+    public function uploadsIndex(Request $request): View|JsonResponse
+    {
+        $unit = $this->activeUnit($request);
+        Gate::authorize('viewAny', [ArchiveBatch::class, $unit]);
+
+        $filters = [
+            'q' => trim((string) $request->query('q', '')),
+            'kind' => (string) $request->query('kind', ''),
+            'state' => (string) $request->query('state', ''),
+        ];
+
+        $batches = $this->queries->paginateUploadAndExportBatchesForUnit($unit, $filters);
+        $types = $this->queries->activeTypesForUnit($unit);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'unit_id' => $unit->id,
+                'total' => $batches->total(),
+                'data' => collect($batches->items())->map(static fn (ArchiveBatch $b): array => [
+                    'id' => $b->id,
+                    'kode' => $b->kode,
+                    'kind' => $b->kind,
+                    'state' => $b->state,
+                    'total_rows' => (int) $b->total_rows,
+                    'processed_rows' => (int) $b->processed_rows,
+                    'committed_at_wita' => $b->committed_at?->timezone('Asia/Makassar')->format('Y-m-d H:i:s'),
+                    'expires_at_wita' => $b->expires_at?->timezone('Asia/Makassar')->format('Y-m-d H:i:s'),
+                    'actor_name' => $b->actor?->name,
+                ])->values(),
+            ]);
+        }
+
+        return view('elabel.dynamic.uploads.index', [
+            'unit' => $unit,
+            'batches' => $batches,
+            'types' => $types,
+            'filters' => $filters,
+        ]);
+    }
+
+    public function uploadsStore(Request $request): RedirectResponse|JsonResponse
+    {
+        $unit = $this->activeUnit($request);
+        Gate::authorize('create', [ArchiveBatch::class, $unit]);
+
+        $data = $request->validate([
+            'files' => ['required', 'array', 'min:1', 'max:50'],
+            'files.*' => ['required', 'file'],
+            'register_nos' => ['nullable', 'array'],
+            'register_nos.*' => ['nullable', 'string', 'max:80'],
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $batch = $this->bulkUploads->processBulkUpload(
+            $unit,
+            $request->file('files', []),
+            $request->user(),
+            $data['register_nos'] ?? null,
+            $data['idempotency_key'] ?? null
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Unggah massal {$batch->kode} selesai ({$batch->stateLabel()}).",
+                'data' => [
+                    'id' => $batch->id,
+                    'kode' => $batch->kode,
+                    'kind' => $batch->kind,
+                    'state' => $batch->state,
+                    'total_rows' => (int) $batch->total_rows,
+                    'processed_rows' => (int) $batch->processed_rows,
+                    'invalid_rows' => (int) $batch->invalid_rows,
+                    'lock_version' => (int) $batch->lock_version,
+                ],
+            ], $batch->wasRecentlyCreated ? 201 : 200);
+        }
+
+        return redirect()
+            ->route('elabel.dynamic.batches.show', $batch)
+            ->with('success', "Unggah massal {$batch->kode} selesai: {$batch->processed_rows} berkas berhasil diunggah, {$batch->invalid_rows} gagal.");
+    }
+
+    public function exportsStore(Request $request): RedirectResponse|JsonResponse
+    {
+        $unit = $this->activeUnit($request);
+        Gate::authorize('create', [ArchiveBatch::class, $unit]);
+
+        $data = $request->validate([
+            'format' => ['nullable', 'string', 'in:csv,xlsx'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'archive_type_id' => ['nullable', 'integer', 'min:1'],
+            'medium' => ['nullable', 'string', 'max:30'],
+            'access_level' => ['nullable', 'string', 'max:30'],
+            'lifecycle' => ['nullable', 'string', 'max:30'],
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $batch = $this->exports->requestCatalogExport(
+            $unit,
+            $request->user(),
+            $data,
+            (string) ($data['format'] ?? 'csv'),
+            $data['idempotency_key'] ?? null
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => "Ekspor katalog privat {$batch->kode} telah dijadwalkan.",
+                'data' => [
+                    'id' => $batch->id,
+                    'kode' => $batch->kode,
+                    'kind' => $batch->kind,
+                    'state' => $batch->state,
+                    'lock_version' => (int) $batch->lock_version,
+                ],
+            ], $batch->wasRecentlyCreated ? 201 : 200);
+        }
+
+        return redirect()
+            ->route('elabel.dynamic.batches.show', $batch)
+            ->with('success', "Permintaan ekspor katalog privat {$batch->kode} telah dibuat.");
+    }
+
+    public function exportsDownload(Request $request, ArchiveBatch $batch): StreamedResponse|BinaryFileResponse|RedirectResponse|JsonResponse
+    {
+        $unit = $this->activeUnit($request);
+        if ((int) $batch->unit_id !== (int) $unit->id) {
+            abort(403, 'Anda tidak memiliki izin untuk melakukan tindakan ini.');
+        }
+
+        $batch->loadMissing('unit');
+        Gate::authorize('view', $batch);
+
+        try {
+            return $this->exports->downloadExport($unit, $batch, $request->user());
+        } catch (ConflictHttpException $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $e->getMessage()], 409);
+            }
+
+            return redirect()->route('elabel.dynamic.batches.show', $batch)->with('error', $e->getMessage());
+        }
     }
 
     private function activeUnit(Request $request): ArchiveUnit

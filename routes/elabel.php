@@ -142,6 +142,12 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
             Route::get('batches/{batch}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'show'])->whereNumber('batch')->name('batches.show');
             Route::get('batches/{batch}/errors', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'errors'])->whereNumber('batch')->name('batches.errors');
             Route::post('batches/{batch}/retry', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'retry'])->whereNumber('batch')->name('batches.retry');
+
+            // Paket A7.2: Unggah Massal Non-Overwrite (Menu 03), Antrean & Ekspor Privat
+            Route::get('uploads', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'uploadsIndex'])->name('uploads.index');
+            Route::post('uploads', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'uploadsStore'])->name('uploads.store');
+            Route::post('exports', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'exportsStore'])->name('exports.store');
+            Route::get('exports/{batch}/download', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'exportsDownload'])->whereNumber('batch')->name('exports.download');
         });
     });
 });

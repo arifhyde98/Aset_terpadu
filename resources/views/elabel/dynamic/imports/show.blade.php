@@ -18,7 +18,7 @@
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportGuide">
                 <i class="bi bi-question-circle me-1"></i>Panduan
             </button>
-            <a href="{{ route('elabel.dynamic.imports.index') }}" class="btn btn-outline-secondary btn-sm">
+            <a href="{{ $batch->kind === 'import_items' ? route('elabel.dynamic.imports.index') : route('elabel.dynamic.uploads.index') }}" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-arrow-left me-1"></i>Kembali ke Daftar
             </a>
         </div>
@@ -112,6 +112,12 @@
             </form>
         @endif
 
+        @if($batch->kind === 'export_catalog' && $batch->state === 'completed' && (int) $batch->actor_id === (int) auth()->id() && (! $batch->expires_at || ! $batch->expires_at->isPast()))
+            <a href="{{ route('elabel.dynamic.exports.download', $batch) }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-download me-1"></i>Unduh Hasil Ekspor
+            </a>
+        @endif
+
         @if($batch->invalid_rows > 0 || $batch->rows()->where('state', 'failed')->exists())
             <a href="{{ route('elabel.dynamic.batches.errors', $batch) }}" class="btn btn-outline-danger btn-sm">
                 <i class="bi bi-file-earmark-excel me-1"></i>Unduh Laporan Error CSV
@@ -178,6 +184,9 @@
                                         <span class="text-body-secondary fst-italic">Dokumen dibatasi sesuai izin akses</span>
                                     @elseif($r->item)
                                         <span class="font-monospace text-primary">{{ $r->item->register_no }}</span>
+                                        @if(!empty($r->normalized_payload['version']))
+                                            <span class="badge bg-info-subtle text-info-emphasis ms-1">v{{ $r->normalized_payload['version'] }}</span>
+                                        @endif
                                     @elseif(!empty($r->errors))
                                         <ul class="mb-0 ps-3 text-danger">
                                             @foreach($r->errors as $err)

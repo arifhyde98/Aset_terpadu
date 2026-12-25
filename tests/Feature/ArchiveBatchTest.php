@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Jobs\Elabel\Dynamic\ProcessArchiveExportJob;
+use App\Models\Elabel\Dynamic\ArchiveAttachment;
 use App\Models\Elabel\Dynamic\ArchiveBatch;
 use App\Models\Elabel\Dynamic\ArchiveBatchRow;
 use App\Models\Elabel\Dynamic\ArchiveBox;
@@ -12,9 +14,11 @@ use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveRack;
 use App\Models\Elabel\Dynamic\ArchiveRoom;
 use App\Models\Elabel\Dynamic\ArchiveStorageSetting;
+use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\Opd;
 use App\Models\User;
+use App\Services\Elabel\Dynamic\ArchiveExportService;
 use App\Services\Elabel\Dynamic\ArchiveGrantService;
 use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use App\Services\Elabel\Dynamic\ArchiveTypeVersionService;
@@ -530,5 +534,266 @@ class ArchiveBatchTest extends TestCase
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('file');
+    }
+
+    public function test_bulk_upload_is_non_overwrite_and_detects_conflicts_and_permissions(): void
+    {
+        $ctx = $this->seedBatchContext();
+        $officerA = $ctx['officerA'];
+        $officerA2 = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        app(ArchiveUnitService::class)->syncMembers($ctx['unitA'], [$officerA->id, $officerA2->id], $ctx['superadmin']);
+
+        $itemPublic = ArchiveItem::create([
+            'unit_id' => $ctx['unitA']->id,
+            'archive_type_id' => $ctx['typeA']->id,
+            'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+            'archive_box_id' => $ctx['boxA']->id,
+            'register_no' => 'REG-UPL-001',
+            'nomor_dokumen' => 'UPL-001',
+            'nama_dokumen' => 'Dokumen Upload Publik',
+            'tahun_dokumen' => 2026,
+            'medium' => 'fisik',
+            'access_level' => 'internal',
+            'lifecycle' => 'aktif',
+            'created_by' => $officerA->id,
+        ]);
+
+        $itemSecret = ArchiveItem::create([
+            'unit_id' => $ctx['unitA']->id,
+            'archive_type_id' => $ctx['typeA']->id,
+            'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+            'archive_box_id' => $ctx['boxA']->id,
+            'register_no' => 'REG-UPL-SEC',
+            'nomor_dokumen' => 'UPL-SEC',
+            'nama_dokumen' => 'Dokumen Upload Rahasia',
+            'tahun_dokumen' => 2026,
+            'medium' => 'fisik',
+            'access_level' => 'rahasia',
+            'lifecycle' => 'aktif',
+            'created_by' => $officerA->id,
+        ]);
+
+        // 1. Unggah pertama -> v1
+        $pdfV1 = UploadedFile::fake()->createWithContent('REG-UPL-001.pdf', "%PDF-1.4\n%versi-1\n");
+        $batch1Id = (int) $this->actingAs($officerA)->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.uploads.store'), [
+                'files' => [$pdfV1],
+                'idempotency_key' => 'idem-upl-v1',
+            ])->assertCreated()
+            ->assertJsonPath('data.state', ArchiveBatch::STATE_COMPLETED)
+            ->assertJsonPath('data.processed_rows', 1)
+            ->json('data.id');
+
+        $attV1 = ArchiveAttachment::where('archive_item_id', $itemPublic->id)->where('version', 1)->firstOrFail();
+        $this->assertTrue(Storage::disk($attV1->disk)->exists($attV1->file_path));
+
+        // 2. Unggah kedua untuk register_no sama -> v2, v1 tetap utuh & checksum tidak berubah
+        $pdfV2 = UploadedFile::fake()->createWithContent('REG-UPL-001.pdf', "%PDF-1.4\n%versi-2-baru\n");
+        $this->actingAs($officerA)->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.uploads.store'), [
+                'files' => [$pdfV2],
+                'idempotency_key' => 'idem-upl-v2',
+            ])->assertCreated()
+            ->assertJsonPath('data.state', ArchiveBatch::STATE_COMPLETED)
+            ->assertJsonPath('data.processed_rows', 1);
+
+        $attV2 = ArchiveAttachment::where('archive_item_id', $itemPublic->id)->where('version', 2)->firstOrFail();
+        $this->assertSame(2, ArchiveAttachment::where('archive_item_id', $itemPublic->id)->count());
+        $this->assertNotSame($attV1->file_path, $attV2->file_path);
+        $this->assertTrue(Storage::disk($attV1->disk)->exists($attV1->file_path));
+        $this->assertSame($attV1->checksum, hash('sha256', Storage::disk($attV1->disk)->get($attV1->file_path)));
+
+        // 3. Konflik 2 file sama + register tidak ada + dokumen rahasia tanpa grant edit
+        $c1 = UploadedFile::fake()->createWithContent('REG-UPL-001.pdf', "%PDF-1.4\n%konflik-1\n");
+        $c2 = UploadedFile::fake()->createWithContent('REG-UPL-001.pdf', "%PDF-1.4\n%konflik-2\n");
+        $missing = UploadedFile::fake()->createWithContent('REG-TIDAK-ADA.pdf', "%PDF-1.4\n%missing\n");
+        $secFile = UploadedFile::fake()->createWithContent('REG-UPL-SEC.pdf', "%PDF-1.4\n%rahasia\n");
+
+        $conflictBatchId = (int) $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.uploads.store'), [
+                'files' => [$c1, $c2, $missing, $secFile],
+                'idempotency_key' => 'idem-upl-conflict',
+            ])->assertCreated()
+            ->assertJsonPath('data.state', ArchiveBatch::STATE_FAILED)
+            ->assertJsonPath('data.processed_rows', 0)
+            ->assertJsonPath('data.invalid_rows', 4)
+            ->json('data.id');
+
+        // Versi itemPublic tetap 2 (tidak tertimpa konflik)
+        $this->assertSame(2, ArchiveAttachment::where('archive_item_id', $itemPublic->id)->count());
+
+        // Petugas lain (officerA) tidak boleh melihat payload baris rahasia milik officerA2 yang gagal
+        $showOther = $this->actingAs($officerA)->withHeaders($ctx['headersA'])
+            ->getJson(route('elabel.dynamic.batches.show', $conflictBatchId))
+            ->assertOk();
+        $showOther->assertJsonPath('data.rows.3.restricted', true)
+            ->assertJsonPath('data.rows.3.raw_payload', null);
+    }
+
+    public function test_private_export_sanitizes_formulas_enforces_privacy_revocation_flag_off_and_expiry(): void
+    {
+        $ctx = $this->seedBatchContext();
+        $officerA = $ctx['officerA'];
+        $officerA2 = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        app(ArchiveUnitService::class)->syncMembers($ctx['unitA'], [$officerA->id, $officerA2->id], $ctx['superadmin']);
+
+        ArchiveItem::create([
+            'unit_id' => $ctx['unitA']->id,
+            'archive_type_id' => $ctx['typeA']->id,
+            'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+            'archive_box_id' => $ctx['boxA']->id,
+            'register_no' => 'REG-EXP-01',
+            'nomor_dokumen' => '=SUM(A1)',
+            'nama_dokumen' => 'Dokumen Formula Publik',
+            'tahun_dokumen' => 2026,
+            'medium' => 'fisik',
+            'access_level' => 'internal',
+            'lifecycle' => 'aktif',
+            'created_by' => $officerA->id,
+        ]);
+
+        ArchiveItem::create([
+            'unit_id' => $ctx['unitA']->id,
+            'archive_type_id' => $ctx['typeA']->id,
+            'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+            'archive_box_id' => $ctx['boxA']->id,
+            'register_no' => 'REG-EXP-SEC',
+            'nomor_dokumen' => 'SEC-EXPORT-01',
+            'nama_dokumen' => 'Rahasia Tidak Boleh Terekspor',
+            'tahun_dokumen' => 2026,
+            'medium' => 'fisik',
+            'access_level' => 'rahasia',
+            'lifecycle' => 'aktif',
+            'created_by' => $officerA->id,
+        ]);
+
+        // 1. officerA2 meminta ekspor CSV (queue sync di testing menjalankan job)
+        $exportId = (int) $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.exports.store'), [
+                'format' => 'csv',
+                'idempotency_key' => 'idem-exp-csv-01',
+            ])->assertCreated()->json('data.id');
+
+        // Pembuat dapat mengunduh (200), isi tersanitasi anti-formula & tanpa dokumen rahasia
+        $this->flushHeaders();
+        $csvRes = $this->actingAs($officerA2)
+            ->get(route('elabel.dynamic.exports.download', $exportId))
+            ->assertOk();
+        $csvContent = $csvRes->streamedContent();
+        $this->assertStringContainsString("'=SUM(A1)", $csvContent);
+        $this->assertStringNotContainsString('Rahasia Tidak Boleh Terekspor', $csvContent);
+
+        // XLSX export juga berhasil dibuat dan diunduh oleh pembuat
+        $xlsxId = (int) $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.exports.store'), [
+                'format' => 'xlsx',
+                'idempotency_key' => 'idem-exp-xlsx-01',
+            ])->assertCreated()->json('data.id');
+        $this->flushHeaders();
+        $this->actingAs($officerA2)
+            ->get(route('elabel.dynamic.exports.download', $xlsxId))
+            ->assertOk();
+
+        // Uji filter type_id/archive_type_id pada ekspor & idempotensi executeExportBatch()
+        $otherType = app(ArchiveTypeVersionService::class)->createType($ctx['unitA'], [
+            'kode' => 'BCH-OTH-'.substr(uniqid(), -4),
+            'nama' => 'Jenis Lain Uji Filter',
+            'schema_fields' => [],
+        ], $officerA);
+        ArchiveItem::create([
+            'unit_id' => $ctx['unitA']->id,
+            'archive_type_id' => $otherType->id,
+            'archive_type_version_id' => $otherType->latestVersion->id,
+            'register_no' => 'REG-EXP-OTHER',
+            'nomor_dokumen' => 'OTHER-TYPE-01',
+            'nama_dokumen' => 'Dokumen Jenis Lain',
+            'tahun_dokumen' => 2026,
+            'medium' => 'elektronik',
+            'access_level' => 'internal',
+            'lifecycle' => 'aktif',
+            'created_by' => $officerA->id,
+        ]);
+
+        $filteredExportId = (int) $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.exports.store'), [
+                'format' => 'csv',
+                'archive_type_id' => $otherType->id,
+                'idempotency_key' => 'idem-exp-filtered-01',
+            ])->assertCreated()->json('data.id');
+        $this->flushHeaders();
+        $filteredCsv = $this->actingAs($officerA2)
+            ->get(route('elabel.dynamic.exports.download', $filteredExportId))
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Dokumen Jenis Lain', $filteredCsv);
+        $this->assertStringNotContainsString('Dokumen Formula Publik', $filteredCsv);
+
+        $completedBatchBeforeRetry = ArchiveBatch::findOrFail($filteredExportId);
+        $retriedBatch = app(ArchiveExportService::class)->executeExportBatch($filteredExportId);
+        $this->assertSame($completedBatchBeforeRetry->result_path, $retriedBatch->result_path);
+        $this->assertSame($completedBatchBeforeRetry->lock_version, $retriedBatch->lock_version);
+
+        // Petugas lain di unit yang sama (officerA) ditolak 403 saat mengunduh ekspor milik officerA2
+        $this->actingAs($officerA)->withHeaders($ctx['headersA'])
+            ->getJson(route('elabel.dynamic.exports.download', $exportId))
+            ->assertForbidden();
+
+        // Uji kedaluwarsa -> 410 Gone (gunakan $xlsxId sebelum pencabutan penugasan)
+        ArchiveBatch::whereKey($xlsxId)->update(['expires_at' => now()->utc()->subMinute()]);
+        $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+            ->getJson(route('elabel.dynamic.exports.download', $xlsxId))
+            ->assertStatus(410);
+
+        // U09: Pencabutan penugasan setelah ekspor jadi -> download ditolak 403
+        app(ArchiveUnitService::class)->syncMembers($ctx['unitA'], [$officerA->id], $ctx['superadmin']);
+        $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+            ->getJson(route('elabel.dynamic.exports.download', $exportId))
+            ->assertForbidden();
+
+        // U09: Pencabutan penugasan SEBELUM ProcessArchiveExportJob dijalankan -> job gagal tanpa menulis file
+        $queuedRevoke = ArchiveBatch::create([
+            'unit_id' => $ctx['unitA']->id,
+            'actor_id' => $officerA2->id,
+            'kind' => ArchiveBatch::KIND_EXPORT_CATALOG,
+            'kode' => 'EXP-REVOKE-JOB',
+            'idempotency_key' => 'idem-exp-revoke-job',
+            'payload_meta' => ['format' => 'csv', 'filters' => []],
+            'state' => ArchiveBatch::STATE_QUEUED,
+            'lock_version' => 1,
+        ]);
+        app(ArchiveUnitService::class)->syncMembers($ctx['unitA'], [$officerA->id], $ctx['superadmin']);
+        (new ProcessArchiveExportJob($queuedRevoke->id))->handle(app(ArchiveExportService::class));
+        $queuedRevoke->refresh();
+        $this->assertSame(ArchiveBatch::STATE_FAILED, $queuedRevoke->state);
+        $this->assertNull($queuedRevoke->result_path);
+
+        // U10: Sakelar batch OFF saat antrean aktif -> job gagal tanpa menulis file
+        $queuedFlagOff = ArchiveBatch::create([
+            'unit_id' => $ctx['unitA']->id,
+            'actor_id' => $officerA->id,
+            'kind' => ArchiveBatch::KIND_EXPORT_CATALOG,
+            'kode' => 'EXP-FLAGOFF-JOB',
+            'idempotency_key' => 'idem-exp-flagoff-job',
+            'payload_meta' => ['format' => 'csv', 'filters' => []],
+            'state' => ArchiveBatch::STATE_QUEUED,
+            'lock_version' => 1,
+        ]);
+        config()->set('archives.features.batch', false);
+        (new ProcessArchiveExportJob($queuedFlagOff->id))->handle(app(ArchiveExportService::class));
+        $queuedFlagOff->refresh();
+        $this->assertSame(ArchiveBatch::STATE_FAILED, $queuedFlagOff->state);
+        $this->assertNull($queuedFlagOff->result_path);
+    }
+
+    public function test_uploads_html_page_and_navigation_render_without_non_flash_alerts(): void
+    {
+        $ctx = $this->seedBatchContext();
+        $html = $this->actingAs($ctx['officerA'])
+            ->get(route('elabel.dynamic.uploads.index'))
+            ->assertOk()
+            ->assertSee('Upload Massal')
+            ->getContent();
+
+        $this->assertDoesNotMatchRegularExpression('/<[^>]*\bclass="[^"]*\balert\b[^"]*"[^>]*>/', $html);
     }
 }

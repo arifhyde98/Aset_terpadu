@@ -146,6 +146,10 @@ class RestrictAdminArsip
         'elabel.dynamic.batches.show',
         'elabel.dynamic.batches.errors',
         'elabel.dynamic.batches.retry',
+        'elabel.dynamic.uploads.index',
+        'elabel.dynamic.uploads.store',
+        'elabel.dynamic.exports.store',
+        'elabel.dynamic.exports.download',
     ];
 
     public function __construct(

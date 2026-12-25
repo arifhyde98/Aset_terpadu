@@ -161,6 +161,7 @@ class ArchiveNavigation
         $unitId = $context['unit_id'] ?? null;
         if ($this->features->isBatchUnitEnabled($unitId) && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isBatchReady()) {
             $links[] = $this->link('Import Massal', 'bi-file-earmark-arrow-up', 'dynamic.imports.index', $request->routeIs('elabel.dynamic.imports.*') || $request->routeIs('elabel.dynamic.batches.*'));
+            $links[] = $this->link('Upload Massal', 'bi-cloud-arrow-up', 'dynamic.uploads.index', $request->routeIs('elabel.dynamic.uploads.*'));
         }
 
         return $this->group('Registrasi Arsip', 'bi-plus-square', $links);
