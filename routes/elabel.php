@@ -149,6 +149,16 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
             Route::post('exports', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'exportsStore'])->name('exports.store');
             Route::get('exports/{batch}/download', [\App\Http\Controllers\Elabel\Dynamic\ArchiveBatchController::class, 'exportsDownload'])->whereNumber('batch')->name('exports.download');
         });
+
+        // Paket A7.3: Laporan Terpadu (Menu 25-27, sakelar independen)
+        Route::middleware(['archive.feature:reports', 'archive.schema:operational', 'archive.unit:required'])->group(function () {
+            Route::get('reports/items', [\App\Http\Controllers\Elabel\Dynamic\ArchiveReportController::class, 'items'])->name('reports.items');
+            Route::get('reports/items/export', [\App\Http\Controllers\Elabel\Dynamic\ArchiveReportController::class, 'itemsExport'])->name('reports.items.export');
+            Route::get('reports/storage', [\App\Http\Controllers\Elabel\Dynamic\ArchiveReportController::class, 'storage'])->name('reports.storage');
+            Route::get('reports/storage/export', [\App\Http\Controllers\Elabel\Dynamic\ArchiveReportController::class, 'storageExport'])->name('reports.storage.export');
+            Route::get('reports/loans', [\App\Http\Controllers\Elabel\Dynamic\ArchiveReportController::class, 'loans'])->name('reports.loans');
+            Route::get('reports/loans/export', [\App\Http\Controllers\Elabel\Dynamic\ArchiveReportController::class, 'loansExport'])->name('reports.loans.export');
+        });
     });
 });
 

@@ -413,9 +413,17 @@ class ArchiveNavigation
             return null;
         }
 
-        return $this->group('Laporan', 'bi-bar-chart-line', [
-            $this->link('Riwayat Aktivitas', 'bi-activity', 'dynamic.reports.activity', $request->routeIs('elabel.dynamic.reports.activity')),
-        ]);
+        $links = [];
+        $unitId = $context['unit_id'] ?? null;
+        if ($this->features->isReportsUnitEnabled($unitId) && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isOperationalReady()) {
+            $links[] = $this->link('Rekapitulasi Arsip', 'bi-file-earmark-bar-graph', 'dynamic.reports.items', $request->routeIs('elabel.dynamic.reports.items*'));
+            $links[] = $this->link('Laporan Penyimpanan', 'bi-boxes', 'dynamic.reports.storage', $request->routeIs('elabel.dynamic.reports.storage*'));
+            $links[] = $this->link('Laporan Peminjaman', 'bi-journal-check', 'dynamic.reports.loans', $request->routeIs('elabel.dynamic.reports.loans*'));
+        }
+
+        $links[] = $this->link('Riwayat Aktivitas', 'bi-activity', 'dynamic.reports.activity', $request->routeIs('elabel.dynamic.reports.activity'));
+
+        return $this->group('Laporan', 'bi-bar-chart-line', $links);
     }
 
     /**

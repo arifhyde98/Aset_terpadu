@@ -1,0 +1,342 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\UserRole;
+use App\Models\Elabel\Dynamic\ArchiveBox;
+use App\Models\Elabel\Dynamic\ArchiveInventory;
+use App\Models\Elabel\Dynamic\ArchiveItem;
+use App\Models\Elabel\Dynamic\ArchiveLoan;
+use App\Models\Elabel\Dynamic\ArchiveRack;
+use App\Models\Elabel\Dynamic\ArchiveRoom;
+use App\Models\Elabel\Dynamic\ArchiveUnit;
+use App\Models\Opd;
+use App\Models\User;
+use App\Services\Elabel\Dynamic\ArchiveGrantService;
+use App\Services\Elabel\Dynamic\ArchiveSummaryQuery;
+use App\Services\Elabel\Dynamic\ArchiveTypeVersionService;
+use App\Services\Elabel\Dynamic\ArchiveUnitService;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Concerns\ToArray;
+use Maatwebsite\Excel\Facades\Excel;
+use Tests\TestCase;
+
+class ArchiveReportTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config()->set('archives.enabled', true);
+        config()->set('archives.features.reports', true);
+        config()->set('archives.features.inventory', true);
+        Storage::fake('local');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function seedReportContext(): array
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $officerA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $officerA2 = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $officerB = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+
+        $opd = Opd::create(['nama' => 'BPKAD Uji Laporan', 'singkatan' => 'BPKAD-RPT']);
+
+        $unitA = ArchiveUnit::create([
+            'opd_id' => $opd->id,
+            'kode' => 'UNIT-RPT-A',
+            'nama' => 'Bidang Aset Laporan A',
+            'active' => true,
+            'activated_at' => now()->utc(),
+        ]);
+        $unitB = ArchiveUnit::create([
+            'opd_id' => $opd->id,
+            'kode' => 'UNIT-RPT-B',
+            'nama' => 'Bidang Keuangan Laporan B',
+            'active' => true,
+            'activated_at' => now()->utc(),
+        ]);
+
+        config()->set('archives.pilot_unit_ids', [$unitA->id, $unitB->id]);
+
+        $unitService = app(ArchiveUnitService::class);
+        $unitService->syncMembers($unitA, [$officerA->id, $officerA2->id], $superadmin);
+        $unitService->syncMembers($unitB, [$officerB->id], $superadmin);
+
+        $typeService = app(ArchiveTypeVersionService::class);
+        $typeA = $typeService->createType($unitA, [
+            'kode' => 'RPT-A-'.substr(uniqid(), -4),
+            'nama' => 'Arsip Uji Laporan',
+            'schema_fields' => [],
+        ], $officerA);
+
+        $roomA = ArchiveRoom::create(['unit_id' => $unitA->id, 'kode' => 'R-RPT-01', 'nama' => 'Ruang Laporan', 'active' => true]);
+        $rackA = ArchiveRack::create(['room_id' => $roomA->id, 'kode' => 'RK-RPT-01', 'levels' => 4, 'active' => true]);
+        $boxA = ArchiveBox::create([
+            'unit_id' => $unitA->id,
+            'archive_type_id' => $typeA->id,
+            'rack_id' => $rackA->id,
+            'shelf_no' => 1,
+            'nomor_box' => 'BOX-RPT-01',
+            'barcode_code' => 'BC-RPT-01',
+            'kapasitas_maksimal' => 10,
+            'active' => true,
+        ]);
+
+        return [
+            'superadmin' => $superadmin,
+            'officerA' => $officerA,
+            'officerA2' => $officerA2,
+            'officerB' => $officerB,
+            'unitA' => $unitA,
+            'unitB' => $unitB,
+            'typeA' => $typeA,
+            'boxA' => $boxA,
+            'headersA' => ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitA->id],
+            'headersB' => ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitB->id],
+        ];
+    }
+
+    public function test_reports_feature_flag_navigation_and_cross_unit_isolation(): void
+    {
+        $ctx = $this->seedReportContext();
+
+        // 1. Sakelar OFF -> 404 & tidak muncul di navigasi
+        config()->set('archives.features.reports', false);
+        $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.reports.items'))->assertNotFound();
+        $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.reports.storage'))->assertNotFound();
+        $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.reports.loans'))->assertNotFound();
+        $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.catalog.index'))
+            ->assertOk()
+            ->assertDontSee('Rekapitulasi Arsip')
+            ->assertDontSee('Laporan Penyimpanan')
+            ->assertDontSee('Laporan Peminjaman');
+
+        // 2. Sakelar ON -> 200 & muncul di navigasi
+        config()->set('archives.features.reports', true);
+        $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.catalog.index'))
+            ->assertOk()
+            ->assertSee('Rekapitulasi Arsip')
+            ->assertSee('Laporan Penyimpanan')
+            ->assertSee('Laporan Peminjaman');
+
+        // 3. Isolasi lintas unit -> pengguna tanpa unit mendapat 403, dan officerB dengan header unitA tidak pernah mengakses unitA
+        $unassigned = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $this->actingAs($unassigned)->withHeaders($ctx['headersA'])
+            ->getJson(route('elabel.dynamic.reports.items'))
+            ->assertForbidden();
+
+        $this->actingAs($ctx['officerB'])->withHeaders($ctx['headersA'])
+            ->getJson(route('elabel.dynamic.reports.items'))
+            ->assertOk()
+            ->assertJsonPath('unit_id', $ctx['unitB']->id);
+    }
+
+    public function test_reconciliation_privacy_overdue_wita_dashboard_and_anti_formula_exports(): void
+    {
+        config(['app.timezone' => 'Asia/Makassar']);
+        $frozenWita = Carbon::create(2026, 12, 25, 13, 0, 0, 'Asia/Makassar');
+        Carbon::setTestNow($frozenWita);
+
+        try {
+            $ctx = $this->seedReportContext();
+            $officerA = $ctx['officerA'];
+            $officerA2 = $ctx['officerA2'];
+
+            $pubItem = ArchiveItem::create([
+                'unit_id' => $ctx['unitA']->id,
+                'archive_type_id' => $ctx['typeA']->id,
+                'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+                'archive_box_id' => $ctx['boxA']->id,
+                'register_no' => 'REG-RPT-PUB',
+                'nomor_dokumen' => '=SUM(A1)',
+                'nama_dokumen' => 'Dokumen Publik Laporan',
+                'tahun_dokumen' => 2026,
+                'medium' => 'fisik',
+                'access_level' => 'internal',
+                'lifecycle' => 'aktif',
+                'created_by' => $officerA->id,
+            ]);
+
+            $exitedItem = ArchiveItem::create([
+                'unit_id' => $ctx['unitA']->id,
+                'archive_type_id' => $ctx['typeA']->id,
+                'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+                'archive_box_id' => $ctx['boxA']->id,
+                'register_no' => 'REG-RPT-EXIT',
+                'nomor_dokumen' => 'EXIT-01',
+                'nama_dokumen' => 'Dokumen Keluar Laporan',
+                'tahun_dokumen' => 2026,
+                'medium' => 'fisik',
+                'access_level' => 'internal',
+                'lifecycle' => 'keluar',
+                'created_by' => $officerA->id,
+            ]);
+
+            $secretItem = ArchiveItem::create([
+                'unit_id' => $ctx['unitA']->id,
+                'archive_type_id' => $ctx['typeA']->id,
+                'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+                'archive_box_id' => $ctx['boxA']->id,
+                'register_no' => 'REG-RPT-SEC',
+                'nomor_dokumen' => 'SEC-RPT-01',
+                'nama_dokumen' => 'Dokumen Rahasia Laporan',
+                'tahun_dokumen' => 2026,
+                'medium' => 'fisik',
+                'access_level' => 'rahasia',
+                'lifecycle' => 'aktif',
+                'created_by' => $officerA->id,
+            ]);
+
+            // Pinjaman terlambat (due_on kemarin WITA) pada pubItem
+            ArchiveLoan::create([
+                'archive_item_id' => $pubItem->id,
+                'jenis_layanan' => 'pinjam_fisik',
+                'requester_name' => 'Pegawai Terlambat',
+                'requester_org' => 'Bidang Aset',
+                'keperluan' => 'Audit',
+                'tanggal_pinjam' => '2026-12-20',
+                'due_on' => '2026-12-24',
+                'status_persetujuan' => 'approved',
+                'approved_by' => $officerA->id,
+                'approved_at' => now()->utc()->subDays(5),
+            ]);
+
+            // Pinjaman sudah kembali (meski due_on kemarin) -> tidak terhitung overdue
+            ArchiveLoan::create([
+                'archive_item_id' => $exitedItem->id,
+                'jenis_layanan' => 'pinjam_fisik',
+                'requester_name' => 'Pegawai Sudah Kembali',
+                'requester_org' => 'Bidang Aset',
+                'keperluan' => 'Verifikasi',
+                'tanggal_pinjam' => '2026-12-18',
+                'due_on' => '2026-12-24',
+                'status_persetujuan' => 'approved',
+                'approved_by' => $officerA->id,
+                'approved_at' => now()->utc()->subDays(7),
+                'returned_at' => now()->utc()->subDay(),
+                'returned_by' => $officerA->id,
+            ]);
+
+            // Pinjaman pada dokumen rahasia (tidak boleh terlihat oleh officerA2 tanpa grant)
+            ArchiveLoan::create([
+                'archive_item_id' => $secretItem->id,
+                'jenis_layanan' => 'pinjam_fisik',
+                'requester_name' => 'Pemohon Rahasia',
+                'requester_org' => 'Inspektorat',
+                'keperluan' => 'Rahasia',
+                'tanggal_pinjam' => '2026-12-20',
+                'due_on' => '2026-12-24',
+                'status_persetujuan' => 'approved',
+                'approved_by' => $officerA->id,
+                'approved_at' => now()->utc()->subDays(5),
+            ]);
+
+            // 1 sesi Stock Opname open untuk indikator dashboard
+            ArchiveInventory::create([
+                'unit_id' => $ctx['unitA']->id,
+                'archive_box_id' => $ctx['boxA']->id,
+                'kode' => 'SO-RPT-01',
+                'state' => ArchiveInventory::STATE_OPEN,
+                'active_box_id' => $ctx['boxA']->id,
+                'expected_box_snapshot' => ['nomor_box' => $ctx['boxA']->nomor_box],
+                'started_by' => $officerA->id,
+                'started_at' => now()->utc(),
+                'lock_version' => 1,
+            ]);
+
+            // A. Privasi sebelum grant untuk officerA2: hanya 2 item publik, 1 overdue, secret tidak muncul
+            $summaryBefore = app(ArchiveSummaryQuery::class)->forUnit($ctx['unitA'], $officerA2);
+            $this->assertSame(2, $summaryBefore['documents_count']);
+            $this->assertSame(1, $summaryBefore['overdue_loans_count']);
+            $this->assertSame(1, $summaryBefore['exited_documents_count']);
+            $this->assertSame(1, $summaryBefore['open_inventories_count']);
+
+            $itemsJson = $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+                ->getJson(route('elabel.dynamic.reports.items'))
+                ->assertOk()
+                ->assertJsonPath('totals.total', 2);
+            $this->assertStringNotContainsString('Dokumen Rahasia Laporan', $itemsJson->getContent());
+
+            $storageJson = $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+                ->getJson(route('elabel.dynamic.reports.storage'))
+                ->assertOk()
+                ->assertJsonPath('totals.total_boxes', 1)
+                ->assertJsonPath('totals.visible_items_total', 2);
+
+            $loansJson = $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+                ->getJson(route('elabel.dynamic.reports.loans'))
+                ->assertOk()
+                ->assertJsonPath('totals.total', 2)
+                ->assertJsonPath('totals.overdue', 1);
+            $this->assertStringNotContainsString('Pemohon Rahasia', $loansJson->getContent());
+
+            // B. Rekonsiliasi & Anti-Formula pada ekspor CSV, XLSX, dan PDF
+            $this->flushHeaders();
+            $csvRes = $this->actingAs($officerA2)
+                ->get(route('elabel.dynamic.reports.items.export', ['format' => 'csv']))
+                ->assertOk();
+            $csvContent = $csvRes->streamedContent();
+            $this->assertStringContainsString("'=SUM(A1)", $csvContent);
+            $this->assertStringNotContainsString('Dokumen Rahasia Laporan', $csvContent);
+            $this->assertStringContainsString('Total: 2 dokumen', $csvContent);
+
+            $xlsxRes = $this->actingAs($officerA2)
+                ->get(route('elabel.dynamic.reports.items.export', ['format' => 'xlsx']))
+                ->assertOk();
+            $sheets = Excel::toArray(new class implements ToArray
+            {
+                public function array(array $array): array
+                {
+                    return $array;
+                }
+            }, $xlsxRes->getFile());
+            // 1 header + 2 data rows + 1 summary row = 4 rows
+            $this->assertCount(4, $sheets[0]);
+
+            foreach (['items', 'storage', 'loans'] as $kind) {
+                $pdfRes = $this->actingAs($officerA2)
+                    ->get(route("elabel.dynamic.reports.{$kind}.export", ['format' => 'pdf']))
+                    ->assertOk();
+                $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('content-type'));
+                $this->assertStringStartsWith('%PDF-', (string) $pdfRes->getContent());
+            }
+
+            // C. Setelah diberi grant view_metadata -> secretItem masuk di semua saluran
+            app(ArchiveGrantService::class)->syncUserGrants($secretItem, $officerA2, ['view_metadata'], $ctx['superadmin']);
+
+            $summaryAfter = app(ArchiveSummaryQuery::class)->forUnit($ctx['unitA'], $officerA2);
+            $this->assertSame(3, $summaryAfter['documents_count']);
+            $this->assertSame(2, $summaryAfter['overdue_loans_count']);
+
+            $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+                ->getJson(route('elabel.dynamic.reports.items'))
+                ->assertOk()
+                ->assertJsonPath('totals.total', 3);
+
+            $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
+                ->getJson(route('elabel.dynamic.reports.loans'))
+                ->assertOk()
+                ->assertJsonPath('totals.total', 3)
+                ->assertJsonPath('totals.overdue', 2);
+
+            // D. Halaman HTML bebas elemen .alert non-flash
+            $this->flushHeaders();
+            foreach (['items', 'storage', 'loans'] as $kind) {
+                $html = $this->actingAs($officerA2)
+                    ->get(route("elabel.dynamic.reports.{$kind}"))
+                    ->assertOk()
+                    ->getContent();
+                $this->assertDoesNotMatchRegularExpression('/<[^>]*\bclass="[^"]*\balert\b[^"]*"[^>]*>/', $html);
+            }
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Services\Elabel\Dynamic;
 
 use App\Models\Elabel\Dynamic\ArchiveBox;
+use App\Models\Elabel\Dynamic\ArchiveInventory;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveLoan;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
@@ -36,6 +37,9 @@ class ArchiveSummaryQuery
             'pending_scan_requests_count' => 0,
             'box_count' => 0,
             'box_capacity_total' => 0,
+            'overdue_loans_count' => 0,
+            'exited_documents_count' => 0,
+            'open_inventories_count' => 0,
         ];
 
         if (! $unit) {
@@ -77,6 +81,27 @@ class ArchiveSummaryQuery
         $boxCount = (clone $boxesQuery)->count();
         $boxCapacityTotal = (int) (clone $boxesQuery)->sum('kapasitas_maksimal');
 
+        $todayWita = now('Asia/Makassar')->toDateString();
+        $overdueLoansCount = ArchiveLoan::query()
+            ->where('jenis_layanan', 'pinjam_fisik')
+            ->where('status_persetujuan', 'approved')
+            ->whereNull('returned_at')
+            ->whereNotNull('due_on')
+            ->where('due_on', '<', $todayWita)
+            ->whereHas('item', $loanItemFilter)
+            ->count();
+
+        $exitedDocumentsCount = (clone $itemsQuery)
+            ->where('lifecycle', 'keluar')
+            ->count();
+
+        $openInventoriesCount = Schema::hasTable('archive_inventories')
+            ? ArchiveInventory::query()
+                ->where('unit_id', $unit->id)
+                ->where('state', ArchiveInventory::STATE_OPEN)
+                ->count()
+            : 0;
+
         return [
             'has_unit' => true,
             'documents_count' => $documentsCount,
@@ -87,6 +112,9 @@ class ArchiveSummaryQuery
             'pending_scan_requests_count' => $pendingScanRequestsCount,
             'box_count' => $boxCount,
             'box_capacity_total' => $boxCapacityTotal,
+            'overdue_loans_count' => $overdueLoansCount,
+            'exited_documents_count' => $exitedDocumentsCount,
+            'open_inventories_count' => $openInventoriesCount,
         ];
     }
 }

@@ -40,6 +40,7 @@ return [
         'dossier_template' => filter_var(env('ARSIP_BIDANG_DOSSIER_TEMPLATE_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'inventory' => filter_var(env('ARSIP_BIDANG_INVENTORY_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'batch' => filter_var(env('ARSIP_BIDANG_BATCH_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'reports' => filter_var(env('ARSIP_BIDANG_REPORTS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     /*

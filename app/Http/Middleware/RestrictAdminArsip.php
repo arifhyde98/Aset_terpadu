@@ -152,6 +152,20 @@ class RestrictAdminArsip
         'elabel.dynamic.exports.download',
     ];
 
+    /**
+     * Rute sub-fitur Laporan Terpadu (A7.3) yang diizinkan untuk Admin Arsip saat A7.3 aktif.
+     *
+     * @var array<int, string>
+     */
+    private const ALLOWED_REPORT_ROUTES = [
+        'elabel.dynamic.reports.items',
+        'elabel.dynamic.reports.items.export',
+        'elabel.dynamic.reports.storage',
+        'elabel.dynamic.reports.storage.export',
+        'elabel.dynamic.reports.loans',
+        'elabel.dynamic.reports.loans.export',
+    ];
+
     public function __construct(
         private ArchiveFeatureFlag $features,
         private ArchiveEventLogger $events
@@ -197,6 +211,10 @@ class RestrictAdminArsip
         }
 
         if ($this->features->isBatchEnabled() && in_array($routeName, self::ALLOWED_BATCH_ROUTES, true)) {
+            return $next($request);
+        }
+
+        if ($this->features->isReportsEnabled() && in_array($routeName, self::ALLOWED_REPORT_ROUTES, true)) {
             return $next($request);
         }
 

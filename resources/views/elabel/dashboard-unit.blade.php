@@ -119,6 +119,50 @@
                 </div>
             </div>
         </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-12 col-sm-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-3">
+                        <div class="text-secondary small fw-semibold mb-1">Pinjaman Terlambat (WITA)</div>
+                        <div class="fs-4 fw-bold text-danger">{{ number_format($summary['overdue_loans_count'] ?? 0) }}</div>
+                        <small class="text-muted">Pinjaman fisik melewati jatuh tempo</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-3">
+                        <div class="text-secondary small fw-semibold mb-1">Dokumen Keluar</div>
+                        <div class="fs-4 fw-bold text-secondary">{{ number_format($summary['exited_documents_count'] ?? 0) }}</div>
+                        <small class="text-muted">Arsip keluar dari penyimpanan</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-3">
+                        <div class="text-secondary small fw-semibold mb-1">Stock Opname Terbuka</div>
+                        <div class="fs-4 fw-bold text-primary">{{ number_format($summary['open_inventories_count'] ?? 0) }}</div>
+                        <small class="text-muted">Sesi pemeriksaan fisik berjalan</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if(app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isReportsUnitEnabled($activeUnit->id))
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <a href="{{ route('elabel.dynamic.reports.items') }}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-file-earmark-bar-graph me-1"></i>Rekapitulasi Arsip
+                </a>
+                <a href="{{ route('elabel.dynamic.reports.storage') }}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-boxes me-1"></i>Laporan Penyimpanan
+                </a>
+                <a href="{{ route('elabel.dynamic.reports.loans') }}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-journal-check me-1"></i>Laporan Peminjaman
+                </a>
+            </div>
+        @endif
     @endif
 </div>
 @endsection

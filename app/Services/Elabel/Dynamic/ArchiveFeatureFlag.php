@@ -134,4 +134,20 @@ class ArchiveFeatureFlag
     {
         return $this->isBatchEnabled() && $this->isUnitEnabled($unitId);
     }
+
+    /**
+     * Apakah sub-fitur Laporan Terpadu (A7.3) diaktifkan secara global.
+     */
+    public function isReportsEnabled(): bool
+    {
+        return $this->isEnabled() && (bool) config('archives.features.reports', false);
+    }
+
+    /**
+     * Apakah sub-fitur Laporan Terpadu (A7.3) aktif untuk unit pengelola tertentu.
+     */
+    public function isReportsUnitEnabled(?int $unitId): bool
+    {
+        return $this->isReportsEnabled() && $this->isUnitEnabled($unitId);
+    }
 }
