@@ -242,7 +242,7 @@
 
                             @if(auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
                                 <div class="text-muted fw-bold px-2 pt-2 pb-1" style="font-size: 0.65rem; text-transform: uppercase;">ARSIP BPKB</div>
-                                <a href="{{ route('elabel.bpkb.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb*') && !Request::is('elabel/bpkb-smart-extractor*') && request('ocr_status') !== 'pending' ? 'active-sub-erandis' : '' }}">
+                                <a href="{{ route('elabel.bpkb.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/bpkb*') && !Request::is('elabel/bpkb-smart-extractor*') && !Request::is('elabel/bpkb-deleted*') && request('ocr_status') !== 'pending' ? 'active-sub-erandis' : '' }}">
                                     <i class="bi bi-journal-check me-2 text-warning"></i> Katalog BPKB
                                 </a>
                                 <a href="{{ route('elabel.boxes.index') }}" class="list-group-item list-group-item-action border-0 py-2 rounded-2 {{ Request::is('elabel/boxes*') ? 'active-sub-erandis' : '' }}">

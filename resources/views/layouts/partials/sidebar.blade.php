@@ -360,7 +360,7 @@
                         </a>
                         <div id="erandisSubBpkb" class="collapse {{ $isErandisBpkbSidebarActive ? 'show' : '' }}">
                             <ul class="submenu-list">
-                                <li class="{{ Request::is('elabel/bpkb*') && !Request::is('elabel/bpkb-smart-extractor*') && request('ocr_status') !== 'pending' ? 'active' : '' }}">
+                                <li class="{{ Request::is('elabel/bpkb*') && !Request::is('elabel/bpkb-smart-extractor*') && !Request::is('elabel/bpkb-deleted*') && request('ocr_status') !== 'pending' ? 'active' : '' }}">
                                     <a href="{{ route('elabel.bpkb.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Katalog BPKB">
                                         <i class="bi bi-journal-check"></i>
                                         <span>Katalog BPKB</span>
