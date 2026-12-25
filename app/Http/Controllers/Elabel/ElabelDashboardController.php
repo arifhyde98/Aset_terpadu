@@ -30,34 +30,45 @@ class ElabelDashboardController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('auth'),
-            new Middleware('role:superadmin,admin,admin_arsip', only: ['index']),
-            new Middleware('role:superadmin,admin', except: ['index']),
+            new Middleware('role:superadmin,admin,admin_arsip', only: ['index', 'dynamicDashboard']),
+            new Middleware('role:superadmin,admin', except: ['index', 'dynamicDashboard']),
         ];
+    }
+
+    public function dynamicDashboard(Request $request): View
+    {
+        return $this->renderUnitDashboard($request);
+    }
+
+    private function renderUnitDashboard(Request $request): View
+    {
+        $user = $request->user();
+        $schemaReadiness = app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
+        if (! $schemaReadiness->isOperationalReady()) {
+            return view('elabel.dashboard-unit', [
+                'accessibleUnits' => collect(),
+                'activeUnit' => null,
+                'summary' => app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit(null),
+            ]);
+        }
+
+        $unitContext = app(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
+        $accessibleUnits = $unitContext->accessibleUnits($user, operationalOnly: true);
+        $activeUnit = $unitContext->resolveActiveUnit($request, $user, operationalOnly: true);
+        $summary = app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit($activeUnit, $user);
+
+        return view('elabel.dashboard-unit', [
+            'accessibleUnits' => $accessibleUnits,
+            'activeUnit' => $activeUnit,
+            'summary' => $summary,
+        ]);
     }
 
     public function index(Request $request): View
     {
         $user = $request->user();
         if ($user && $user->role === \App\Enums\UserRole::ADMIN_ARSIP) {
-            $schemaReadiness = app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
-            if (! $schemaReadiness->isOperationalReady()) {
-                return view('elabel.dashboard-unit', [
-                    'accessibleUnits' => collect(),
-                    'activeUnit' => null,
-                    'summary' => app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit(null),
-                ]);
-            }
-
-            $unitContext = app(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
-            $accessibleUnits = $unitContext->accessibleUnits($user, operationalOnly: true);
-            $activeUnit = $unitContext->resolveActiveUnit($request, $user, operationalOnly: true);
-            $summary = app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit($activeUnit, $user);
-
-            return view('elabel.dashboard-unit', [
-                'accessibleUnits' => $accessibleUnits,
-                'activeUnit' => $activeUnit,
-                'summary' => $summary,
-            ]);
+            return $this->renderUnitDashboard($request);
         }
         $bpkbBoxCount = ElabelBox::count();
         $sertifikatBoxCount = ElabelSertifikatBox::count();

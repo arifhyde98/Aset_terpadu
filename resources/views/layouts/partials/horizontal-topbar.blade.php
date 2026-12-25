@@ -21,10 +21,14 @@
             <!-- Module Navigation Dropdowns (Pill Style Nav) -->
             <div class="d-flex align-items-center gap-1.5 flex-wrap me-auto">
                 <!-- 1. DASHBOARD -->
+                @php
+                    $isDashboardTopbarActive = Request::is('home') || Request::is('sipat/dashboard*') || Request::is('elabel/dashboard*') || Request::is('elabel/dynamic/dashboard*') || Request::is('erandis/dashboard*');
+                    $isDynamicArchiveFeatureEnabled = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled();
+                @endphp
                 <div class="dropdown">
-                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('home') || Request::is('sipat/dashboard*') || Request::is('elabel/dashboard*') || Request::is('erandis/dashboard*') ? 'active-pill bg-primary text-white shadow-sm' : 'bg-light hover-light' }}" 
+                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ $isDashboardTopbarActive ? 'active-pill bg-primary text-white shadow-sm' : 'bg-light hover-light' }}"
                             type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-grid-1x2-fill {{ Request::is('home') || Request::is('sipat/dashboard*') || Request::is('elabel/dashboard*') || Request::is('erandis/dashboard*') ? 'text-white' : 'text-primary' }}"></i> 
+                        <i class="bi bi-grid-1x2-fill {{ $isDashboardTopbarActive ? 'text-white' : 'text-primary' }}"></i>
                         <span>Dashboard</span> 
                         <i class="bi bi-chevron-down opacity-75 small" style="font-size: 0.65rem;"></i>
                     </button>
@@ -35,6 +39,9 @@
                         @endif
                         @if(Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/dashboard*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif><i class="bi bi-box-seam-fill text-success"></i> Dashboard Arsip</a></li>
+                        @endif
+                        @if($isDynamicArchiveFeatureEnabled && Auth::check() && in_array(Auth::user()->role?->value, ['superadmin', 'admin'], true))
+                        <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('elabel/dynamic/dashboard*') ? 'active fw-bold' : '' }}" href="{{ route('elabel.dynamic.dashboard') }}" @if(request()->routeIs('elabel.dynamic.dashboard')) aria-current="page" @endif><i class="bi bi-archive-fill text-info"></i> Dashboard Arsip Bidang</a></li>
                         @endif
                         @if(!Auth::check() || Auth::user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                         <li><a class="dropdown-item py-2 px-3 small d-flex align-items-center gap-2 {{ Request::is('erandis/dashboard*') ? 'active fw-bold' : '' }}" href="{{ Route::has('erandis.dashboard') ? route('erandis.dashboard') : '#' }}"><i class="bi bi-car-front-fill text-warning"></i> Dashboard eRANDIS</a></li>
@@ -124,10 +131,13 @@
 
                 @if(!empty($archiveGroups))
                 <!-- 5. MANAJEMEN ARSIP -->
+                @php
+                    $isDynamicArchiveTopbarActive = Request::is('elabel/dynamic*') && !Request::is('elabel/dynamic/dashboard*');
+                @endphp
                 <div class="dropdown">
-                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ Request::is('elabel/dynamic*') ? 'active-pill bg-success text-white shadow-sm' : 'bg-light hover-light' }}"
+                    <button class="btn btn-sm border-0 fw-semibold text-navy d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill nav-pill-btn {{ $isDynamicArchiveTopbarActive ? 'active-pill bg-success text-white shadow-sm' : 'bg-light hover-light' }}"
                             type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-archive-fill {{ Request::is('elabel/dynamic*') ? 'text-white' : 'text-success' }}"></i>
+                        <i class="bi bi-archive-fill {{ $isDynamicArchiveTopbarActive ? 'text-white' : 'text-success' }}"></i>
                         <span>Manajemen Arsip</span>
                         <i class="bi bi-chevron-down opacity-75 small" style="font-size: 0.65rem;"></i>
                     </button>

@@ -2,7 +2,8 @@
     $isSipatActive = request()->routeIs('sipat.*') || (request()->routeIs('master.*') && !request()->routeIs('master.opd-mapping.*')) || (request()->routeIs('activities.*') && request('module') === 'sipat') || Request::is('elabel/sertifikat*', 'elabel/sertifikat-boxes*', 'elabel/surat-penyerahan*', 'elabel/surat-penyerahan-boxes*');
     $isErandisActive = request()->routeIs('erandis.*', 'vehicles.*', 'vehicle-types.*', 'opds.*', 'sub-opds.*', 'master.opd-mapping.*', 'maintenance.*', 'reports.*') || (request()->routeIs('activities.*') && request('module') !== 'sipat') || Request::is('elabel/bpkb*', 'elabel/boxes*', 'elabel/peminjaman*');
     $isElabelActive = Request::is('elabel/dynamic*') || request()->routeIs('elabel.dashboard');
-    $isArchiveModuleActive = Request::is('elabel/dynamic*');
+    $isArchiveModuleActive = Request::is('elabel/dynamic*') && !Request::is('elabel/dynamic/dashboard*');
+    $isDynamicArchiveFeatureEnabled = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled();
 @endphp
 <!-- Bottom Navigation for Mobile -->
 <nav class="bottom-nav d-md-none" aria-label="Mobile Navigation">
@@ -133,6 +134,19 @@
                         <div class="lh-1 text-truncate">
                             <span class="d-block fw-bold small text-dark">Dashboard Arsip</span>
                             <small class="text-secondary" style="font-size: 0.65rem;">Dokumen & Box</small>
+                        </div>
+                    </a>
+                </div>
+                @endif
+                @if($isDynamicArchiveFeatureEnabled && auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin'], true))
+                <div class="col-6">
+                    <a href="{{ route('elabel.dynamic.dashboard') }}" @if(request()->routeIs('elabel.dynamic.dashboard')) aria-current="page" @endif class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dynamic.dashboard') ? 'active-elabel' : '' }}">
+                        <div class="dash-icon-box bg-info bg-opacity-10 text-info rounded-2 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                            <i class="bi bi-archive-fill"></i>
+                        </div>
+                        <div class="lh-1 text-truncate">
+                            <span class="d-block fw-bold small text-dark">Arsip Bidang</span>
+                            <small class="text-secondary" style="font-size: 0.65rem;">Dashboard Unit</small>
                         </div>
                     </a>
                 </div>

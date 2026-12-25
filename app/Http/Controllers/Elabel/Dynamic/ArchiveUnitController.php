@@ -161,6 +161,7 @@ class ArchiveUnitController extends Controller implements HasMiddleware
     {
         $unitId = (int) $request->validated()['unit_id'];
         $selected = $this->unitContext->setActiveUnit($request, $request->user(), $unitId);
+        $redirectRoute = $this->resolveUnitDashboardRedirectRoute($request);
 
         if (! $selected) {
             $message = 'Anda tidak memiliki penugasan aktif pada unit pengelola arsip yang dipilih.';
@@ -169,7 +170,7 @@ class ArchiveUnitController extends Controller implements HasMiddleware
                 return response()->json(['message' => $message], 403);
             }
 
-            return redirect()->route('elabel.dashboard')->with('error', $message);
+            return redirect()->route($redirectRoute)->with('error', $message);
         }
 
         if ($request->expectsJson()) {
@@ -183,7 +184,21 @@ class ArchiveUnitController extends Controller implements HasMiddleware
         }
 
         return redirect()
-            ->route('elabel.dashboard')
+            ->route($redirectRoute)
             ->with('success', "Unit aktif beralih ke {$selected->nama}.");
+    }
+
+    private function resolveUnitDashboardRedirectRoute(Request $request): string
+    {
+        $previousPath = (string) parse_url((string) url()->previous(), PHP_URL_PATH);
+        if (str_contains($previousPath, '/elabel/dynamic/dashboard')) {
+            return 'elabel.dynamic.dashboard';
+        }
+
+        if ($request->user() && $request->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP) {
+            return 'elabel.dynamic.dashboard';
+        }
+
+        return 'elabel.dashboard';
     }
 }

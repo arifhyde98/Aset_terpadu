@@ -27,12 +27,16 @@
     </div>
 
     <div class="sidebar-body px-2 py-3">
-        <!-- 1. DASHBOARD UTAMA (COLLAPSIBLE GROUP FOR ALL 4 DASHBOARDS) -->
+        <!-- 1. DASHBOARD UTAMA (COLLAPSIBLE GROUP FOR ALL DASHBOARDS) -->
+        @php
+            $isDashboardGroupActive = Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'elabel/dynamic/dashboard*', 'erandis/dashboard*');
+            $isDynamicArchiveFeatureEnabled = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled();
+        @endphp
         <div class="module-group module-sipat mb-2">
-            <a class="module-header {{ Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'erandis/dashboard*') ? '' : 'collapsed' }}"
+            <a class="module-header {{ $isDashboardGroupActive ? '' : 'collapsed' }}"
                data-bs-toggle="collapse" 
                data-bs-target="#moduleDashboardGroup" 
-               aria-expanded="{{ Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'erandis/dashboard*') ? 'true' : 'false' }}"
+               aria-expanded="{{ $isDashboardGroupActive ? 'true' : 'false' }}"
                data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="DASHBOARD UTAMA">
                 <div class="module-header-title">
                     <i class="bi bi-grid-1x2-fill module-icon text-primary"></i>
@@ -40,7 +44,7 @@
                 </div>
                 <i class="bi bi-chevron-down chevron-icon"></i>
             </a>
-            <div id="moduleDashboardGroup" class="collapse {{ Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'erandis/dashboard*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+            <div id="moduleDashboardGroup" class="collapse {{ $isDashboardGroupActive ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
                 <ul class="submenu-list py-1">
                     @if(!auth()->check() || auth()->user()->role !== \App\Enums\UserRole::ADMIN_ARSIP)
                     <li class="{{ Request::is('home') ? 'active' : '' }}">
@@ -61,6 +65,14 @@
                         <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Arsip">
                             <i class="bi bi-box-seam-fill text-success"></i>
                             <span>Dashboard Arsip</span>
+                        </a>
+                    </li>
+                    @endif
+                    @if($isDynamicArchiveFeatureEnabled && auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin'], true))
+                    <li class="{{ Request::is('elabel/dynamic/dashboard*') ? 'active' : '' }}">
+                        <a href="{{ route('elabel.dynamic.dashboard') }}" @if(request()->routeIs('elabel.dynamic.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Arsip Bidang">
+                            <i class="bi bi-archive-fill text-info"></i>
+                            <span>Dashboard Arsip Bidang</span>
                         </a>
                     </li>
                     @endif
@@ -395,11 +407,14 @@
 
             @if(!empty($archiveGroups))
             <!-- MODUL: ELABEL (Light Blue/Cyan Accent) -->
+            @php
+                $isDynamicArchiveModuleActive = Request::is('elabel/dynamic*') && !Request::is('elabel/dynamic/dashboard*');
+            @endphp
             <div class="module-group module-elabel">
-                <a class="module-header {{ Request::is('elabel/dynamic*') ? '' : 'collapsed' }}"
+                <a class="module-header {{ $isDynamicArchiveModuleActive ? '' : 'collapsed' }}"
                    data-bs-toggle="collapse" 
                    data-bs-target="#moduleElabel" 
-                   aria-expanded="{{ Request::is('elabel/dynamic*') ? 'true' : 'false' }}"
+                   aria-expanded="{{ $isDynamicArchiveModuleActive ? 'true' : 'false' }}"
                    data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="Manajemen Arsip">
                     <div class="module-header-title">
                         <i class="bi bi-archive-fill module-icon text-info"></i>
@@ -407,7 +422,7 @@
                     </div>
                     <i class="bi bi-chevron-down chevron-icon"></i>
                 </a>
-                <div id="moduleElabel" class="collapse {{ Request::is('elabel/dynamic*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+                <div id="moduleElabel" class="collapse {{ $isDynamicArchiveModuleActive ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
                     @foreach($archiveGroups as $key => $group)
                         <div class="nested-group">
                             <a class="nested-header {{ $group['active'] ? '' : 'collapsed' }}"

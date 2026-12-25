@@ -9,6 +9,10 @@ Route::prefix('elabel')->name('elabel.')->middleware(['auth', 'role:superadmin,a
 
 // ===== ARSIP BIDANG (Dibatasi Sakelar Fitur archive.feature & Kesiapan Skema archive.schema) =====
 Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'archive.feature'])->group(function () {
+    Route::get('dashboard', [\App\Http\Controllers\Elabel\ElabelDashboardController::class, 'dynamicDashboard'])
+        ->middleware(['role:superadmin,admin,admin_arsip'])
+        ->name('dashboard');
+
     Route::post('active-unit', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'selectActiveUnit'])
         ->middleware(['archive.schema:operational', 'role:superadmin,admin,admin_arsip'])
         ->name('active-unit');

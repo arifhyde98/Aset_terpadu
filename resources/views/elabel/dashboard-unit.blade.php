@@ -6,9 +6,10 @@
         <div>
             <h4 class="fw-bold text-navy mb-1">
                 <i class="bi bi-archive-fill me-2 text-primary"></i>Dashboard Manajemen Arsip
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle fs-6 fw-semibold ms-1 align-middle">Arsip Bidang</span>
             </h4>
             <p class="text-secondary small mb-0">
-                Ringkasan arsip terbatas berdasarkan unit pengelola arsip aktif Anda.
+                Ringkasan operasional arsip bidang berdasarkan unit pengelola arsip aktif Anda.
             </p>
         </div>
 
@@ -54,7 +55,7 @@
             </div>
         </div>
     @else
-        <div class="alert alert-light border shadow-sm rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div class="bg-body border shadow-sm rounded-3 p-3 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
             <div>
                 <span class="badge bg-primary me-2">{{ $activeUnit->kode }}</span>
                 <strong class="text-navy">{{ $activeUnit->nama }}</strong>

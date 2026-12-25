@@ -38,6 +38,7 @@ class RestrictAdminArsip
      */
     private const ALLOWED_ARCHIVE_ROUTES = [
         'elabel.dashboard',
+        'elabel.dynamic.dashboard',
         'elabel.dynamic.active-unit',
         'elabel.dynamic.categories.index',
         'elabel.dynamic.rooms.index',

@@ -101,4 +101,39 @@ class ArchiveMenuSeparationTest extends TestCase
         $bpkbHtml = $this->actingAs($superadmin)->get(route('elabel.bpkb.index'))->assertOk()->getContent();
         $this->assertDoesNotMatchRegularExpression('/id="moduleElabel"\s+class="collapse\s+show"/', $bpkbHtml);
     }
+
+    public function test_dynamic_archive_dashboard_menu_and_route_coexist_with_legacy_elabel_dashboard(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $admin = User::factory()->create(['role' => UserRole::ADMIN]);
+        $adminArsip = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+
+        // 1. Saat fitur arsip bidang OFF, rute /elabel/dynamic/dashboard 404 dan menu tidak muncul
+        config()->set('archives.enabled', false);
+        $this->actingAs($superadmin)->get(route('elabel.dynamic.dashboard'))->assertNotFound();
+        $offHtml = $this->actingAs($superadmin)->get(route('elabel.dashboard'))->assertOk()->getContent();
+        $this->assertStringNotContainsString(route('elabel.dynamic.dashboard'), $offHtml);
+
+        // 2. Saat fitur arsip bidang ON, Superadmin & Admin tetap melihat dashboard eLABEL lama di /elabel/dashboard
+        //    sekaligus memiliki menu baru Dashboard Arsip Bidang di /elabel/dynamic/dashboard
+        config()->set('archives.enabled', true);
+
+        foreach ([$superadmin, $admin] as $actor) {
+            $legacyHtml = $this->actingAs($actor)->get(route('elabel.dashboard'))->assertOk()->getContent();
+            $this->assertStringContainsString('Katalog BPKB', $legacyHtml);
+            $this->assertStringContainsString('Dashboard Arsip Bidang', $legacyHtml);
+            $this->assertStringContainsString(route('elabel.dynamic.dashboard'), $legacyHtml);
+
+            $dynamicDashHtml = $this->actingAs($actor)->get(route('elabel.dynamic.dashboard'))->assertOk()->getContent();
+            $this->assertStringContainsString('Dashboard Arsip Bidang', $dynamicDashHtml);
+            $this->assertStringContainsString('id="moduleDashboardGroup" class="collapse show"', $dynamicDashHtml);
+            $this->assertDoesNotMatchRegularExpression('/id="moduleElabel"\s+class="collapse\s+show"/', $dynamicDashHtml);
+        }
+
+        // 3. Admin Arsip juga dapat mengakses /elabel/dynamic/dashboard secara langsung tanpa 403
+        $this->actingAs($adminArsip)->get(route('elabel.dynamic.dashboard'))
+            ->assertOk()
+            ->assertSee('Dashboard Manajemen Arsip')
+            ->assertSee('Arsip Bidang');
+    }
 }
