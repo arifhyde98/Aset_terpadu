@@ -796,4 +796,86 @@ class ArchiveBatchTest extends TestCase
 
         $this->assertDoesNotMatchRegularExpression('/<[^>]*\bclass="[^"]*\balert\b[^"]*"[^>]*>/', $html);
     }
+
+    public function test_uploads_page_candidate_items_respect_visibility_scope(): void
+    {
+        $ctx = $this->seedBatchContext();
+        $officerA = $ctx['officerA'];
+        $officerA2 = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        app(ArchiveUnitService::class)->syncMembers($ctx['unitA'], [$officerA->id, $officerA2->id], $ctx['superadmin']);
+
+        ArchiveItem::create([
+            'unit_id' => $ctx['unitA']->id,
+            'archive_type_id' => $ctx['typeA']->id,
+            'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+            'archive_box_id' => $ctx['boxA']->id,
+            'register_no' => 'REG-CAND-INT',
+            'nomor_dokumen' => 'CAND-INT-01',
+            'nama_dokumen' => 'Kandidat Internal Publik',
+            'tahun_dokumen' => 2026,
+            'medium' => 'fisik',
+            'access_level' => 'internal',
+            'lifecycle' => 'aktif',
+            'created_by' => $officerA->id,
+        ]);
+
+        $secretItem = ArchiveItem::create([
+            'unit_id' => $ctx['unitA']->id,
+            'archive_type_id' => $ctx['typeA']->id,
+            'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+            'archive_box_id' => $ctx['boxA']->id,
+            'register_no' => 'REG-CAND-SEC',
+            'nomor_dokumen' => 'CAND-SEC-01',
+            'nama_dokumen' => 'Kandidat Rahasia Tersembunyi',
+            'tahun_dokumen' => 2026,
+            'medium' => 'fisik',
+            'access_level' => 'rahasia',
+            'lifecycle' => 'aktif',
+            'created_by' => $officerA->id,
+        ]);
+
+        $htmlBefore = $this->actingAs($officerA2)
+            ->get(route('elabel.dynamic.uploads.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('REG-CAND-INT', $htmlBefore);
+        $this->assertStringNotContainsString('REG-CAND-SEC', $htmlBefore);
+        $this->assertStringNotContainsString('Kandidat Rahasia Tersembunyi', $htmlBefore);
+
+        app(ArchiveGrantService::class)->syncUserGrants($secretItem, $officerA2, ['view_metadata'], $ctx['superadmin']);
+
+        $htmlAfter = $this->actingAs($officerA2)
+            ->get(route('elabel.dynamic.uploads.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('REG-CAND-SEC', $htmlAfter);
+    }
+
+    public function test_failed_upload_batch_show_hides_retry_button_and_shows_upload_link(): void
+    {
+        $ctx = $this->seedBatchContext();
+        $missing = UploadedFile::fake()->createWithContent('REG-NOTFOUND.pdf', "%PDF-1.4\n%missing\n");
+
+        $batchId = (int) $this->actingAs($ctx['officerA'])->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.uploads.store'), [
+                'files' => [$missing],
+                'idempotency_key' => 'idem-upl-failed-ui',
+            ])->assertCreated()
+            ->assertJsonPath('data.state', ArchiveBatch::STATE_FAILED)
+            ->json('data.id');
+
+        $this->flushHeaders();
+        $html = $this->actingAs($ctx['officerA'])
+            ->get(route('elabel.dynamic.batches.show', $batchId))
+            ->assertOk()
+            ->assertDontSee('klik <strong>Ulangi Baris Gagal</strong>', false)
+            ->assertDontSee(route('elabel.dynamic.batches.retry', $batchId), false)
+            ->assertDontSee('Jenis: - (v1)')
+            ->assertSee('Kembali ke Upload Massal')
+            ->assertSee(route('elabel.dynamic.uploads.index'), false)
+            ->getContent();
+        $this->assertStringNotContainsString(route('elabel.dynamic.batches.retry', $batchId), $html);
+    }
 }

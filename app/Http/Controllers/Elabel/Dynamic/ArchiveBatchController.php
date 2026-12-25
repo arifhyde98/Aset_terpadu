@@ -9,6 +9,7 @@ use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Services\Elabel\Dynamic\ArchiveBatchImportService;
 use App\Services\Elabel\Dynamic\ArchiveBatchQuery;
 use App\Services\Elabel\Dynamic\ArchiveBulkUploadService;
+use App\Services\Elabel\Dynamic\ArchiveCatalogQuery;
 use App\Services\Elabel\Dynamic\ArchiveExportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +29,8 @@ class ArchiveBatchController extends Controller
         private ArchiveBatchQuery $queries,
         private ArchiveBatchImportService $service,
         private ArchiveBulkUploadService $bulkUploads,
-        private ArchiveExportService $exports
+        private ArchiveExportService $exports,
+        private ArchiveCatalogQuery $catalog
     ) {}
 
     public function index(Request $request): View|JsonResponse
@@ -346,6 +348,12 @@ class ArchiveBatchController extends Controller
 
         $batches = $this->queries->paginateUploadAndExportBatchesForUnit($unit, $filters);
         $types = $this->queries->activeTypesForUnit($unit);
+        $candidateItems = $this->catalog->visibleTo($request->user(), $unit)
+            ->where('lifecycle', '!=', 'keluar')
+            ->orderByRaw("CASE WHEN file_scan_pdf IS NULL OR file_scan_pdf = '' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get(['id', 'register_no', 'nomor_dokumen', 'nama_dokumen', 'file_scan_pdf']);
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -370,6 +378,7 @@ class ArchiveBatchController extends Controller
             'batches' => $batches,
             'types' => $types,
             'filters' => $filters,
+            'candidateItems' => $candidateItems,
         ]);
     }
 

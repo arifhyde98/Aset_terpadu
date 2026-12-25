@@ -67,6 +67,12 @@
                             <label for="bulkUploadFiles" class="form-label small fw-semibold mb-1">Berkas Lampiran (PDF / JPG / PNG)</label>
                             <input type="file" id="bulkUploadFiles" name="files[]" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" multiple required>
                         </div>
+                        <div id="bulkFileMappingContainer" class="d-none border rounded-3 p-2 bg-body-tertiary">
+                            <div class="small fw-semibold mb-2">
+                                <i class="bi bi-link-45deg me-1 text-primary"></i>Pasangkan Berkas dengan Dokumen Tujuan (Opsional jika nama file sudah memakai Nomor Register)
+                            </div>
+                            <div id="bulkFileMappingList" class="d-flex flex-column gap-2"></div>
+                        </div>
                         <div class="pt-1">
                             <button type="submit" class="btn btn-primary btn-sm">
                                 <i class="bi bi-cloud-arrow-up me-1"></i>Proses Unggah Massal
@@ -111,6 +117,43 @@
                         </div>
                     </form>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Panel Lipat: Daftar Cepat Nomor Register (1-Klik Salin) --}}
+    <div class="card border-0 shadow-sm rounded-4 bg-body mb-4">
+        <div class="card-header bg-transparent border-bottom py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <button class="btn btn-link btn-sm text-decoration-none fw-bold p-0 text-start" type="button" data-bs-toggle="collapse" data-bs-target="#collapseQuickRegister" aria-expanded="false" aria-controls="collapseQuickRegister">
+                <i class="bi bi-clipboard-check me-1 text-primary"></i>Daftar Cepat Nomor Register (Klik Salin untuk Rename File)
+                <span class="badge bg-body-secondary text-body ms-1">{{ $candidateItems->count() }}</span>
+            </button>
+            <span class="text-body-secondary small">Prioritas dokumen yang belum memiliki berkas digital</span>
+        </div>
+        <div class="collapse" id="collapseQuickRegister">
+            <div class="card-body p-3">
+                @if($candidateItems->isEmpty())
+                    <div class="text-body-secondary small">Belum ada dokumen aktif yang dapat diakses pada unit ini.</div>
+                @else
+                    <div class="row g-2" style="max-height: 280px; overflow-y: auto;">
+                        @foreach($candidateItems as $ci)
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <div class="border rounded-3 p-2 bg-body-tertiary d-flex justify-content-between align-items-center gap-2 small h-100">
+                                    <div class="min-w-0">
+                                        <div class="font-monospace fw-semibold text-truncate">{{ $ci->register_no }}</div>
+                                        <div class="text-body-secondary text-truncate" title="{{ $ci->nama_dokumen }}">{{ $ci->nama_dokumen }}</div>
+                                        @if(empty($ci->file_scan_pdf))
+                                            <span class="badge bg-warning-subtle text-warning-emphasis" style="font-size: 0.68rem;">Belum Ada Berkas</span>
+                                        @endif
+                                    </div>
+                                    <button type="button" class="btn btn-outline-primary btn-sm flex-shrink-0 js-copy-register" data-copy-reg="{{ $ci->register_no }}">
+                                        <i class="bi bi-clipboard me-1"></i>Salin
+                                    </button>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </div>
     </div>
@@ -209,6 +252,17 @@
 document.addEventListener('DOMContentLoaded', function () {
     const fileInput = document.getElementById('bulkUploadFiles');
     const idemInput = document.getElementById('uploadIdempotencyKey');
+    const mappingContainer = document.getElementById('bulkFileMappingContainer');
+    const mappingList = document.getElementById('bulkFileMappingList');
+
+    @php
+        $candidateItemsPayload = $candidateItems->map(static fn ($c): array => [
+            'register_no' => $c->register_no,
+            'label' => $c->register_no.' — '.\Illuminate\Support\Str::limit((string) $c->nama_dokumen, 55),
+        ])->values()->all();
+    @endphp
+    const candidateItems = @json($candidateItemsPayload);
+
     if (fileInput && idemInput) {
         fileInput.addEventListener('change', function () {
             if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -216,8 +270,78 @@ document.addEventListener('DOMContentLoaded', function () {
             } else {
                 idemInput.value = 'upl-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
             }
+
+            if (!mappingContainer || !mappingList) return;
+            mappingList.innerHTML = '';
+
+            const files = Array.from(fileInput.files || []);
+            if (files.length === 0) {
+                mappingContainer.classList.add('d-none');
+                return;
+            }
+
+            mappingContainer.classList.remove('d-none');
+            files.forEach(function (f) {
+                const baseName = f.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
+                const row = document.createElement('div');
+                row.className = 'd-flex flex-column flex-md-row align-items-md-center gap-2 border rounded-2 p-2 bg-body';
+
+                const fileLabel = document.createElement('div');
+                fileLabel.className = 'small font-monospace text-truncate flex-grow-1 min-w-0';
+                fileLabel.textContent = f.name;
+
+                const sel = document.createElement('select');
+                sel.name = 'register_nos[]';
+                sel.className = 'form-select form-select-sm flex-shrink-0';
+                sel.style.maxWidth = '100%';
+                sel.style.minWidth = '240px';
+
+                const emptyOpt = document.createElement('option');
+                emptyOpt.value = '';
+                emptyOpt.textContent = '-- Pilih Dokumen Tujuan --';
+                sel.appendChild(emptyOpt);
+
+                candidateItems.forEach(function (ci) {
+                    const opt = document.createElement('option');
+                    opt.value = ci.register_no;
+                    opt.textContent = ci.label;
+                    if (ci.register_no.toLowerCase() === baseName) {
+                        opt.selected = true;
+                    }
+                    sel.appendChild(opt);
+                });
+
+                row.appendChild(fileLabel);
+                row.appendChild(sel);
+                mappingList.appendChild(row);
+            });
         });
     }
+
+    document.querySelectorAll('.js-copy-register').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const regNo = btn.dataset.copyReg || '';
+            if (!regNo) return;
+            const markCopied = function () {
+                const orig = btn.innerHTML;
+                btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Tersalin!';
+                setTimeout(function () {
+                    btn.innerHTML = orig;
+                }, 1500);
+            };
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(regNo).then(markCopied);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = regNo;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                markCopied();
+            }
+        });
+    });
 });
 </script>
 @endpush
