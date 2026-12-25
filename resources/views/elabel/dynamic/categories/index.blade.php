@@ -24,9 +24,7 @@
                         <p class="small text-secondary mb-3">{{ $type->deskripsi ?: 'Jenis arsip dinamis unit.' }}</p>
                         <div class="d-flex justify-content-between align-items-center small text-muted">
                             <span>{{ $type->items_count }} dokumen · {{ $type->boxes_count }} box</span>
-                            @if(in_array(auth()->user()->role->value, ['superadmin', 'admin'], true))
-                                <a href="{{ route('elabel.dynamic.items.index', ['type_id' => $type->id]) }}" class="btn btn-sm btn-outline-primary">Buka Katalog</a>
-                            @endif
+                            <a href="{{ route('elabel.dynamic.catalog.index', ['type_id' => $type->id]) }}" class="btn btn-sm btn-outline-primary">Buka Katalog</a>
                         </div>
                     </div>
                 </div>
