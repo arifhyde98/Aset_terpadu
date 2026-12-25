@@ -289,8 +289,54 @@
                     <i class="bi bi-chevron-down chevron-icon"></i>
                 </a>
                 <div id="moduleErandis" class="collapse {{ $isErandisSidebarActive ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+                    <!-- Nested Submenu 1: Inventaris Kendaraan -->
+                    <div class="nested-group">
+                        <a class="nested-header {{ Request::is('vehicles*') ? '' : 'collapsed' }}"
+                           data-bs-toggle="collapse"
+                           href="#erandisSubKendaraan"
+                           role="button"
+                           aria-expanded="{{ Request::is('vehicles*') ? 'true' : 'false' }}">
+                            <span><i class="bi bi-car-front me-1 text-warning"></i> MANAJEMEN KENDARAAN</span>
+                            <i class="bi bi-chevron-down nested-chevron"></i>
+                        </a>
+                        <div id="erandisSubKendaraan" class="collapse {{ Request::is('vehicles*', 'reports*') && !Request::is('reports/settings*') ? 'show' : '' }}">
+                            <ul class="submenu-list">
+                                <li class="{{ Request::is('vehicles*') && !Request::is('vehicles/rekon-bpkb') && !Request::is('vehicles/rekon-ebmd*') ? 'active' : '' }}">
+                                    <a href="{{ route('vehicles.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Data Kendaraan">
+                                        <i class="bi bi-truck"></i>
+                                        <span>Data Kendaraan Dinas</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('reports') || (Request::is('reports*') && !Request::is('reports/settings*')) ? 'active' : '' }}">
+                                    <a href="{{ route('reports.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Laporan Kendaraan">
+                                        <i class="bi bi-graph-up"></i>
+                                        <span>Laporan Kendaraan Dinas</span>
+                                    </a>
+                                </li>
+                                <li class="{{ (Request::is('rekon-ebmd*') || Request::is('vehicles/rekon-ebmd*')) && (request('category') === 'vehicle' || !request()->has('category')) ? 'active' : '' }}">
+                                    <a href="{{ route('rekon-ebmd.index', ['category' => 'vehicle']) }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Rekonsiliasi & Sinkronisasi Fleksibel e-BMD Kemendagri">
+                                        <i class="bi bi-arrow-repeat text-warning"></i>
+                                        <span>Rekonsiliasi e-BMD</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('vehicles/rekon-bpkb') ? 'active' : '' }}">
+                                    <a href="{{ route('vehicles.rekon-bpkb') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Rekonsiliasi BPKB">
+                                        <i class="bi bi-arrow-left-right"></i>
+                                        <span>Rekonsiliasi BPKB</span>
+                                    </a>
+                                </li>
+                                <li class="{{ Request::is('vehicles/pinjam-pakai*') ? 'active' : '' }}">
+                                    <a href="{{ Route::has('vehicles.pinjam-pakai.index') ? route('vehicles.pinjam-pakai.index') : '#' }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Pinjam Pakai BMD">
+                                        <i class="bi bi-journal-arrow-up"></i>
+                                        <span>Kendaraan Pinjam Pakai</span>
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
                     @if(auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
-                    <!-- Nested Submenu: Arsip BPKB -->
+                    <!-- Nested Submenu 2: Arsip BPKB -->
                     <div class="nested-group">
                         <a class="nested-header {{ $isErandisBpkbSidebarActive ? '' : 'collapsed' }}"
                            data-bs-toggle="collapse"
@@ -342,52 +388,6 @@
                         </div>
                     </div>
                     @endif
-                    
-                    <!-- Nested Submenu 1: Inventaris Kendaraan -->
-                    <div class="nested-group">
-                        <a class="nested-header {{ Request::is('vehicles*') ? '' : 'collapsed' }}"
-                           data-bs-toggle="collapse"
-                           href="#erandisSubKendaraan"
-                           role="button"
-                           aria-expanded="{{ Request::is('vehicles*') ? 'true' : 'false' }}">
-                            <span><i class="bi bi-car-front me-1 text-warning"></i> MANAJEMEN KENDARAAN</span>
-                            <i class="bi bi-chevron-down nested-chevron"></i>
-                        </a>
-                        <div id="erandisSubKendaraan" class="collapse {{ Request::is('vehicles*', 'reports*') && !Request::is('reports/settings*') ? 'show' : '' }}">
-                            <ul class="submenu-list">
-                                <li class="{{ Request::is('vehicles*') && !Request::is('vehicles/rekon-bpkb') && !Request::is('vehicles/rekon-ebmd*') ? 'active' : '' }}">
-                                    <a href="{{ route('vehicles.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Data Kendaraan">
-                                        <i class="bi bi-truck"></i>
-                                        <span>Data Kendaraan Dinas</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('reports') || (Request::is('reports*') && !Request::is('reports/settings*')) ? 'active' : '' }}">
-                                    <a href="{{ route('reports.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Laporan Kendaraan">
-                                        <i class="bi bi-graph-up"></i>
-                                        <span>Laporan Kendaraan Dinas</span>
-                                    </a>
-                                </li>
-                                <li class="{{ (Request::is('rekon-ebmd*') || Request::is('vehicles/rekon-ebmd*')) && (request('category') === 'vehicle' || !request()->has('category')) ? 'active' : '' }}">
-                                    <a href="{{ route('rekon-ebmd.index', ['category' => 'vehicle']) }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Rekonsiliasi & Sinkronisasi Fleksibel e-BMD Kemendagri">
-                                        <i class="bi bi-arrow-repeat text-warning"></i>
-                                        <span>Rekonsiliasi e-BMD</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('vehicles/rekon-bpkb') ? 'active' : '' }}">
-                                    <a href="{{ route('vehicles.rekon-bpkb') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Rekonsiliasi BPKB">
-                                        <i class="bi bi-arrow-left-right"></i>
-                                        <span>Rekonsiliasi BPKB</span>
-                                    </a>
-                                </li>
-                                <li class="{{ Request::is('vehicles/pinjam-pakai*') ? 'active' : '' }}">
-                                    <a href="{{ Route::has('vehicles.pinjam-pakai.index') ? route('vehicles.pinjam-pakai.index') : '#' }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Pinjam Pakai BMD">
-                                        <i class="bi bi-journal-arrow-up"></i>
-                                        <span>Kendaraan Pinjam Pakai</span>
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
 
                 </div>
             </div>
