@@ -16,6 +16,7 @@ use App\Models\Opd;
 use App\Models\User;
 use App\Services\Elabel\Dynamic\ArchiveExitService;
 use App\Services\Elabel\Dynamic\ArchiveGrantService;
+use App\Services\Elabel\Dynamic\ArchiveInventoryQuery;
 use App\Services\Elabel\Dynamic\ArchiveLoanService;
 use App\Services\Elabel\Dynamic\ArchiveMovementService;
 use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
@@ -933,5 +934,145 @@ class ArchiveInventoryTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_summarize_many_matches_single_summary_and_avoids_n_plus_one_queries(): void
+    {
+        $ctx = $this->seedTwoUnits();
+        $unit = $ctx['unitA'];
+        $officerFull = $ctx['officerA'];
+        $officerLimited = $ctx['officerA2'];
+        $name = 'elabel.dynamic.inventories.';
+
+        $boxes = [];
+        for ($i = 1; $i <= 6; $i++) {
+            $boxes[$i] = ArchiveBox::create([
+                'unit_id' => $unit->id,
+                'archive_type_id' => $ctx['typeA']->id,
+                'rack_id' => $ctx['rackA']->id,
+                'shelf_no' => 1,
+                'nomor_box' => "BOX-BATCH-{$i}",
+                'barcode_code' => "BC-BATCH-{$i}",
+                'active' => true,
+            ]);
+        }
+
+        $makeItem = function (string $reg, ArchiveBox $box, string $access = 'internal') use ($ctx, $unit, $officerFull): ArchiveItem {
+            return ArchiveItem::create([
+                'unit_id' => $unit->id,
+                'archive_type_id' => $ctx['typeA']->id,
+                'archive_type_version_id' => $ctx['typeVerA'],
+                'archive_box_id' => $box->id,
+                'register_no' => $reg,
+                'nomor_dokumen' => "DOC-{$reg}",
+                'nama_dokumen' => "Dokumen {$reg}",
+                'tahun_dokumen' => 2026,
+                'medium' => 'fisik',
+                'access_level' => $access,
+                'lifecycle' => 'aktif',
+                'created_by' => $officerFull->id,
+            ]);
+        };
+
+        $items = [];
+        for ($i = 1; $i <= 6; $i++) {
+            $items[$i] = $makeItem("BATCH-INT-{$i}", $boxes[$i], 'internal');
+        }
+        // Dokumen sensitif tanpa grant pada box 1 & 2 (officerLimited tidak boleh melihat/menghitungnya)
+        $makeItem('BATCH-SENS-1', $boxes[1], 'rahasia');
+        $makeItem('BATCH-SENS-2', $boxes[2], 'rahasia');
+
+        $this->actingAs($officerFull)->withHeaders($ctx['headersA']);
+        $invIds = [];
+        for ($i = 1; $i <= 6; $i++) {
+            $invIds[$i] = (int) $this->postJson(route($name.'store'), ['archive_box_id' => $boxes[$i]->id])
+                ->assertCreated()
+                ->json('data.id');
+        }
+
+        // Periksa dan tutup sesi 5 & 6 agar ada campuran open & closed
+        foreach ([5, 6] as $closedIdx) {
+            $this->putJson(route($name.'lines.update', [$invIds[$closedIdx], $items[$closedIdx]->id]), [
+                'lock_version' => 1,
+                'review_token' => $this->lineToken($invIds[$closedIdx], $items[$closedIdx]->id),
+                'result' => 'lengkap',
+            ])->assertOk();
+            $this->postJson(route($name.'close', $invIds[$closedIdx]), ['lock_version' => 2])->assertOk();
+        }
+
+        // Periksa baris pada sesi 1 lalu buat drift lokasi box
+        $this->putJson(route($name.'lines.update', [$invIds[1], $items[1]->id]), [
+            'lock_version' => 1,
+            'review_token' => $this->lineToken($invIds[1], $items[1]->id),
+            'result' => 'lengkap',
+        ])->assertOk();
+        app(ArchiveMovementService::class)->move($unit, $items[1], $boxes[2]->id, null, 'Pindah ke box 2', $officerFull);
+
+        // Tambahkan 1 dokumen baru masuk ke box 3 selama sesi 3 open (scope drift)
+        $makeItem('BATCH-NEW-3', $boxes[3], 'internal');
+
+        $inventories = ArchiveInventory::whereIn('id', $invIds)->orderBy('id')->get();
+        $queryService = app(ArchiveInventoryQuery::class);
+
+        foreach ([$officerFull, $officerLimited] as $actor) {
+            $batchSummaries = $queryService->summarizeManyForUser($inventories, $actor, $unit);
+            foreach ($inventories as $inv) {
+                $singleSummary = $queryService->summarizeForUser($inv, $actor, $unit);
+                $this->assertSame($singleSummary, $batchSummaries[$inv->id]);
+            }
+        }
+
+        // Pastikan dokumen sensitif pada box 1 & 2 tidak terhitung untuk officerLimited
+        $limitedSummaries = $queryService->summarizeManyForUser($inventories, $officerLimited, $unit);
+        $this->assertSame(1, $limitedSummaries[$invIds[1]]['total_visible']);
+        $this->assertSame(1, $limitedSummaries[$invIds[2]]['total_visible']);
+
+        // Ukur jumlah query untuk 1 sesi vs 6 sesi (konstan / O(1))
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $queryService->summarizeManyForUser($inventories->take(1), $officerFull, $unit);
+        $queriesForOne = count(DB::getQueryLog());
+
+        DB::flushQueryLog();
+        $queryService->summarizeManyForUser($inventories, $officerFull, $unit);
+        $queriesForSix = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $this->assertLessThanOrEqual(10, $queriesForSix);
+        $this->assertSame($queriesForOne, $queriesForSix);
+    }
+
+    public function test_medium_change_after_review_triggers_drift_and_blocks_closure(): void
+    {
+        [$ctx, $a, , $make, $name] = $this->inventoryScenario();
+        $item = $make('SO-MEDIUM');
+        $id = $this->postJson(route($name.'store'), ['archive_box_id' => $a->id])->assertCreated()->json('data.id');
+        $line = route($name.'lines.update', [$id, $item->id]);
+
+        $this->putJson($line, [
+            'lock_version' => 1,
+            'review_token' => $this->lineToken($id, $item->id),
+            'result' => 'lengkap',
+        ])->assertOk();
+
+        DB::table('archive_items')->where('id', $item->id)->update(['medium' => 'elektronik']);
+
+        $showJson = $this->getJson(route($name.'show', $id))->assertOk();
+        $showJson->assertJsonPath('data.lines.0.needs_review', true);
+        $reasons = $showJson->json('data.lines.0.review_reasons');
+        $this->assertNotEmpty($reasons);
+        $this->assertStringContainsString('Bentuk dokumen berubah dari fisik menjadi elektronik', implode(' ', $reasons));
+
+        $this->postJson(route($name.'close', $id), ['lock_version' => 2])->assertStatus(409);
+
+        // Tinjau ulang setelah perubahan medium agar sesi dapat ditutup
+        $this->putJson($line, [
+            'lock_version' => 2,
+            'review_token' => $this->lineToken($id, $item->id),
+            'result' => 'tidak_ditemukan',
+            'notes' => 'Dialihmediakan ke elektronik',
+        ])->assertOk();
+
+        $this->postJson(route($name.'close', $id), ['lock_version' => 3])->assertOk();
     }
 }

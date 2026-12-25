@@ -364,6 +364,7 @@ class ArchiveInventoryController extends Controller
     {
         $unit = $this->activeUnit($request);
         abort_unless((int) $inventory->unit_id === (int) $unit->id, 403);
+        $inventory->loadMissing('unit');
         Gate::authorize('view', $inventory);
         $data = $request->validate([
             'lock_version' => ['required', 'integer', 'min:1'],

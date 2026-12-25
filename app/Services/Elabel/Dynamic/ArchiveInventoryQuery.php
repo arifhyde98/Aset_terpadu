@@ -162,7 +162,8 @@ class ArchiveInventoryQuery
     }
 
     /**
-     * Hitung ringkasan progres & selisih secara batch untuk halaman daftar sesi.
+     * Hitung ringkasan progres & selisih secara batch untuk halaman daftar sesi
+     * dalam jumlah query konstan O(1) terhadap jumlah sesi.
      *
      * @param  Collection<int, ArchiveInventory>  $inventories
      * @return array<int, array<string, int|bool>>
@@ -173,9 +174,114 @@ class ArchiveInventoryQuery
             return [];
         }
 
+        $inventoryIds = $inventories->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->values();
+
+        $visibleLinesByInv = ArchiveInventoryLine::query()
+            ->whereIn('inventory_id', $inventoryIds)
+            ->whereHas('item', function (Builder $q) use ($user, $unit): void {
+                $this->catalog->applyVisibilityScope($q, $user, $unit);
+            })
+            ->select([
+                'id',
+                'inventory_id',
+                'archive_item_id',
+                'line_type',
+                'expected_location',
+                'result',
+                'active_loan_id',
+                'reviewed_state',
+            ])
+            ->with(['item:id,unit_id,archive_box_id,folder_id,medium,lifecycle'])
+            ->get()
+            ->groupBy('inventory_id');
+
+        $openInventories = $inventories->filter(static fn (ArchiveInventory $inv): bool => $inv->isOpen());
+        $expectedIdsByInv = collect();
+        $visibleCandidatesByBox = collect();
+        $liveLoansByItem = collect();
+
+        if ($openInventories->isNotEmpty()) {
+            $openIds = $openInventories->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->values();
+            $openBoxIds = $openInventories->pluck('archive_box_id')
+                ->filter()
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->values();
+
+            $expectedIdsByInv = ArchiveInventoryLine::query()
+                ->whereIn('inventory_id', $openIds)
+                ->where('line_type', ArchiveInventoryLine::TYPE_EXPECTED)
+                ->get(['inventory_id', 'archive_item_id'])
+                ->groupBy('inventory_id')
+                ->map(static fn (Collection $rows): array => $rows->pluck('archive_item_id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->all());
+
+            if ($openBoxIds->isNotEmpty()) {
+                $visibleCandidatesByBox = $this->catalog->visibleTo($user, $unit)
+                    ->whereIn('archive_box_id', $openBoxIds)
+                    ->whereIn('medium', ['fisik', 'keduanya'])
+                    ->where('lifecycle', '!=', 'keluar')
+                    ->select(['id', 'unit_id', 'archive_box_id', 'folder_id', 'medium', 'lifecycle'])
+                    ->get()
+                    ->groupBy('archive_box_id');
+            }
+
+            $openLineItemIds = $openIds->flatMap(
+                static fn (int $invId): Collection => $visibleLinesByInv->get($invId, collect())->pluck('archive_item_id')
+            );
+            $candidateItemIds = $visibleCandidatesByBox->flatten(1)->pluck('id');
+            $allOpenItemIds = $openLineItemIds->merge($candidateItemIds)
+                ->filter()
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->values();
+
+            $liveLoansByItem = $this->activePhysicalLoansByItemIds($allOpenItemIds);
+        }
+
         $out = [];
         foreach ($inventories as $inv) {
-            $out[(int) $inv->id] = $this->summarizeForUser($inv, $user, $unit);
+            $invLines = $visibleLinesByInv->get($inv->id, collect());
+            $unreviewedVisibleCount = 0;
+
+            if ($inv->isOpen()) {
+                foreach ($invLines as $line) {
+                    $drift = $this->detectLineDrift($line, $liveLoansByItem->get($line->archive_item_id), true);
+                    $line->setAttribute('needs_review', $drift['needs_review']);
+                }
+
+                $expectedSet = array_flip($expectedIdsByInv->get($inv->id, []));
+                $reviewedIds = collect($inv->box_drift_reviewed_item_ids ?? [])
+                    ->map(static fn ($id): int => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all();
+                $previous = collect($inv->scope_reviews ?? [])->last();
+                $candidates = $visibleCandidatesByBox->get($inv->archive_box_id, collect());
+
+                foreach ($candidates as $candidate) {
+                    if (isset($expectedSet[(int) $candidate->id])) {
+                        continue;
+                    }
+                    $liveState = $this->buildLiveState($candidate, $liveLoansByItem->get($candidate->id));
+                    $isReviewed = in_array((int) $candidate->id, $reviewedIds, true)
+                        && ($previous['states'][$candidate->id] ?? null) == $liveState;
+                    if (! $isReviewed) {
+                        $unreviewedVisibleCount++;
+                    }
+                }
+            } else {
+                foreach ($invLines as $line) {
+                    $line->setAttribute('needs_review', false);
+                }
+            }
+
+            $out[(int) $inv->id] = $this->computeSummaryFromLines($invLines, $unreviewedVisibleCount);
         }
 
         return $out;
@@ -339,6 +445,7 @@ class ArchiveInventoryQuery
         return [
             'archive_box_id' => $item->archive_box_id !== null ? (int) $item->archive_box_id : null,
             'folder_id' => $item->folder_id !== null ? (int) $item->folder_id : null,
+            'medium' => (string) $item->medium,
             'lifecycle' => (string) $item->lifecycle,
             'active_loan_id' => $liveActiveLoan ? (int) $liveActiveLoan->id : null,
         ];
@@ -514,6 +621,11 @@ class ArchiveInventoryQuery
             } else {
                 $reasons[] = "Status siklus dokumen berubah dari {$baseLifecycle} menjadi {$liveState['lifecycle']} {$whenLabel}.";
             }
+        }
+
+        $baseMedium = (string) ($baseState['medium'] ?? '');
+        if ($baseMedium !== '' && $baseMedium !== (string) ($liveState['medium'] ?? '')) {
+            $reasons[] = "Bentuk dokumen berubah dari {$baseMedium} menjadi {$liveState['medium']} {$whenLabel}.";
         }
 
         $baseLoanId = isset($baseState['active_loan_id']) ? (int) $baseState['active_loan_id'] : null;
