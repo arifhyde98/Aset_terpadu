@@ -264,10 +264,11 @@ class ArchiveLocalNavigation
 
         $jenis = (string) $request->query('jenis_layanan', '');
         $status = (string) $request->query('status', '');
+        $isOverdue = $isServices && $request->boolean('overdue');
 
-        $isReturned = $isServices && $status === 'returned';
-        $isActivePhysical = $isServices && ! $isReturned && $jenis === 'pinjam_fisik' && $status === 'approved';
-        $isPhysical = $isServices && ! $isReturned && $jenis === 'pinjam_fisik' && $status !== 'approved';
+        $isReturned = $isServices && $status === 'returned' && ! $isOverdue;
+        $isActivePhysical = $isServices && ! $isReturned && ($isOverdue || ($jenis === 'pinjam_fisik' && $status === 'approved'));
+        $isPhysical = $isServices && ! $isReturned && ! $isActivePhysical && $jenis === 'pinjam_fisik';
         $isAll = $isServices && ! $isReturned && ! $isActivePhysical && ! $isPhysical;
 
         $dateFilters = array_filter([

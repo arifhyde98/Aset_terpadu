@@ -6,12 +6,18 @@
     $statusFilter = (string) ($filters['status'] ?? '');
     $overdueFilter = ! empty($filters['overdue']) && (string) $filters['overdue'] !== '0';
 
-    if ($statusFilter === 'returned') {
-        $pageTitle = 'Riwayat Layanan';
-        $pageSubtitle = 'Daftar layanan peminjaman fisik dan permintaan scan yang telah selesai atau dikembalikan.';
-    } elseif ($overdueFilter) {
+    if ($overdueFilter) {
         $pageTitle = 'Pinjaman Fisik Terlambat (WITA)';
         $pageSubtitle = 'Daftar pinjaman fisik aktif yang melewati tanggal jatuh tempo hari ini (WITA) dan belum dikembalikan.';
+    } elseif ($statusFilter === 'returned') {
+        $pageTitle = 'Arsip Dikembalikan';
+        $pageSubtitle = 'Daftar peminjaman fisik yang telah dikembalikan ke penyimpanan unit.';
+    } elseif ($jenisFilter === 'scan_digital' && $statusFilter === 'pending') {
+        $pageTitle = 'Permintaan Scan Menunggu';
+        $pageSubtitle = 'Daftar permintaan scan digital yang menunggu persetujuan petugas.';
+    } elseif ($jenisFilter === 'scan_digital') {
+        $pageTitle = 'Permintaan Scan Digital';
+        $pageSubtitle = 'Daftar seluruh permohonan layanan scan digital dokumen arsip unit.';
     } elseif ($jenisFilter === 'pinjam_fisik' && $statusFilter === 'approved') {
         $pageTitle = 'Sedang Dipinjam';
         $pageSubtitle = 'Daftar arsip fisik yang saat ini sedang dipinjam dan belum dikembalikan.';
