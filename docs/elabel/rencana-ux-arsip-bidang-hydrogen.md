@@ -1,6 +1,6 @@
 # Rencana kerja Hydrogen · UX Arsip Bidang
 
-**Siap dikerjakan di staging lokal · 26 Desember 2026 · Belum diimplementasikan**
+**Selesai diimplementasikan pada cabang staging `dev/hydrogen-ux-arsip-bidang` · 26 Desember 2026 · Menunggu peninjauan pemilik & UAT browser A9**
 
 Mulai dari persiapan dan P1. Kerjakan P1–P6 berurutan dalam satu cabang pengembangan. Setiap paket menghasilkan perubahan kode, tes yang dapat diulang dan bukti tampilan. Akhiri dengan kandidat untuk UAT A9. Serahkan hasil dan sisa kendala kepada pemilik. Integrasi ke main, rilis production dan perluasan pilot berada di luar pekerjaan ini.
 
@@ -24,12 +24,12 @@ Nomor UX-01–UX-14 mengacu pada temuan audit. P1–P6 adalah urutan implementas
 
 | Status | Paket | Temuan utama | Hasil untuk petugas |
 |---|---|---|---|
-| [ ] | P1 · Validasi dan keputusan | UX-02, UX-03, UX-04, UX-08, UX-11, UX-12 | Dapat membaca permohonan, memperbaiki isian dan membatalkan keputusan |
-| [ ] | P2 · Tampilan mobile | UX-01 | Aksi utama terlihat tanpa geser horizontal |
-| [ ] | P3 · Pencarian dan pemindahan | UX-05, UX-07, UX-10 | Menemukan dokumen lama dan kembali ke hasil yang sama |
-| [ ] | P4 · Dashboard | UX-06 | Membuka daftar pekerjaan langsung dari angka terkait |
-| [ ] | P5 · Ekspor, unggahan dan pratinjau | UX-09 dan usulan tambahan | Mengetahui status pekerjaan dan memeriksa berkas yang diizinkan |
-| [ ] | P6 · Bahasa dan aksesibilitas | UX-13, UX-14 | Menyelesaikan alur dengan keyboard dan memahami langkah berikutnya |
+| [x] | P1 · Validasi dan keputusan | UX-02, UX-03, UX-04, UX-08, UX-11, UX-12 | Dapat membaca permohonan, memperbaiki isian dan membatalkan keputusan (`000a2ba`) |
+| [x] | P2 · Tampilan mobile | UX-01 | Aksi utama terlihat tanpa geser horizontal (`62ca8fe`) |
+| [x] | P3 · Pencarian dan pemindahan | UX-05, UX-07, UX-10 | Menemukan dokumen lama dan kembali ke hasil yang sama (`f1571cc`) |
+| [x] | P4 · Dashboard | UX-06 | Membuka daftar pekerjaan langsung dari angka terkait (`62c361c`) |
+| [x] | P5 · Ekspor, unggahan dan pratinjau | UX-09 dan usulan tambahan | Mengetahui status pekerjaan (`518eb00`) dan memeriksa berkas yang diizinkan (`85d6b5e`) |
+| [x] | P6 · Bahasa dan aksesibilitas | UX-13, UX-14 | Menyelesaikan alur dengan keyboard dan memahami langkah berikutnya (`d7af008`) |
 
 Gunakan Blade, Bootstrap, Vite, SweetAlert2 dan Tom Select yang sudah tersedia. Batasi CSS dan JavaScript baru pada Arsip Bidang. Pertahankan Classic, Horizontal, tema terang dan gelap, navigasi desktop dan mobile, serta pemisahan BPKB, Sertifikat Tanah dan Surat Penyerahan. Tidak direncanakan migrasi, dependensi baru atau perubahan aturan bisnis. Pertahankan kontrak API dan rute lama.
 
