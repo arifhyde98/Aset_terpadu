@@ -103,4 +103,123 @@ class ArchiveMovementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('total', 0);
     }
+
+    public function test_p3_paginated_search_beyond_100_context_return_link_and_prefill_shortcuts(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $petugasB = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $opd = Opd::create(['nama' => 'BPKAD P3', 'singkatan' => 'BP3']);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-P3A', 'nama' => 'Bidang P3 A', 'active' => true, 'activated_at' => now()->utc()]);
+        $unitB = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-P3B', 'nama' => 'Bidang P3 B', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id, $unitB->id]);
+        app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
+        app(ArchiveUnitService::class)->syncMembers($unitB, [$petugasB->id], $superadmin);
+
+        $typeA = app(ArchiveTypeVersionService::class)->createType($unitA, ['kode' => 'P3T', 'nama' => 'Jenis P3', 'schema_fields' => []], $petugasA);
+        $boxA = ArchiveBox::create(['unit_id' => $unitA->id, 'archive_type_id' => $typeA->id, 'nomor_box' => 'BOX-P3-1', 'kapasitas_maksimal' => 200, 'active' => true]);
+
+        // Buat 105 dokumen agar dokumen pertama berada di luar 100 terbaru
+        $oldest = null;
+        for ($i = 1; $i <= 105; $i++) {
+            $item = ArchiveItem::create([
+                'unit_id' => $unitA->id,
+                'register_no' => sprintf('REG-P3-%04d', $i),
+                'archive_type_id' => $typeA->id,
+                'archive_box_id' => $boxA->id,
+                'nomor_dokumen' => sprintf('DOC-P3-%04d', $i),
+                'nama_dokumen' => sprintf('Dokumen P3 Urutan %04d', $i),
+                'tahun_dokumen' => 2025,
+                'medium' => 'fisik',
+                'access_level' => 'internal',
+                'lifecycle' => 'aktif',
+                'lock_version' => 1,
+                'status' => 'Tersedia',
+            ]);
+            if ($i === 1) {
+                $oldest = $item;
+            }
+        }
+
+        // Tambah 1 dokumen elektronik dan 1 dokumen keluar
+        $elec = ArchiveItem::create([
+            'unit_id' => $unitA->id,
+            'register_no' => 'REG-P3-ELEC',
+            'archive_type_id' => $typeA->id,
+            'nomor_dokumen' => 'DOC-ELEC',
+            'nama_dokumen' => 'Dokumen Elektronik P3',
+            'tahun_dokumen' => 2026,
+            'medium' => 'elektronik',
+            'access_level' => 'internal',
+            'lifecycle' => 'aktif',
+            'lock_version' => 1,
+            'status' => 'Digital',
+        ]);
+        $exited = ArchiveItem::create([
+            'unit_id' => $unitA->id,
+            'register_no' => 'REG-P3-EXIT',
+            'archive_type_id' => $typeA->id,
+            'nomor_dokumen' => 'DOC-EXIT',
+            'nama_dokumen' => 'Dokumen Keluar P3',
+            'tahun_dokumen' => 2026,
+            'medium' => 'fisik',
+            'access_level' => 'internal',
+            'lifecycle' => 'keluar',
+            'lock_version' => 1,
+            'status' => 'Keluar',
+        ]);
+
+        $headerA = ['X-Archive-Unit-Id' => (string) $unitA->id];
+
+        // 1. Register lama (#1 di luar 100 terbaru) ditemukan lewat pencarian server
+        $this->actingAs($petugasA)->withHeaders($headerA)
+            ->getJson(route('elabel.dynamic.catalog.search', ['context' => 'upload', 'q' => 'REG-P3-0001']))
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.register_no', 'REG-P3-0001');
+
+        // 2. Arsip keluar dikecualikan untuk ketiga operasi; elektronik dikecualikan untuk movement
+        $this->actingAs($petugasA)->withHeaders($headerA)
+            ->getJson(route('elabel.dynamic.catalog.search', ['context' => 'service', 'q' => 'REG-P3-EXIT']))
+            ->assertOk()->assertJsonPath('meta.total', 0);
+
+        $this->actingAs($petugasA)->withHeaders($headerA)
+            ->getJson(route('elabel.dynamic.catalog.search', ['context' => 'movement', 'q' => 'REG-P3-ELEC']))
+            ->assertOk()->assertJsonPath('meta.total', 0);
+
+        // 3. Isolasi unit: Petugas Unit B tidak melihat hasil Unit A
+        $this->actingAs($petugasB)->withHeaders(['X-Archive-Unit-Id' => (string) $unitB->id])
+            ->getJson(route('elabel.dynamic.catalog.search', ['context' => 'service', 'q' => 'REG-P3-0001']))
+            ->assertOk()->assertJsonPath('meta.total', 0);
+
+        // 4. Konteks filter & halaman dari katalog ke detail lalu kembali ke baris yang sama
+        $detailRes = $this->actingAs($petugasA)->withHeaders($headerA)
+            ->get(route('elabel.dynamic.catalog.show', [
+                'item' => $oldest->id,
+                'q' => 'Urutan',
+                'digital' => 'missing',
+                'page' => 2,
+                'evil_redirect' => 'https://evil.example',
+            ]));
+
+        $detailRes->assertOk()
+            ->assertSee('digital=missing', false)
+            ->assertSee('page=2', false)
+            ->assertSee('#catalog-item-'.$oldest->id, false)
+            ->assertDontSee('evil.example')
+            ->assertSee(route('elabel.dynamic.services.index', ['item_id' => $oldest->id]), false)
+            ->assertSee(route('elabel.dynamic.movements.index', ['item_id' => $oldest->id]), false);
+
+        // 5. Pintasan pemindahan memprefill dokumen sah tanpa mutasi, dan menolak prefill dokumen elektronik
+        $this->actingAs($petugasA)->withHeaders($headerA)
+            ->get(route('elabel.dynamic.movements.index', ['item_id' => $oldest->id]))
+            ->assertOk()
+            ->assertSee('REG-P3-0001')
+            ->assertSee('BOX-P3-1');
+
+        $this->actingAs($petugasA)->withHeaders($headerA)
+            ->get(route('elabel.dynamic.movements.index', ['item_id' => $elec->id]))
+            ->assertOk()
+            ->assertDontSee('REG-P3-ELEC');
+    }
 }

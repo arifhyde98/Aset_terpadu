@@ -138,5 +138,8 @@ class ArchiveGrantTest extends TestCase
 
         $this->actingAs($petugasA)->getJson(route('elabel.dynamic.catalog.show', $item))->assertForbidden();
         $this->actingAs($petugasA)->getJson(route('elabel.dynamic.catalog.index'))->assertOk()->assertJsonPath('total', 0);
+        // Pencarian operasi (service/movement/upload) juga tidak membocorkan dokumen sensitif setelah grant dicabut
+        $this->actingAs($petugasA)->getJson(route('elabel.dynamic.catalog.search', ['context' => 'service', 'q' => 'Rahasia']))->assertOk()->assertJsonPath('meta.total', 0);
+        $this->actingAs($petugasA)->getJson(route('elabel.dynamic.catalog.search', ['context' => 'upload', 'q' => 'Rahasia']))->assertOk()->assertJsonPath('meta.total', 0);
     }
 }

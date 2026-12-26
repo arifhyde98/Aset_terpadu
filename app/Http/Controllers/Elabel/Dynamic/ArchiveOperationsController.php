@@ -69,14 +69,26 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
             return response()->json(['unit_id' => $unit->id, 'total' => $records->total(), 'data' => $records->items()]);
         }
 
-        $items = $this->catalog->visibleTo($request->user(), $unit)
-            ->where('medium', '!=', 'elektronik')
-            ->where('lifecycle', '!=', 'keluar')
-            ->orderByDesc('id')
-            ->get(['id', 'register_no', 'nomor_dokumen', 'nama_dokumen', 'archive_box_id']);
-        $boxes = ArchiveBox::forUnit($unit->id)->where('active', true)->orderBy('nomor_box')->get();
+        $selectedItemId = (int) ($request->old('archive_item_id') ?: $request->query('item_id', 0));
+        $selectedItem = null;
+        if ($selectedItemId > 0) {
+            $selectedItem = $this->catalog->searchForOperation($user, $unit, 'movement')
+                ->with(['box:id,nomor_box', 'folder:id,kode,nama'])
+                ->whereKey($selectedItemId)
+                ->first();
+        }
 
-        return view('elabel.dynamic.operations.movements', compact('unit', 'records', 'items', 'boxes'));
+        $boxes = ArchiveBox::forUnit($unit->id)
+            ->where('active', true)
+            ->with('activeFolders:id,archive_box_id,kode,nama')
+            ->withCount(['items as visible_active_count' => function ($q) use ($user, $unit): void {
+                $this->catalog->applyVisibilityScope($q, $user, $unit)
+                    ->where('lifecycle', '!=', 'keluar');
+            }])
+            ->orderBy('nomor_box')
+            ->get();
+
+        return view('elabel.dynamic.operations.movements', compact('unit', 'records', 'selectedItem', 'boxes'));
     }
 
     public function movementsStore(Request $request): RedirectResponse|JsonResponse
@@ -141,15 +153,18 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
             return response()->json(['unit_id' => $unit->id, 'total' => $loans->total(), 'data' => $loans->items()]);
         }
 
-        $items = $this->catalog->visibleTo($request->user(), $unit)
-            ->where('lifecycle', '!=', 'keluar')
-            ->orderByDesc('id')
-            ->get(['id', 'register_no', 'nomor_dokumen', 'nama_dokumen', 'medium']);
+        $selectedItemId = (int) ($request->old('archive_item_id') ?: $request->query('item_id', 0));
+        $selectedItem = null;
+        if ($selectedItemId > 0) {
+            $selectedItem = $this->catalog->searchForOperation($user, $unit, 'service')
+                ->whereKey($selectedItemId)
+                ->first(['id', 'register_no', 'nomor_dokumen', 'nama_dokumen', 'medium']);
+        }
 
         return view('elabel.dynamic.operations.services', [
             'unit' => $unit,
             'loans' => $loans,
-            'items' => $items,
+            'selectedItem' => $selectedItem,
             'filters' => $request->only(['jenis_layanan', 'status', 'date_from', 'date_to']),
         ]);
     }

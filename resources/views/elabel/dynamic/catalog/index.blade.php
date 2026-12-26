@@ -99,7 +99,12 @@
                 </thead>
                 <tbody>
                     @forelse($items as $item)
-                        @php($cond = $catalogQuery->digitalCondition($item))
+                        @php
+                            $cond = $catalogQuery->digitalCondition($item);
+                            $detailParams = array_filter(array_merge($filters, [
+                                'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
+                            ]), static fn ($v) => $v !== null && $v !== '');
+                        @endphp
                         <tr id="catalog-item-{{ $item->id }}">
                             <td class="ps-3 font-monospace small fw-semibold arsip-break-anywhere">{{ $item->register_no ?: '-' }}</td>
                             <td class="arsip-break-anywhere">
@@ -119,7 +124,7 @@
                             </td>
                             <td class="small font-monospace">{{ $item->box?->nomor_box ?? 'Digital' }}</td>
                             <td class="text-end pe-3">
-                                <a href="{{ route('elabel.dynamic.catalog.show', $item) }}" class="btn btn-sm btn-outline-primary">Buka</a>
+                                <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-sm btn-outline-primary">Buka</a>
                             </td>
                         </tr>
                     @empty
@@ -131,8 +136,13 @@
 
         <div class="d-lg-none p-3 d-flex flex-column gap-2" data-mobile-list="catalog">
             @forelse($items as $item)
-                @php($cond = $catalogQuery->digitalCondition($item))
-                <div class="arsip-card-item small">
+                @php
+                    $cond = $catalogQuery->digitalCondition($item);
+                    $detailParams = array_filter(array_merge($filters, [
+                        'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
+                    ]), static fn ($v) => $v !== null && $v !== '');
+                @endphp
+                <div class="arsip-card-item small" data-catalog-row="{{ $item->id }}">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                         <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $item->register_no ?: '-' }}</span>
                         @if($cond === 'lengkap')
@@ -152,7 +162,7 @@
                         <span class="font-monospace"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>{{ $item->box?->nomor_box ?? 'Digital' }}</span>
                     </div>
                     <div class="d-grid">
-                        <a href="{{ route('elabel.dynamic.catalog.show', $item) }}" class="btn btn-outline-primary btn-sm arsip-touch-btn">Buka Detail</a>
+                        <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-outline-primary btn-sm arsip-touch-btn">Buka Detail</a>
                     </div>
                 </div>
             @empty

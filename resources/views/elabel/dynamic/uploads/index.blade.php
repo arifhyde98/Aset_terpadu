@@ -258,39 +258,91 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             mappingContainer.classList.remove('d-none');
-            files.forEach(function (f) {
+            const searchUrl = @json(route('elabel.dynamic.catalog.search'));
+            const activeUnitId = @json((string) $unit->id);
+
+            files.forEach(function (f, idx) {
                 const baseName = f.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
                 const row = document.createElement('div');
                 row.className = 'd-flex flex-column flex-md-row align-items-md-center gap-2 border rounded-2 p-2 bg-body';
 
-                const fileLabel = document.createElement('div');
-                fileLabel.className = 'small font-monospace text-truncate flex-grow-1 min-w-0';
+                const fileLabel = document.createElement('label');
+                fileLabel.className = 'small font-monospace text-truncate flex-grow-1 min-w-0 mb-0';
+                fileLabel.setAttribute('for', 'bulkUploadTarget-' + idx);
                 fileLabel.textContent = f.name;
 
+                const selWrap = document.createElement('div');
+                selWrap.className = 'flex-shrink-0';
+                selWrap.style.minWidth = '260px';
+                selWrap.style.maxWidth = '100%';
+
                 const sel = document.createElement('select');
+                sel.id = 'bulkUploadTarget-' + idx;
                 sel.name = 'register_nos[]';
-                sel.className = 'form-select form-select-sm flex-shrink-0';
-                sel.style.maxWidth = '100%';
-                sel.style.minWidth = '240px';
+                sel.className = 'form-select form-select-sm';
+                sel.dataset.remoteArchiveSelect = 'upload';
+                sel.dataset.searchUrl = searchUrl;
+                sel.dataset.unitId = activeUnitId;
+                sel.dataset.valueField = 'register_no';
 
                 const emptyOpt = document.createElement('option');
                 emptyOpt.value = '';
-                emptyOpt.textContent = '-- Pilih Dokumen Tujuan --';
+                emptyOpt.textContent = '-- Ketik Register / Nama Dokumen --';
                 sel.appendChild(emptyOpt);
 
+                let autoMatchedReg = '';
                 candidateItems.forEach(function (ci) {
                     const opt = document.createElement('option');
                     opt.value = ci.register_no;
                     opt.textContent = ci.label;
                     if (ci.register_no.toLowerCase() === baseName) {
                         opt.selected = true;
+                        autoMatchedReg = ci.register_no;
                     }
                     sel.appendChild(opt);
                 });
 
+                selWrap.appendChild(sel);
                 row.appendChild(fileLabel);
-                row.appendChild(sel);
+                row.appendChild(selWrap);
                 mappingList.appendChild(row);
+
+                if (typeof window.initArchiveRemoteSelect === 'function') {
+                    const ts = window.initArchiveRemoteSelect(sel, {
+                        searchUrl: searchUrl,
+                        context: 'upload',
+                        unitId: activeUnitId,
+                        valueField: 'register_no',
+                        placeholder: 'Cari nomor register atau nama dokumen...',
+                    });
+                    // Jika nama file belum cocok di 100 pertama, coba cocokkan persis ke server
+                    if (!autoMatchedReg && baseName.length >= 4 && ts) {
+                        const lookupUrl = new URL(searchUrl, window.location.origin);
+                        lookupUrl.searchParams.set('context', 'upload');
+                        lookupUrl.searchParams.set('q', baseName);
+                        lookupUrl.searchParams.set('per_page', '5');
+                        fetch(lookupUrl.toString(), {
+                            headers: { 'Accept': 'application/json', 'X-Archive-Unit-Id': activeUnitId },
+                        })
+                            .then((r) => (r.ok ? r.json() : null))
+                            .then((payload) => {
+                                if (!payload || String(payload.unit_id || '') !== activeUnitId) return;
+                                const exact = (payload.data || []).find(
+                                    (item) => String(item.register_no || '').toLowerCase() === baseName
+                                );
+                                if (exact && !ts.getValue()) {
+                                    const enriched = {
+                                        ...exact,
+                                        id: String(exact.id),
+                                        _label: `${exact.register_no} — ${exact.nama_dokumen}`,
+                                    };
+                                    ts.addOption(enriched);
+                                    ts.setValue(exact.register_no, true);
+                                }
+                            })
+                            .catch(() => {});
+                    }
+                }
             });
         });
     }

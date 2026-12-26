@@ -74,12 +74,71 @@ class ArchiveCatalogQuery
 
         // Menu 24 · Belum Digitalisasi: dokumen fisik/keduanya yang belum punya berkas digital valid
         if (($filters['digital'] ?? null) === 'missing') {
-            $query->whereIn('medium', ['fisik', 'keduanya'])
-                ->where(function (Builder $q): void {
-                    $q->whereDoesntHave('primaryVersions')
-                        ->orWhereNull('file_scan_pdf')
-                        ->orWhere('file_scan_pdf', '');
-                });
+            $this->applyMissingDigitalScope($query);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Predikat bersama untuk dokumen belum digitalisasi (digunakan oleh Katalog & Dashboard).
+     */
+    public function applyMissingDigitalScope(Builder $query): Builder
+    {
+        return $query->whereIn('medium', ['fisik', 'keduanya'])
+            ->where(function (Builder $q): void {
+                $q->whereDoesntHave('primaryVersions')
+                    ->orWhereNull('file_scan_pdf')
+                    ->orWhere('file_scan_pdf', '');
+            });
+    }
+
+    /**
+     * Pencarian dokumen terotorisasi untuk operasi spesifik (layanan, pemindahan, unggah).
+     * Seluruh pembatasan izin, unit, siklus, dan bentuk diterapkan SEBELUM paginasi.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function searchForOperation(User $user, ArchiveUnit $unit, string $operation, array $filters = []): Builder
+    {
+        $query = $this->visibleTo($user, $unit)
+            ->where('lifecycle', '!=', 'keluar');
+
+        if ($operation === 'movement') {
+            $query->where('medium', '!=', 'elektronik');
+        }
+
+        $requiredAbility = match ($operation) {
+            'service' => 'loan',
+            'movement', 'upload' => 'edit',
+            default => null,
+        };
+
+        if ($requiredAbility !== null) {
+            $query->where(function (Builder $q) use ($user, $requiredAbility): void {
+                $q->where('access_level', 'internal')
+                    ->orWhereHas('activeGrants', static function (Builder $g) use ($user, $requiredAbility): void {
+                        $g->where('user_id', $user->id)
+                            ->where('ability', $requiredAbility);
+                    });
+            });
+        }
+
+        if (! empty($filters['tahun'])) {
+            $query->where('tahun_dokumen', (int) $filters['tahun']);
+        }
+
+        if (! empty($filters['box_id'])) {
+            $query->where('archive_box_id', (int) $filters['box_id']);
+        }
+
+        if (! empty($filters['q'])) {
+            $keyword = trim((string) $filters['q']);
+            $query->where(function (Builder $q) use ($keyword): void {
+                $q->where('register_no', 'LIKE', "%{$keyword}%")
+                    ->orWhere('nomor_dokumen', 'LIKE', "%{$keyword}%")
+                    ->orWhere('nama_dokumen', 'LIKE', "%{$keyword}%");
+            });
         }
 
         return $query;

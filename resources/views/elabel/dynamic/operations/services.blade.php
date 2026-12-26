@@ -53,12 +53,30 @@
                 <h6 class="fw-bold text-navy mb-3">Ajukan Permohonan Layanan</h6>
                 <div class="mb-2">
                     <label for="serviceArchiveItem" class="form-label small fw-semibold">Dokumen Arsip <span class="text-danger">*</span></label>
-                    <select id="serviceArchiveItem" name="archive_item_id" class="form-select form-select-sm @error('archive_item_id') is-invalid @enderror" required @error('archive_item_id') aria-invalid="true" aria-describedby="err-service-item" @enderror>
-                        <option value="">-- Pilih Dokumen --</option>
-                        @foreach(($items ?? []) as $it)
-                            <option value="{{ $it->id }}" data-medium="{{ $it->medium }}" @selected($oldItemId === (string) $it->id)>{{ $it->register_no }} — {{ $it->nama_dokumen }} ({{ ucfirst($it->medium) }})</option>
-                        @endforeach
+                    <select id="serviceArchiveItem"
+                            name="archive_item_id"
+                            class="form-select form-select-sm @error('archive_item_id') is-invalid @enderror"
+                            data-remote-archive-select="service"
+                            data-search-url="{{ route('elabel.dynamic.catalog.search') }}"
+                            data-unit-id="{{ $unit->id }}"
+                            data-status-target="serviceItemSearchStatus"
+                            placeholder="Ketik nomor register, nomor, atau nama dokumen..."
+                            required
+                            @error('archive_item_id') aria-invalid="true" aria-describedby="err-service-item serviceItemSearchStatus" @else aria-describedby="serviceItemSearchStatus" @enderror>
+                        <option value="">-- Cari dan Pilih Dokumen --</option>
+                        @if(!empty($selectedItem))
+                            <option value="{{ $selectedItem->id }}"
+                                    data-id="{{ $selectedItem->id }}"
+                                    data-register-no="{{ $selectedItem->register_no }}"
+                                    data-nomor-dokumen="{{ $selectedItem->nomor_dokumen }}"
+                                    data-nama-dokumen="{{ $selectedItem->nama_dokumen }}"
+                                    data-medium="{{ $selectedItem->medium }}"
+                                    selected>
+                                {{ $selectedItem->register_no }} — {{ $selectedItem->nama_dokumen }} ({{ ucfirst($selectedItem->medium) }})
+                            </option>
+                        @endif
                     </select>
+                    <div id="serviceItemSearchStatus" class="form-text small text-secondary" aria-live="polite">Ketik untuk mencari dokumen aktif pada unit ini.</div>
                     @error('archive_item_id')
                         <div id="err-service-item" class="invalid-feedback">{{ $message }}</div>
                     @enderror
@@ -322,11 +340,14 @@ document.addEventListener('DOMContentLoaded', function () {
     const jenisHelp = document.getElementById('help-service-jenis');
     const dueGroup = document.getElementById('serviceDueOnGroup');
     const dueInput = document.getElementById('serviceDueOn');
+    let selectedMedium = itemSelect && itemSelect.selectedIndex >= 0 && itemSelect.options[itemSelect.selectedIndex]
+        ? (itemSelect.options[itemSelect.selectedIndex].dataset.medium || '')
+        : '';
 
     const syncServiceForm = function () {
         if (!jenisSelect) return;
         const selectedItemOpt = itemSelect && itemSelect.selectedIndex >= 0 ? itemSelect.options[itemSelect.selectedIndex] : null;
-        const medium = selectedItemOpt ? (selectedItemOpt.dataset.medium || '') : '';
+        const medium = selectedMedium || (selectedItemOpt ? (selectedItemOpt.dataset.medium || '') : '');
         const isElektronik = medium === 'elektronik';
         const physicalOpt = jenisSelect.querySelector('option[value="pinjam_fisik"]');
 
@@ -348,6 +369,14 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
+    if (itemSelect && typeof window.initArchiveRemoteSelect === 'function') {
+        window.initArchiveRemoteSelect(itemSelect, {
+            onSelect: function (item) {
+                selectedMedium = item ? (item.medium || '') : '';
+                syncServiceForm();
+            },
+        });
+    }
     if (itemSelect) itemSelect.addEventListener('change', syncServiceForm);
     if (jenisSelect) jenisSelect.addEventListener('change', syncServiceForm);
     syncServiceForm();

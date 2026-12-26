@@ -9,7 +9,23 @@
                 {{ $item->register_no }} · {{ $item->nomor_dokumen }} · Bentuk: {{ ucfirst($item->medium) }} · Akses: {{ strtoupper($item->access_level) }} · Status: {{ strtoupper($item->lifecycle ?? 'aktif') }}
             </p>
         </div>
-        <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Kembali ke Katalog</a>
+        <div class="d-flex flex-wrap gap-2">
+            @if(($item->lifecycle ?? 'aktif') !== 'keluar')
+                @can('loan', $item)
+                    <a href="{{ route('elabel.dynamic.services.index', ['item_id' => $item->id]) }}" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-inbox me-1" aria-hidden="true"></i>Ajukan Layanan
+                    </a>
+                @endcan
+                @if($item->medium !== 'elektronik')
+                    @can('edit', $item)
+                        <a href="{{ route('elabel.dynamic.movements.index', ['item_id' => $item->id]) }}" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>Pindahkan
+                        </a>
+                    @endcan
+                @endif
+            @endif
+            <a href="{{ $backToCatalogUrl ?? route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Kembali ke Katalog</a>
+        </div>
     </div>
 
     <div class="row g-3">

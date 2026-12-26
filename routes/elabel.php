@@ -81,6 +81,7 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
         Route::get('register', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'create'])->name('register.create');
         Route::post('register', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'store'])->name('register.store');
         Route::get('catalog', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'index'])->name('catalog.index');
+        Route::get('catalog/search', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'search'])->name('catalog.search');
         Route::get('catalog/export', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'exportCsv'])->name('catalog.export');
         Route::get('catalog/{item}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'show'])->whereNumber('item')->name('catalog.show');
         Route::patch('catalog/{item}', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'update'])->whereNumber('item')->name('catalog.update');

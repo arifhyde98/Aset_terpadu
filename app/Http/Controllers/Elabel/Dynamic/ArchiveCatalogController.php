@@ -102,6 +102,64 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         ]);
     }
 
+    /**
+     * Pencarian dokumen terotorisasi berpaginasi untuk layanan, pemindahan, dan pemetaan unggah.
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $unit = $this->activeUnit($request);
+        $user = $request->user();
+        $context = (string) $request->query('context', 'service');
+        if (! in_array($context, ['service', 'movement', 'upload'], true)) {
+            $context = 'service';
+        }
+
+        $perPage = max(1, min(25, (int) $request->query('per_page', 20)));
+        $filters = [
+            'q' => trim((string) $request->query('q', '')),
+            'tahun' => $request->query('tahun'),
+            'box_id' => $request->query('box_id'),
+        ];
+
+        $query = $this->catalog->searchForOperation($user, $unit, $context, $filters)
+            ->with(['box:id,nomor_box', 'folder:id,kode,nama']);
+
+        if ($context === 'upload') {
+            $query->orderByRaw("CASE WHEN file_scan_pdf IS NULL OR file_scan_pdf = '' THEN 0 ELSE 1 END");
+        }
+
+        $paginator = $query->orderByDesc('id')->paginate($perPage);
+
+        $data = $paginator->getCollection()->map(static function (ArchiveItem $item): array {
+            return [
+                'id' => $item->id,
+                'register_no' => $item->register_no,
+                'nomor_dokumen' => $item->nomor_dokumen,
+                'nama_dokumen' => $item->nama_dokumen,
+                'tahun_dokumen' => $item->tahun_dokumen,
+                'medium' => $item->medium,
+                'box_id' => $item->archive_box_id,
+                'box_nomor' => $item->box?->nomor_box,
+                'folder_id' => $item->folder_id,
+                'folder_label' => $item->folder ? "{$item->folder->kode} — {$item->folder->nama}" : null,
+                'has_file' => ! empty($item->file_scan_pdf),
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'unit_id' => $unit->id,
+            'context' => $context,
+            'data' => $data,
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'has_more' => $paginator->hasMorePages(),
+            ],
+        ]);
+    }
+
     public function exportCsv(Request $request): StreamedResponse
     {
         $unit = $this->activeUnit($request);
@@ -238,6 +296,15 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             ->groupBy('user_id')
             ->map(static fn ($rows) => $rows->pluck('ability')->all());
 
+        $backParams = [];
+        foreach (['q', 'type_id', 'tahun', 'medium', 'access_level', 'digital', 'page'] as $key) {
+            $val = $request->query($key);
+            if ($val !== null && $val !== '') {
+                $backParams[$key] = $val;
+            }
+        }
+        $backToCatalogUrl = route('elabel.dynamic.catalog.index', $backParams).'#catalog-item-'.$item->id;
+
         return view('elabel.dynamic.catalog.show', [
             'unit' => $unit,
             'item' => $item,
@@ -245,6 +312,7 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             'schemaFields' => $item->typeVersion?->schema_fields ?? ($item->archiveType?->schema_fields ?? []),
             'unitMembers' => $unitMembers,
             'activeGrantsByUser' => $activeGrantsByUser,
+            'backToCatalogUrl' => $backToCatalogUrl,
         ]);
     }
 

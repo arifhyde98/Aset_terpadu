@@ -64,6 +64,7 @@ class RestrictAdminArsip
         'elabel.dynamic.register.create',
         'elabel.dynamic.register.store',
         'elabel.dynamic.catalog.index',
+        'elabel.dynamic.catalog.search',
         'elabel.dynamic.catalog.export',
         'elabel.dynamic.catalog.show',
         'elabel.dynamic.catalog.update',
