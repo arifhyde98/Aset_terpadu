@@ -2,8 +2,9 @@
  * Pencarian server berpaginasi untuk Arsip Bidang (Layanan, Pemindahan, Unggah Massal).
  * Mendukung paginasi penuh (page=1..N via Muat Lebih Banyak & infinite scroll),
  * filter dinamis (tahun, box_id via getExtraParams), debounce 300ms,
- * AbortController anti-race/lintas unit, pencegahan duplikasi, coba lagi saat gagal,
- * serta nama aksesibel untuk kontrol hasil transformasi Tom Select.
+ * AbortController anti-race/lintas unit, pencegahan duplikasi, sinkronisasi cache
+ * pencarian berulang (F02-R1: alpha -> beta -> alpha, alpha -> kosong -> alpha),
+ * coba lagi saat gagal, serta nama aksesibel untuk kontrol Tom Select.
  */
 window.initArchiveRemoteSelect = function (selectEl, options = {}) {
     if (!selectEl || !window.TomSelect) return null;
@@ -23,10 +24,12 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
     let activeController = null;
     let requestSeq = 0;
     let currentQuery = '';
+    let hasLoadedOnce = false;
     let currentPage = 1;
     let lastPage = 1;
     let hasMore = false;
     let totalCount = 0;
+    let isLoadingPage1 = false;
     let isLoadingMore = false;
     let lastError = false;
     let loadMoreError = false;
@@ -62,9 +65,42 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
+    const clearUnselectedOptions = (inst) => {
+        if (!inst) return;
+        if (typeof inst.clearOptions === 'function') {
+            inst.clearOptions();
+            return;
+        }
+        const selectedVal = inst.getValue();
+        const selectedSet = new Set(
+            Array.isArray(selectedVal) ? selectedVal.map(String) : (selectedVal !== '' && selectedVal !== null && selectedVal !== undefined ? [String(selectedVal)] : [])
+        );
+        Object.keys(inst.options).forEach((k) => {
+            if (!selectedSet.has(String(k))) {
+                inst.removeOption(k, true);
+            }
+        });
+    };
+
+    const resetSearchState = (inst) => {
+        if (inst) {
+            inst.loadedSearches = {};
+            clearUnselectedOptions(inst);
+            inst.loadedSearches = {};
+        }
+        currentPage = 1;
+        lastPage = 1;
+        hasMore = false;
+        totalCount = 0;
+        isLoadingMore = false;
+        lastError = false;
+        loadMoreError = false;
+        loadedKeys.clear();
+    };
+
     let footerEl = null;
 
-    const renderFooter = (instance) => {
+    const renderFooter = () => {
         if (!footerEl) return;
         if (isLoadingMore) {
             footerEl.className = 'p-2 border-top bg-body-tertiary text-center small text-secondary';
@@ -78,7 +114,7 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
             footerEl.classList.remove('d-none');
             return;
         }
-        if (hasMore) {
+        if (hasMore && !isLoadingPage1 && !lastError) {
             footerEl.className = 'p-2 border-top bg-body-tertiary d-flex justify-content-between align-items-center gap-2 small';
             footerEl.innerHTML = `<span class="text-secondary">Menampilkan ${loadedKeys.size} dari ${totalCount}</span><button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 js-ts-load-more">Muat Lebih Banyak</button>`;
             footerEl.classList.remove('d-none');
@@ -107,7 +143,8 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
         return url.toString();
     };
 
-    const fetchPage = (query, page, append, callback, instance) => {
+    const fetchPage = (query, page, append, callback, inst) => {
+        const normalizedQuery = String(query ?? '');
         const currentSeq = ++requestSeq;
         if (activeController) {
             activeController.abort();
@@ -115,23 +152,22 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
         activeController = new AbortController();
 
         if (!append) {
-            currentQuery = query;
-            currentPage = 1;
-            lastPage = 1;
-            hasMore = false;
-            totalCount = 0;
-            lastError = false;
-            loadMoreError = false;
-            loadedKeys.clear();
+            currentQuery = normalizedQuery;
+            isLoadingPage1 = true;
+            resetSearchState(inst);
+            if (inst) {
+                inst.refreshOptions(false);
+            }
+            renderFooter();
             setStatus('Mencari dokumen...');
         } else {
             isLoadingMore = true;
             loadMoreError = false;
             setStatus('Memuat halaman berikutnya...');
-            renderFooter(instance);
+            renderFooter();
         }
 
-        fetch(buildSearchUrl(query, page), {
+        fetch(buildSearchUrl(normalizedQuery, page), {
             headers: {
                 'Accept': 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',
@@ -149,6 +185,8 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
                     return;
                 }
                 if (unitId && payload.unit_id && String(payload.unit_id) !== unitId) {
+                    isLoadingPage1 = false;
+                    isLoadingMore = false;
                     if (callback) callback();
                     return;
                 }
@@ -165,11 +203,14 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
                     }
                 });
 
+                hasLoadedOnce = true;
                 currentPage = Number(payload.meta?.current_page ?? page);
                 lastPage = Number(payload.meta?.last_page ?? currentPage);
                 hasMore = Boolean(payload.meta?.has_more ?? (currentPage < lastPage));
                 totalCount = Number(payload.meta?.total ?? loadedKeys.size);
+                isLoadingPage1 = false;
                 isLoadingMore = false;
+                lastError = false;
                 loadMoreError = false;
 
                 setStatus(
@@ -178,21 +219,25 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
                         : 'Tidak ada dokumen yang cocok.'
                 );
 
-                if (append && instance) {
-                    newRows.forEach((r) => instance.addOption(r));
-                    instance.refreshOptions(false);
-                    renderFooter(instance);
+                if (append && inst) {
+                    newRows.forEach((r) => inst.addOption(r));
+                    inst.refreshOptions(false);
+                    inst.loadedSearches = {};
+                    renderFooter();
                 } else {
-                    if (instance) {
-                        const selectedVal = instance.getValue();
-                        Object.keys(instance.options).forEach((k) => {
-                            if (String(k) !== String(selectedVal)) {
-                                instance.removeOption(k);
-                            }
-                        });
+                    if (inst) {
+                        clearUnselectedOptions(inst);
                     }
-                    if (callback) callback(newRows);
-                    renderFooter(instance);
+                    if (callback) {
+                        callback(newRows);
+                    } else if (inst) {
+                        newRows.forEach((r) => inst.addOption(r));
+                        inst.refreshOptions(false);
+                    }
+                    if (inst) {
+                        inst.loadedSearches = {};
+                    }
+                    renderFooter();
                 }
             })
             .catch((err) => {
@@ -204,16 +249,23 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
                     if (callback) callback();
                     return;
                 }
+                isLoadingPage1 = false;
                 isLoadingMore = false;
+                if (inst) {
+                    inst.loadedSearches = {};
+                }
                 if (append) {
                     loadMoreError = true;
                     setStatus('Gagal memuat halaman berikutnya. Klik Coba lagi.', true);
-                    renderFooter(instance);
+                    renderFooter();
                 } else {
                     lastError = true;
+                    loadedKeys.clear();
+                    clearUnselectedOptions(inst);
                     setStatus('Gagal memuat hasil pencarian. Periksa koneksi lalu coba lagi.', true);
                     if (callback) callback();
-                    renderFooter(instance);
+                    if (inst) inst.refreshOptions(false);
+                    renderFooter();
                 }
             });
     };
@@ -229,10 +281,34 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
         allowEmptyOption: true,
         dropdownParent: 'body',
         placeholder: options.placeholder || selectEl.getAttribute('placeholder') || 'Ketik nomor register, nomor, atau nama dokumen...',
-        shouldLoad: () => true,
-        // Jangan menyaring ulang sisi klien sehingga hasil server page 2..N selalu tampil utuh
-        score: () => () => 1,
+        // F02-R1: Tom Select memanggil shouldLoad(query) TEPAT SEBELUM canLoad(query) & load(query).
+        // Bersihkan loadedSearches dan opsi lama di sini agar alpha -> beta -> alpha dan
+        // alpha -> kosong -> alpha SELALU memicu permintaan baru dan tidak pernah menampilkan opsi lama.
+        shouldLoad: function (query) {
+            const nextQuery = String(query ?? '');
+            this.loadedSearches = {};
+            if (nextQuery !== currentQuery) {
+                if (activeController) {
+                    activeController.abort();
+                }
+                ++requestSeq;
+                currentQuery = nextQuery;
+                isLoadingPage1 = true;
+                resetSearchState(this);
+                renderFooter();
+                setStatus('Mencari dokumen...');
+            }
+            return true;
+        },
+        // Hanya tampilkan opsi yang merupakan hasil resmi pencarian/halaman aktif (mencegah hasil lama/stale tampil)
+        score: function () {
+            return function (item) {
+                const valKey = valueField === 'register_no' ? String(item.register_no) : String(item.id);
+                return loadedKeys.has(valKey) ? 1 : 0;
+            };
+        },
         load: function (query, callback) {
+            this.loadedSearches = {};
             fetchPage(query, 1, false, callback, this);
         },
         render: {
@@ -247,6 +323,9 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
                 return `<div class="py-1"><div class="fw-semibold small"><span class="font-monospace">${reg}</span> — ${nama}</div><div class="text-secondary" style="font-size:0.75rem;">${metaParts.join(' · ')}</div></div>`;
             },
             no_results: function (data) {
+                if (isLoadingPage1) {
+                    return '<div class="p-2 text-secondary small">Mencari dokumen...</div>';
+                }
                 if (lastError) {
                     return '<div class="p-2 small text-danger d-flex justify-content-between align-items-center"><span>Gagal memuat data.</span><button type="button" class="btn btn-link btn-sm p-0 js-ts-retry">Coba lagi</button></div>';
                 }
@@ -296,7 +375,8 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
                 if (e.target && e.target.classList.contains('js-ts-retry')) {
                     e.preventDefault();
                     this.loadedSearches = {};
-                    this.load(currentQuery);
+                    const q = this.control_input ? this.control_input.value : currentQuery;
+                    fetchPage(q || '', 1, false, null, this);
                 } else if (e.target && e.target.classList.contains('js-ts-load-more')) {
                     e.preventDefault();
                     if (!isLoadingMore && hasMore) {
@@ -316,6 +396,13 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
                 });
             }
         },
+        onDropdownOpen: function () {
+            if (!hasLoadedOnce && !isLoadingPage1 && !isLoadingMore) {
+                this.loadedSearches = {};
+                const q = this.control_input ? this.control_input.value : '';
+                fetchPage(q || '', 1, false, null, this);
+            }
+        },
         onChange: function (value) {
             const selected = itemStore.get(String(value)) || null;
             selectEl.dispatchEvent(new CustomEvent('archive:selected', { detail: selected, bubbles: true }));
@@ -329,10 +416,7 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
     instance.reloadArchiveSearch = function () {
         this.loadedSearches = {};
         const q = this.control_input ? this.control_input.value : currentQuery;
-        fetchPage(q || '', 1, false, (rows) => {
-            (rows || []).forEach((r) => this.addOption(r));
-            this.refreshOptions(false);
-        }, this);
+        fetchPage(q || '', 1, false, null, this);
     };
 
     instance._archiveItemStore = itemStore;

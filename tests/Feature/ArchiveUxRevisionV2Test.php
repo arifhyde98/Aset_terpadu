@@ -283,4 +283,87 @@ class ArchiveUxRevisionV2Test extends TestCase
             ->assertSee('for="filterUploadBatchKind"', false)
             ->assertSee('id="filterUploadBatchKind"', false);
     }
+
+    public function test_f02_r1_repeated_search_alpha_beta_alpha_and_empty_queries_across_all_three_contexts(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $opd = Opd::create(['nama' => 'BPKAD V2.1', 'singkatan' => 'BV21']);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'V21-A', 'nama' => 'Unit V2.1 A', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id]);
+        app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
+
+        $typeA = app(ArchiveTypeVersionService::class)->createType($unitA, ['kode' => 'V21T', 'nama' => 'Jenis V2.1', 'schema_fields' => []], $petugasA);
+        $boxA = ArchiveBox::create(['unit_id' => $unitA->id, 'archive_type_id' => $typeA->id, 'nomor_box' => 'BOX-V21-1', 'kapasitas_maksimal' => 100, 'active' => true]);
+
+        for ($i = 1; $i <= 45; $i++) {
+            ArchiveItem::create([
+                'unit_id' => $unitA->id,
+                'register_no' => sprintf('REG-ALP-%04d', $i),
+                'archive_type_id' => $typeA->id,
+                'archive_box_id' => $boxA->id,
+                'nomor_dokumen' => sprintf('ALP-%04d', $i),
+                'nama_dokumen' => sprintf('Berkas alpha nomor %04d', $i),
+                'tahun_dokumen' => 2026,
+                'medium' => 'fisik',
+                'access_level' => 'internal',
+                'lifecycle' => 'aktif',
+                'lock_version' => 1,
+                'status' => 'Tersedia',
+            ]);
+        }
+
+        for ($j = 1; $j <= 3; $j++) {
+            ArchiveItem::create([
+                'unit_id' => $unitA->id,
+                'register_no' => sprintf('REG-BET-%04d', $j),
+                'archive_type_id' => $typeA->id,
+                'archive_box_id' => $boxA->id,
+                'nomor_dokumen' => sprintf('BET-%04d', $j),
+                'nama_dokumen' => sprintf('Berkas beta nomor %04d', $j),
+                'tahun_dokumen' => 2025,
+                'medium' => 'fisik',
+                'access_level' => 'internal',
+                'lifecycle' => 'aktif',
+                'lock_version' => 1,
+                'status' => 'Tersedia',
+            ]);
+        }
+
+        $headerA = ['X-Archive-Unit-Id' => (string) $unitA->id];
+
+        foreach (['service', 'movement', 'upload'] as $ctx) {
+            // alpha -> beta -> alpha -> kosong -> alpha -> page 3
+            $this->actingAs($petugasA)->withHeaders($headerA)
+                ->getJson(route('elabel.dynamic.catalog.search', ['context' => $ctx, 'q' => 'alpha', 'per_page' => 20, 'page' => 1]))
+                ->assertOk()
+                ->assertJsonPath('meta.total', 45)
+                ->assertJsonPath('meta.has_more', true);
+
+            $this->actingAs($petugasA)->withHeaders($headerA)
+                ->getJson(route('elabel.dynamic.catalog.search', ['context' => $ctx, 'q' => 'beta', 'per_page' => 20, 'page' => 1]))
+                ->assertOk()
+                ->assertJsonPath('meta.total', 3)
+                ->assertJsonPath('meta.has_more', false);
+
+            $this->actingAs($petugasA)->withHeaders($headerA)
+                ->getJson(route('elabel.dynamic.catalog.search', ['context' => $ctx, 'q' => 'alpha', 'per_page' => 20, 'page' => 1]))
+                ->assertOk()
+                ->assertJsonPath('meta.total', 45)
+                ->assertJsonPath('meta.has_more', true);
+
+            $this->actingAs($petugasA)->withHeaders($headerA)
+                ->getJson(route('elabel.dynamic.catalog.search', ['context' => $ctx, 'q' => '', 'per_page' => 20, 'page' => 1]))
+                ->assertOk()
+                ->assertJsonPath('meta.total', 48);
+
+            $page3 = $this->actingAs($petugasA)->withHeaders($headerA)
+                ->getJson(route('elabel.dynamic.catalog.search', ['context' => $ctx, 'q' => 'alpha', 'per_page' => 20, 'page' => 3]))
+                ->assertOk()
+                ->assertJsonPath('meta.current_page', 3)
+                ->assertJsonPath('meta.has_more', false);
+
+            $this->assertCount(5, $page3->json('data'));
+        }
+    }
 }
