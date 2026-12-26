@@ -153,3 +153,25 @@ Seluruh lima temuan audit Codex (F01–F05) telah diperbaiki dalam commit terpis
 - **Chrome Headless (F01 & F02):** **Lulus** (`errors: []`).
 - **MySQL 8 terisolasi (`e_randis_php_testing`):** Tetap belum dapat dijalankan dari akun lokal (`auth_socket` pada `root@localhost`, tanpa membaca kredensial production); diserahkan ke audit ulang Codex menggunakan instance MySQL 8 terisolasi.
 - **Production & Tiga Arsip Lama:** `/home/arif/Projek/SIPAT_Terpadu` tetap utuh di `f315141` (`git status` bersih); BPKB, Sertifikat Tanah, Surat Penyerahan, SIPAT, E-RANDIS, SSO, dan pilot Unit 1 tidak diubah. UAT A9 tetap terbuka.
+
+---
+
+## 11. Revisi UX V3.2 (Tindak Lanjut Audit Ulang Codex F01-R1 & F05-R1)
+
+**Tanggal:** 27 Desember 2026 · **Acuan audit:** `2c66276` (`AUDIT-UX-V3.1.md`)
+
+Dua temuan tersisa dari audit ulang V3.1 telah diperbaiki dalam commit terpisah per temuan beserta bukti gagal-sebelum dan lulus-sesudah:
+
+| ID | Commit | Ringkasan Perbaikan | Bukti Verifikasi |
+|---|---|---|---|
+| **F01-R1** | `284df72` | Menghapus pelepasan `dirtyForms` pada listener `submit` awal di [unit-header-bar.blade.php](../../../resources/views/elabel/dynamic/partials/unit-header-bar.blade.php) dan menggantinya dengan pelacakan `dirtyForms` + `inFlightForms`, pemeriksaan bubble `window.addEventListener('submit')` (khusus formulir non-async), penjagaan tombol `Enter` untuk pilihan unit sama, serta siklus event kustom (`arsip:form-submitting`, `arsip:form-submit-failed`, `arsip:form-clean`) dan `data-arsip-async-form="1"` pada [uploads/index.blade.php](../../../resources/views/elabel/dynamic/uploads/index.blade.php) (termasuk penanganan `error`, `abort`, `timeout`, dan HTTP `422`). | Chrome headless (2 unit sintetis + 1 berkas terpetakan `REG-V32-001.pdf`): **Sebelum** gagal saat in-flight/network error/HTTP 422 (`confirms=0`, `prevented=false`, pindah ke unit `2`). **Sesudah** lulus seluruh skenario (`same_unit_click_and_enter`, `before_upload_cancel`, `during_upload_cancel`, `after_network_error_cancel`, `after_422_cancel`, `after_failure_confirm`, `other_form_dirty_after_upload_reset`, `after_success_no_confirm`, kunci idempotensi identik lintas percobaan ulang, `errors: []`) + tes regresi browser otomatis [arsip-unit-draft-guard.test.mjs](../../../tests/js/arsip-unit-draft-guard.test.mjs). |
+| **F05-R1** | `87b34c1` | Menyeragamkan pembacaan parameter `overdue` di [ArchiveOperationsController.php](../../../app/Http/Controllers/Elabel/Dynamic/ArchiveOperationsController.php) (`$request->boolean('overdue')`) dan [services.blade.php](../../../resources/views/elabel/dynamic/operations/services.blade.php) (`filter_var(..., FILTER_VALIDATE_BOOLEAN)`) serta menyertakan `date_from`/`date_to` pada `$hasActiveFilters`. | **Sebelum:** `?overdue=false`/`off`/`no` mengembalikan JSON `total=1` (filter mati) tetapi judul tetap `Pinjaman Fisik Terlambat (WITA)` dengan banner terlambat aktif. **Sesudah:** HTML & JSON konsisten untuk `""`, `0`, `false`, `off`, `no` (`total=1`, `Permintaan Dokumen`, tab `Semua Permintaan`, tanpa banner) dan `1`, `true`, `yes`, `on` (`total=0`, `Pinjaman Fisik Terlambat (WITA)`, tab `Sedang Dipinjam`, banner aktif), termasuk kombinasi `status=returned`, `jenis_layanan=scan_digital`, rentang tanggal, dan URL lama + tes fitur [ArchiveUxV32RevisionTest.php](../../../tests/Feature/ArchiveUxV32RevisionTest.php). |
+
+### Ringkasan Pengujian Akhir V3.2
+
+- **PHPUnit `Archive|Elabel` (SQLite terisolasi, `DB_FOREIGN_KEYS=true`):** **241 / 241 tes lulus, 4.405 asersi** (0 gagal, 0 error, 0 dilewati).
+- **Tes Regresi Browser Chrome F01-R1 (`node --test tests/js/arsip-unit-draft-guard.test.mjs`):** **Lulus** (`1/1`, `0` JS error).
+- **Regresi Tom Select F02-R1 & F02-R2 (`node --test tests/js/arsip-remote-select.test.mjs`):** **Lulus** (`1/1`).
+- **Vite Build (`npm run build`) & `git diff --check`:** **Lulus bersih** (`0` migrasi baru, `0` perubahan rute/API lama).
+- **Batas Pengujian (MySQL 8 terisolasi):** Instance MySQL 8 terisolasi tidak dijalankan dari lingkungan ini; diserahkan ke audit ulang Codex menggunakan instance MySQL 8 terisolasi.
+- **Production & Tiga Arsip Lama:** `/home/arif/Projek/SIPAT_Terpadu` tetap utuh di `f315141` (`git status` bersih); tanpa merge, push, migrasi, atau deployment. Struktur lima kelompok menu tetap dipertahankan. UAT A9 tetap terbuka.
