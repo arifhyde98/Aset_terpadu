@@ -71,26 +71,84 @@ document.addEventListener('DOMContentLoaded', function () {
     updateSubmitState();
     if (select) {
         select.addEventListener('change', updateSubmitState);
+        select.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' && (!select.value || (currentId !== '' && select.value === currentId))) {
+                ev.preventDefault();
+                updateSubmitState();
+            }
+        });
     }
 
     const dirtyForms = new Set();
+    const inFlightForms = new Set();
 
     const trackableForms = Array.from(document.querySelectorAll('main form')).filter(function (f) {
         if (f === switcherForm) return false;
         const method = (f.getAttribute('method') || 'GET').toUpperCase();
         return method !== 'GET';
     });
+    const trackableSet = new Set(trackableForms);
+
+    const resolveTrackedForm = function (ev) {
+        const candidate = (ev.detail && ev.detail.form) ? ev.detail.form : ev.target;
+        if (!candidate || candidate === switcherForm) return null;
+        if (trackableSet.has(candidate)) return candidate;
+        if (candidate.tagName === 'FORM' && candidate.closest('main')) {
+            const method = (candidate.getAttribute('method') || 'GET').toUpperCase();
+            if (method !== 'GET') {
+                trackableSet.add(candidate);
+                return candidate;
+            }
+        }
+        return null;
+    };
 
     trackableForms.forEach(function (f) {
         const markDirty = function () { dirtyForms.add(f); };
         f.addEventListener('input', markDirty);
         f.addEventListener('change', markDirty);
-        f.addEventListener('reset', function () { dirtyForms.delete(f); });
-        f.addEventListener('submit', function (ev) {
-            if (!ev.defaultPrevented) {
-                dirtyForms.delete(f);
-            }
+        f.addEventListener('reset', function () {
+            dirtyForms.delete(f);
+            inFlightForms.delete(f);
         });
+    });
+
+    document.addEventListener('arsip:form-dirty', function (ev) {
+        const form = resolveTrackedForm(ev);
+        if (form) dirtyForms.add(form);
+    });
+
+    document.addEventListener('arsip:form-submitting', function (ev) {
+        const form = resolveTrackedForm(ev);
+        if (form) {
+            dirtyForms.add(form);
+            inFlightForms.add(form);
+        }
+    });
+
+    document.addEventListener('arsip:form-submit-failed', function (ev) {
+        const form = resolveTrackedForm(ev);
+        if (form) {
+            inFlightForms.delete(form);
+            dirtyForms.add(form);
+        }
+    });
+
+    document.addEventListener('arsip:form-clean', function (ev) {
+        const form = resolveTrackedForm(ev);
+        if (form) {
+            inFlightForms.delete(form);
+            dirtyForms.delete(form);
+        }
+    });
+
+    window.addEventListener('submit', function (ev) {
+        const form = resolveTrackedForm(ev);
+        if (!form) return;
+        if (form.dataset.arsipAsyncForm === '1') return;
+        if (!ev.defaultPrevented) {
+            dirtyForms.delete(form);
+        }
     });
 
     switcherForm.addEventListener('submit', function (e) {
@@ -99,8 +157,11 @@ document.addEventListener('DOMContentLoaded', function () {
             updateSubmitState();
             return;
         }
-        if (dirtyForms.size > 0) {
-            const ok = window.confirm('Ada perubahan formulir yang belum disimpan. Yakin ingin berganti unit pengelola arsip?');
+        if (inFlightForms.size > 0 || dirtyForms.size > 0) {
+            const message = inFlightForms.size > 0
+                ? 'Unggahan atau pengiriman formulir sedang berlangsung. Yakin ingin berganti unit pengelola arsip?'
+                : 'Ada perubahan formulir yang belum disimpan. Yakin ingin berganti unit pengelola arsip?';
+            const ok = window.confirm(message);
             if (!ok) {
                 e.preventDefault();
                 if (currentId !== '') {

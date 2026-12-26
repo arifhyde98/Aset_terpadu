@@ -38,7 +38,7 @@
                     <p class="text-body-secondary small mb-3">
                         Pilih 1 hingga 50 berkas (PDF/JPG/PNG). Nama berkas tanpa ekstensi digunakan sebagai <code>register_no</code> tujuan.
                     </p>
-                    <form id="bulkUploadForm" method="POST" action="{{ route('elabel.dynamic.uploads.store') }}" enctype="multipart/form-data" class="d-flex flex-column gap-2" data-unit-id="{{ $unit->id }}" data-batch-base-url="{{ url('elabel/dynamic/batches') }}">
+                    <form id="bulkUploadForm" method="POST" action="{{ route('elabel.dynamic.uploads.store') }}" enctype="multipart/form-data" class="d-flex flex-column gap-2" data-unit-id="{{ $unit->id }}" data-batch-base-url="{{ url('elabel/dynamic/batches') }}" data-arsip-async-form="1">
                         @csrf
                         <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                         <input type="hidden" name="idempotency_key" id="uploadIdempotencyKey" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
@@ -472,9 +472,17 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (uploadForm && typeof window.XMLHttpRequest !== 'undefined' && typeof window.FormData !== 'undefined') {
+        const notifyUploadFormState = function (eventName) {
+            uploadForm.dispatchEvent(new CustomEvent(eventName, {
+                bubbles: true,
+                detail: { form: uploadForm },
+            }));
+        };
+
         uploadForm.addEventListener('submit', function (e) {
             if (!fileInput || !fileInput.files || fileInput.files.length === 0) return;
             e.preventDefault();
+            notifyUploadFormState('arsip:form-submitting');
 
             if (errorBox) {
                 errorBox.classList.add('d-none');
@@ -520,6 +528,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
 
             const restoreOnFailure = function (msg) {
+                notifyUploadFormState('arsip:form-submit-failed');
                 if (progressBox) progressBox.classList.add('d-none');
                 if (errorBox) {
                     errorBox.textContent = msg;
@@ -535,6 +544,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 } catch (_) {}
 
                 if (xhr.status >= 200 && xhr.status < 300 && payload && payload.data && payload.data.id) {
+                    notifyUploadFormState('arsip:form-clean');
                     if (phaseText) phaseText.textContent = 'Selesai diproses. Membuka detail batch...';
                     window.location.href = (uploadForm.dataset.batchBaseUrl || '/elabel/dynamic/batches') + '/' + payload.data.id;
                     return;
@@ -548,6 +558,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
             xhr.addEventListener('error', function () {
                 restoreOnFailure('Gangguan jaringan saat mengunggah berkas. Kunci idempotensi dipertahankan—Anda dapat mencoba lagi tanpa duplikasi.');
+            });
+
+            xhr.addEventListener('abort', function () {
+                restoreOnFailure('Pengunggahan berkas dibatalkan. Kunci idempotensi dipertahankan—Anda dapat mencoba lagi tanpa duplikasi.');
+            });
+
+            xhr.addEventListener('timeout', function () {
+                restoreOnFailure('Waktu unggah berkas habis. Kunci idempotensi dipertahankan—Anda dapat mencoba lagi tanpa duplikasi.');
             });
 
             xhr.send(new FormData(uploadForm));
