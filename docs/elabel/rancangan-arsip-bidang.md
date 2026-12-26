@@ -1,6 +1,6 @@
 # Rencana final penerapan Manajemen Arsip Terpadu
 
-**26 Desember 2026.** Production masih di `4d5e943`. [Stabilisasi A6.3.1–A9](audit/2026-12-26-stabilisasi-a6.3-a9.md) berada di salinan pengembangan dan menunggu audit silang serta persetujuan integrasi.
+**[Rilis production 26 Desember 2026](audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. UAT petugas masih terbuka.
 
 Riwayat pengerjaan dimulai dari [A0 · Inventaris dan pembuktian pemulihan](eksekusi-arsip-bidang.md).
 

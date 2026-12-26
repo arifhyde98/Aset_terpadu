@@ -2,6 +2,8 @@
 
 26 Desember 2026 WITA · Cabang lokal `dev/codex-stabilisasi-arsip-a6.3-a9` · Dasar `5fee36e0b5f2cc586ac0eb1e8933bb38a27f3fab`
 
+> Catatan di bawah merekam kondisi pra-integrasi. **[Rilis production 26 Desember 2026](2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. UAT petugas masih terbuka.
+
 **Belum dirilis.** Production tetap di `4d5e943`. Kandidat memuat 26 commit pengembangan termasuk pemisahan menu tiga arsip lama. Keputusan pemindahan menu perlu persetujuan pemilik. Commit eksternal `c229d57` yang menghapus SSO dikecualikan. Perubahan stabilisasi tidak menyentuh implementasi katalog khusus.
 
 ## Perubahan yang perlu diperiksa

@@ -1,6 +1,6 @@
 # Desain teknis restrukturisasi Arsip Dinamis
 
-**26 Desember 2026.** Production masih di `4d5e943`. [Stabilisasi A6.3.1–A9](audit/2026-12-26-stabilisasi-a6.3-a9.md) berada di salinan pengembangan dan menunggu audit silang serta persetujuan integrasi.
+**[Rilis production 26 Desember 2026](audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. UAT petugas masih terbuka.
 
 Dokumen ini mendampingi [spesifikasi fungsi](../../resources/features/arsip-bidang/requirements.md), [paket kerja](eksekusi-arsip-bidang.md), [laporan audit A0–A5](audit-arsip-bidang-a0-a5.md), dan [rancangan hardening A5.1](hardening-arsip-bidang-a5.1.md). Seluruh nama baru di bawah adalah target implementasi. Acuan awal ialah commit 57231d8, [migration dinamis](../../database/migrations/2026_09_02_000001_create_dynamic_archives_tables.php) dan [rute eLABEL](../../routes/elabel.php). Bandingkan skema aktual lingkungan tujuan sebelum menulis migration.
 
