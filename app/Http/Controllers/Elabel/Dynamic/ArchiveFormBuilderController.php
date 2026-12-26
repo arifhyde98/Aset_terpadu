@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Elabel\Dynamic;
 
+use App\Services\Elabel\Dynamic\ArchiveCatalogQuery;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Elabel\Dynamic\PublishArchiveTypeVersionRequest;
 use App\Models\Elabel\Dynamic\ArchiveType;
@@ -23,7 +24,7 @@ use Illuminate\View\View;
  */
 class ArchiveFormBuilderController extends Controller implements HasMiddleware
 {
-    public function __construct(private ArchiveTypeVersionService $versionService) {}
+    public function __construct(private ArchiveTypeVersionService $versionService, private ArchiveCatalogQuery $catalog) {}
 
     public static function middleware(): array
     {
@@ -41,7 +42,10 @@ class ArchiveFormBuilderController extends Controller implements HasMiddleware
         $types = ArchiveType::forUnit($unit->id)
             ->active()
             ->with('latestVersion')
-            ->withCount(['items', 'boxes'])
+            ->withCount([
+                'items' => fn ($query) => $this->catalog->applyVisibilityScope($query, $request->user(), $unit),
+                'boxes',
+            ])
             ->orderBy('nama')
             ->get();
 
@@ -57,7 +61,10 @@ class ArchiveFormBuilderController extends Controller implements HasMiddleware
         $unit = $this->activeUnit($request);
         $types = ArchiveType::forUnit($unit->id)
             ->with(['latestVersion', 'versions'])
-            ->withCount(['items', 'boxes'])
+            ->withCount([
+                'items' => fn ($query) => $this->catalog->applyVisibilityScope($query, $request->user(), $unit),
+                'boxes',
+            ])
             ->orderBy('nama')
             ->get();
 

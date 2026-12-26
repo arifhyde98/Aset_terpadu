@@ -1,5 +1,7 @@
 # Handover Pengembangan Manajemen Arsip Terpadu: Penutupan A0–A5 Menuju Paket A6
 
+**26 Desember 2026.** Production masih di `4d5e943`. [Stabilisasi A6.3.1–A9](audit/2026-12-26-stabilisasi-a6.3-a9.md) berada di salinan pengembangan dan menunggu audit silang serta persetujuan integrasi.
+
 **Pembaruan production** — [Eksekusi A6.3 V3 dan transisi A7](audit/2026-12-24-eksekusi-a6.3-v3-menuju-a7.md) pada 24 Desember 2026.
 
 **Tanggal catatan awal:** 23 Desember 2026

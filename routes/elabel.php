@@ -13,6 +13,12 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
         ->middleware(['role:superadmin,admin,admin_arsip'])
         ->name('dashboard');
 
+    Route::get('manual/superadmin', static function () {
+        return response()->file(resource_path('docs/panduan-pengguna-superadmin.pdf'), [
+            'Cache-Control' => 'private, no-store',
+        ]);
+    })->middleware('role:superadmin')->name('manual.superadmin');
+
     Route::post('active-unit', [\App\Http\Controllers\Elabel\Dynamic\ArchiveUnitController::class, 'selectActiveUnit'])
         ->middleware(['archive.schema:operational', 'role:superadmin,admin,admin_arsip'])
         ->name('active-unit');

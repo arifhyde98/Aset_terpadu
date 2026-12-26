@@ -125,7 +125,7 @@ class ArchiveLoanService
                 }
 
                 // Slot box tetap dipertahankan saat dipinjam (archive_box_id tidak dikosongkan)
-                $lockedItem->update(['status' => 'Dipinjam']);
+                $lockedItem->update(['lock_version' => $lockedItem->lock_version + 1, 'status' => 'Dipinjam']);
             }
 
             $lockedLoan->update([
@@ -229,7 +229,7 @@ class ArchiveLoanService
             ]);
 
             if ($lockedItem->lifecycle !== 'keluar') {
-                $lockedItem->update(['status' => 'Tersedia']);
+                $lockedItem->update(['lock_version' => $lockedItem->lock_version + 1, 'status' => 'Tersedia']);
             }
 
             $this->events->log(

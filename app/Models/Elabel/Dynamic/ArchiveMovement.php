@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,7 +36,7 @@ class ArchiveMovement extends Model
     ];
 
     protected $casts = [
-        'moved_at' => 'datetime',
+        'moved_at' => UtcDatetimeCast::class,
     ];
 
     public function item(): BelongsTo

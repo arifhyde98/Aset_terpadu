@@ -337,6 +337,15 @@ class ArchiveInventoryService
                 );
             }
 
+            // Temuan dari luar box tetap merupakan selisih hingga lokasi resmi diselaraskan.
+            if ($line->line_type === ArchiveInventoryLine::TYPE_UNEXPECTED_FOUND
+                && $result === ArchiveInventoryLine::RESULT_LENGKAP
+                && (int) $freshItem->archive_box_id !== (int) $lockedInv->archive_box_id) {
+                throw ValidationException::withMessages([
+                    'result' => ['Temuan masih tercatat di luar box ini. Catat selisih atau selesaikan pemindahan resmi dahulu.'],
+                ]);
+            }
+
             // Validasi khusus status Dipinjam: wajib memiliki peminjaman fisik aktif yang sah
             $verifiedLoanId = null;
             if ($result === ArchiveInventoryLine::RESULT_DIPINJAM) {

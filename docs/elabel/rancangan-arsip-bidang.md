@@ -1,6 +1,8 @@
 # Rencana final penerapan Manajemen Arsip Terpadu
 
-**Mulai dari [A0 · Inventaris dan pembuktian pemulihan](eksekusi-arsip-bidang.md).** Rencana ini siap dikerjakan. Implementasi dan kelulusan pengujian belum dinyatakan. Hak akses aplikasi yang berjalan belum berubah.
+**26 Desember 2026.** Production masih di `4d5e943`. [Stabilisasi A6.3.1–A9](audit/2026-12-26-stabilisasi-a6.3-a9.md) berada di salinan pengembangan dan menunggu audit silang serta persetujuan integrasi.
+
+Riwayat pengerjaan dimulai dari [A0 · Inventaris dan pembuktian pemulihan](eksekusi-arsip-bidang.md).
 
 | Dokumen pelaksanaan | Gunakan untuk |
 |---|---|
@@ -25,7 +27,7 @@
 
 - Arsip Bidang melanjutkan modul Arsip Dinamis di SIPAT Terpadu sebagai **modul independen dan universal untuk seluruh bidang**. Pintu masuknya berada di menu Manajemen Arsip.
 - **Keputusan arsitektur terbaru pemilik sistem (23 Des 2026):** Tidak ada integrasi, referensi lintas katalog, pencarian, statistik, maupun ketergantungan baru terhadap **BPKB, Sertifikat Tanah, dan Surat Penyerahan** (termasuk pada Berkas Kegiatan A6.1 yang bersumber eksklusif dari `archive_items`). Ketiga arsip lama tetap utuh dan terpisah untuk penataan modul masing-masing pada pekerjaan terpisah.
-- Paket A6 dipecah bertahap: **A6.1** (Berkas Kegiatan Manual — V4 lulus audit & source code terintegrasi; migrasi & aktivasi pending), **A6.2** (Templat Berkas Kegiatan), dan **A6.3** (Stock Opname, didahului **BACKLOG-01** & **BACKLOG-02**).
+- Pilot Unit 1 sudah mencakup A6.1 Berkas Kegiatan Manual, A6.1.1, A6.2 Templat, BACKLOG-01/02 dan A6.3 Stock Opname V3.
 - Pengguna awal berada di Bidang Aset. Struktur data harus bisa menampung bidang lain dalam satu SKPD.
 - Admin Aset tetap dapat mengelola arsip. Tambahkan peran khusus Admin Arsip.
 - Sistem mendukung arsip fisik, dokumen elektronik, serta dokumen yang memiliki kedua bentuk.

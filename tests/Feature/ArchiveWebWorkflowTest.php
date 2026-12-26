@@ -230,15 +230,18 @@ class ArchiveWebWorkflowTest extends TestCase
 
         $loan = ArchiveLoan::where('archive_item_id', $item->id)->firstOrFail();
 
+        $this->assertSame(2, $item->fresh()->lock_version);
         $this->actingAs($petugas)->post(route('elabel.dynamic.services.approve', $loan), [
             '_archive_unit_id' => $unit->id,
         ])->assertRedirect();
 
+        $this->assertSame(3, $item->fresh()->lock_version);
         $this->actingAs($petugas)->post(route('elabel.dynamic.services.returned', $loan), [
             '_archive_unit_id' => $unit->id,
             'return_condition' => 'baik',
         ])->assertRedirect(route('elabel.dynamic.returns.index'));
 
+        $this->assertSame(4, $item->fresh()->lock_version);
         $this->actingAs($petugas)->post(route('elabel.dynamic.items.exit', $item), [
             '_archive_unit_id' => $unit->id,
             'reason' => 'Diserahkan sementara',
@@ -246,6 +249,7 @@ class ArchiveWebWorkflowTest extends TestCase
 
         $exit = ArchiveExit::where('archive_item_id', $item->id)->firstOrFail();
 
+        $this->assertSame(5, $item->fresh()->lock_version);
         $this->actingAs($petugas)->post(route('elabel.dynamic.exits.restore', $exit), [
             '_archive_unit_id' => $unit->id,
             'archive_box_id' => $box->id,
@@ -253,7 +257,7 @@ class ArchiveWebWorkflowTest extends TestCase
 
         $this->assertSame('aktif', $item->fresh()->lifecycle);
         $this->assertSame($box->id, $item->fresh()->archive_box_id);
-        $this->assertSame(2, $item->fresh()->lock_version);
+        $this->assertSame(6, $item->fresh()->lock_version);
     }
 
     public function test_detail_page_lists_only_active_unit_members_excluding_revoked_and_other_unit_members(): void

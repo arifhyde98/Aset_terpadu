@@ -132,7 +132,6 @@ class ArchiveRetentionController extends Controller
 
         $filters = $request->only(['status', 'archive_type_id', 'q']);
         $result = $this->queries->reviewsForUnit($request->user(), $unit, $filters);
-        $types = $this->queries->activeTypesForUnit($unit);
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -159,6 +158,8 @@ class ArchiveRetentionController extends Controller
                 ])->values(),
             ]);
         }
+
+        $types = $this->queries->activeTypesForUnit($unit);
 
         return view('elabel.dynamic.retentions.reviews', [
             'unit' => $unit,

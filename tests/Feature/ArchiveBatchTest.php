@@ -683,6 +683,19 @@ class ArchiveBatchTest extends TestCase
         $this->assertStringContainsString("'=SUM(A1)", $csvContent);
         $this->assertStringNotContainsString('Rahasia Tidak Boleh Terekspor', $csvContent);
 
+        // Penugasan tetap aktif, hanya izin metadata satu dokumen yang dicabut.
+        $secret = ArchiveItem::where('register_no', 'REG-EXP-SEC')->sole();
+        $grants = app(ArchiveGrantService::class);
+        $grants->syncUserGrants($secret, $officerA2, ['view_metadata'], $ctx['superadmin']);
+        $sensitiveId = $this->withHeaders($ctx['headersA'])->postJson(route('elabel.dynamic.exports.store'), [
+            'format' => 'csv',
+            'idempotency_key' => 'export-before-revocation',
+        ])->assertCreated()->json('data.id');
+        $this->flushHeaders();
+        $this->assertStringContainsString('SEC-EXPORT-01', $this->get(route('elabel.dynamic.exports.download', $sensitiveId))->assertOk()->streamedContent());
+        $grants->syncUserGrants($secret, $officerA2, [], $ctx['superadmin']);
+        $this->getJson(route('elabel.dynamic.exports.download', $sensitiveId))->assertForbidden();
+
         // XLSX export juga berhasil dibuat dan diunduh oleh pembuat
         $xlsxId = (int) $this->actingAs($officerA2)->withHeaders($ctx['headersA'])
             ->postJson(route('elabel.dynamic.exports.store'), [

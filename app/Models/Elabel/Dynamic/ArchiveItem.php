@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\Opd;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -66,7 +67,7 @@ class ArchiveItem extends Model
         'metadata' => 'array',
         'tahun_dokumen' => 'integer',
         'lock_version' => 'integer',
-        'registered_at' => 'datetime',
+        'registered_at' => UtcDatetimeCast::class,
     ];
 
     public function unit(): BelongsTo

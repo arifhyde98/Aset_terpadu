@@ -65,6 +65,7 @@ class ArchiveExitService
 
             // Lepaskan lokasi aktif agar slot box tersedia kembali; berkas & riwayat tetap terjaga
             $lockedItem->update([
+                'lock_version' => $lockedItem->lock_version + 1,
                 'archive_box_id' => null,
                 'folder_id' => null,
                 'lifecycle' => 'keluar',
@@ -167,6 +168,7 @@ class ArchiveExitService
             ]);
 
             $lockedItem->update([
+                'lock_version' => $lockedItem->lock_version + 1,
                 'archive_box_id' => $resolvedBoxId,
                 'folder_id' => $resolvedFolderId,
                 'lifecycle' => 'aktif',

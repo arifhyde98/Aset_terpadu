@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -39,8 +40,8 @@ class ArchiveItemGrant extends Model
     ];
 
     protected $casts = [
-        'expires_at' => 'datetime',
-        'revoked_at' => 'datetime',
+        'expires_at' => UtcDatetimeCast::class,
+        'revoked_at' => UtcDatetimeCast::class,
     ];
 
     public function item(): BelongsTo

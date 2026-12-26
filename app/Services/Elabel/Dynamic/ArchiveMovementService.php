@@ -115,6 +115,7 @@ class ArchiveMovementService
             $now = now()->utc();
 
             $lockedItem->update([
+                'lock_version' => $lockedItem->lock_version + 1,
                 'archive_box_id' => $toBoxId,
                 'folder_id' => $toFolderId,
             ]);

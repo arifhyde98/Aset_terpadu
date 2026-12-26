@@ -169,7 +169,7 @@ class ArchiveReportQuery
         $rows = $filtered->map(static function ($box) use ($latestInvByBox, $invSummaries, &$boxesWithDiscrepancy): array {
             $visibleCount = (int) ($box->getAttribute('visible_items_count') ?? 0);
             $capacity = (int) $box->kapasitas_maksimal;
-            $statusKapasitas = ($capacity > 0 && $visibleCount >= $capacity) ? 'Penuh' : 'Tersedia';
+            $statusKapasitas = ($capacity > 0 && $visibleCount >= $capacity) ? 'Penuh' : 'Perlu cek kapasitas fisik';
 
             /** @var ArchiveInventory|null $lastInv */
             $lastInv = $latestInvByBox->get($box->id);

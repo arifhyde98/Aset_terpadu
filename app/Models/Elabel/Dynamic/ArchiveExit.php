@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,8 +35,8 @@ class ArchiveExit extends Model
 
     protected $casts = [
         'location_snapshot' => 'array',
-        'exited_at' => 'datetime',
-        'restored_at' => 'datetime',
+        'exited_at' => UtcDatetimeCast::class,
+        'restored_at' => UtcDatetimeCast::class,
     ];
 
     public function item(): BelongsTo

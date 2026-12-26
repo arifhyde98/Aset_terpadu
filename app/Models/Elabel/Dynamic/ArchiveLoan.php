@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\Opd;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -62,8 +63,8 @@ class ArchiveLoan extends Model
         'tanggal_pinjam' => 'date',
         'tanggal_kembali' => 'date',
         'due_on' => 'date',
-        'returned_at' => 'datetime',
-        'approved_at' => 'datetime',
+        'returned_at' => UtcDatetimeCast::class,
+        'approved_at' => UtcDatetimeCast::class,
     ];
 
     public function returner(): BelongsTo

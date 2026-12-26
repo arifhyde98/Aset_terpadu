@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,7 +46,7 @@ class ArchiveAttachment extends Model
     protected $casts = [
         'version' => 'integer',
         'file_size' => 'integer',
-        'verified_at' => 'datetime',
+        'verified_at' => UtcDatetimeCast::class,
     ];
 
     protected static function booted(): void

@@ -1,6 +1,8 @@
 # Panduan eksekusi Manajemen Arsip Terpadu
 
-**Mulai dengan A0.** Status seluruh paket masih direncanakan. Satu paket dapat terdiri dari beberapa pull request kecil. Jangan mengaktifkan fitur untuk data kantor hanya karena migration berhasil.
+**26 Desember 2026.** Production masih di `4d5e943`. [Stabilisasi A6.3.1–A9](audit/2026-12-26-stabilisasi-a6.3-a9.md) berada di salinan pengembangan dan menunggu audit silang serta persetujuan integrasi.
+
+Satu paket dapat terdiri dari beberapa perubahan kecil. Aktivasi untuk data kantor memerlukan pengujian dan persetujuan pemilik.
 
 - [Batas perubahan dan matriks regresi](rancangan-arsip-bidang.md)
 - [Spesifikasi, alur dan 32 tujuan menu](../../resources/features/arsip-bidang/requirements.md)

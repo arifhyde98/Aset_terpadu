@@ -16,8 +16,8 @@
                     <i class="bi bi-book me-1"></i>Panduan PDF
                 </a>
             @endif
-            @if(auth()->user()?->role === \App\Enums\UserRole::SUPERADMIN && file_exists(public_path('docs/panduan-pengguna-superadmin.pdf')))
-                <a href="{{ asset('docs/panduan-pengguna-superadmin.pdf') }}" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm">
+            @if(auth()->user()?->role === \App\Enums\UserRole::SUPERADMIN && file_exists(resource_path('docs/panduan-pengguna-superadmin.pdf')))
+                <a href="{{ route('elabel.dynamic.manual.superadmin') }}" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm">
                     <i class="bi bi-shield-lock me-1"></i>Panduan Superadmin
                 </a>
             @endif

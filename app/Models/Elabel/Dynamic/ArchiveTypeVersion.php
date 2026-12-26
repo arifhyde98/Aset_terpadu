@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,7 +32,7 @@ class ArchiveTypeVersion extends Model
     protected $casts = [
         'version' => 'integer',
         'schema_fields' => 'array',
-        'published_at' => 'datetime',
+        'published_at' => UtcDatetimeCast::class,
     ];
 
     public function archiveType(): BelongsTo

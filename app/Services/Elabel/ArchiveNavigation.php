@@ -2,6 +2,7 @@
 
 namespace App\Services\Elabel;
 
+use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use App\Enums\UserRole;
 use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveItem;
@@ -183,8 +184,16 @@ class ArchiveNavigation
                 'bi-collection',
                 'dynamic.catalog.index',
                 ($request->routeIs('elabel.dynamic.catalog.*') && $request->query('digital') !== 'missing' && $context['type_id'] === null)
-                    || $request->routeIs('elabel.dynamic.dossiers.*')
             );
+
+            $unitId = $context['unit_id'];
+            $schema = app(ArchiveSchemaReadiness::class);
+            if ($this->features->isDossierUnitEnabled($unitId) && $schema->isDossierReady()) {
+                $links[] = $this->link('Berkas Kegiatan', 'bi-folder2-open', 'dynamic.dossiers.index', $request->routeIs('elabel.dynamic.dossiers.*'));
+                if ($this->features->isDossierTemplateUnitEnabled($unitId) && $schema->isDossierTemplateReady()) {
+                    $links[] = $this->link('Templat Berkas Kegiatan', 'bi-collection', 'dynamic.dossier-templates.index', $request->routeIs('elabel.dynamic.dossier-templates.*'));
+                }
+            }
         }
 
         if ($context['feature_enabled']) {
@@ -224,7 +233,10 @@ class ArchiveNavigation
         if ($context['feature_enabled']) {
             $links[] = $this->link('Manajemen Ruangan', 'bi-door-open', 'dynamic.rooms.index', $request->routeIs('elabel.dynamic.rooms.*'));
             $links[] = $this->link('Manajemen Rak', 'bi-bookshelf', 'dynamic.racks.index', $request->routeIs('elabel.dynamic.racks.*'));
-            $links[] = $this->link('Box Arsip Unit', 'bi-box-seam', 'dynamic.unit-boxes.index', $request->routeIs('elabel.dynamic.unit-boxes.*', 'elabel.dynamic.inventories.*'));
+            $links[] = $this->link('Box Arsip Unit', 'bi-box-seam', 'dynamic.unit-boxes.index', $request->routeIs('elabel.dynamic.unit-boxes.*'));
+            if ($this->features->isInventoryUnitEnabled($context['unit_id']) && app(ArchiveSchemaReadiness::class)->isInventoryReady()) {
+                $links[] = $this->link('Stock Opname', 'bi-clipboard2-check', 'dynamic.inventories.index', $request->routeIs('elabel.dynamic.inventories.*'));
+            }
             $links[] = $this->link('Manajemen Map', 'bi-folder', 'dynamic.folders.index', $request->routeIs('elabel.dynamic.folders.*'));
             $links[] = $this->link('Cetak Label', 'bi-upc', 'dynamic.labels.index', $request->routeIs('elabel.dynamic.labels.*'));
             $links[] = $this->link('Pemindahan Arsip', 'bi-arrow-left-right', 'dynamic.movements.index', $request->routeIs('elabel.dynamic.movements.*'));

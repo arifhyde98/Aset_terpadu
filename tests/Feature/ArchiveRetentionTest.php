@@ -303,6 +303,31 @@ class ArchiveRetentionTest extends TestCase
                 ->assertJsonPath('data.status', 'ditahan')
                 ->assertJsonPath('data.lock_version', 2);
 
+            // Versi JRA baru tidak boleh melewati penahanan pada dokumen yang sama.
+            $this->actingAs($ctx['admin'])->withHeaders($ctx['headersA'])
+                ->postJson(route('elabel.dynamic.retention-rules.store'), [
+                    'archive_type_id' => $ctx['typeA']->id,
+                    'basis' => 'JRA Uji Siklus',
+                    'trigger_event' => 'tahun_dokumen',
+                    'active_months' => 24,
+                    'inactive_months' => 24,
+                    'final_disposition' => 'musnah',
+                    'approve_now' => true,
+                ])->assertCreated();
+
+            $this->actingAs($ctx['officerA'])->withHeaders($ctx['headersA'])
+                ->postJson(route('elabel.dynamic.retention-reviews.evaluate'))
+                ->assertOk()
+                ->assertJsonPath('summary.created_count', 3);
+
+            $nextReview = ArchiveRetentionReview::where('archive_item_id', $itemUsulan->id)->latest('id')->firstOrFail();
+            $this->assertNotEquals($nextReview->id, $usulanRev->id);
+            $this->postJson(route('elabel.dynamic.retention-reviews.decision', $nextReview->id), [
+                'decision' => 'usulkan_musnah',
+                'lock_version' => 1,
+            ])->assertStatus(422);
+            $this->assertTrue($usulanRev->fresh()->isHeld());
+
             // 3. Hold memblokir keputusan -> 422
             $this->actingAs($ctx['officerA'])->withHeaders($ctx['headersA'])
                 ->postJson(route('elabel.dynamic.retention-reviews.decision', $usulanRev->id), [

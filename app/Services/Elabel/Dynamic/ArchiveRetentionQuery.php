@@ -99,7 +99,7 @@ class ArchiveRetentionQuery
             ->orderByRaw("CASE WHEN status = 'usulan' THEN 0 WHEN status = 'ditahan' THEN 1 WHEN status = 'inaktif' THEN 2 WHEN status = 'aktif' THEN 3 ELSE 4 END")
             ->orderBy('due_on')
             ->orderBy('id')
-            ->paginate($perPage)
+            ->paginate($perPage, total: $typeId === 0 && $keyword === '' ? ($counts[$status] ?? $counts['total']) : null)
             ->withQueryString();
 
         return [

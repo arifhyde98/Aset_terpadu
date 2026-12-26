@@ -251,7 +251,7 @@
                             @elseif($disc > 0)
                                 <span class="text-warning-emphasis fw-semibold">{{ $disc }} selisih</span>
                             @elseif($total && $sum['all_complete'])
-                                <span class="text-success-emphasis">Tanpa selisih</span>
+                                <span class="text-success-emphasis">Tanpa selisih dalam cakupan akses Anda</span>
                             @endif
                         </div>
                         <div class="progress mb-2" style="height: 7px;">

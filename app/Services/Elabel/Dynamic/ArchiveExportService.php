@@ -272,6 +272,7 @@ class ArchiveExportService
         $checksum = hash('sha256', (string) Storage::disk($disk)->get($relativePath));
 
         $batch->update([
+            'payload_meta' => array_merge($meta, ['exported_item_ids' => $items->modelKeys()]),
             'result_path' => $relativePath,
             'result_checksum' => $checksum,
             'total_rows' => count($rows),
@@ -322,6 +323,17 @@ class ArchiveExportService
 
         if ($batch->state !== ArchiveBatch::STATE_COMPLETED || ! $batch->result_path) {
             throw new ConflictHttpException('Berkas hasil ekspor belum selesai atau tidak tersedia.');
+        }
+
+        // Periksa seluruh cakupan berkas, termasuk jika izin dicabut setelah antrean selesai.
+        $ids = $batch->payload_meta['exported_item_ids'] ?? null;
+        if (! is_array($ids) || count($ids) !== (int) $batch->total_rows) {
+            throw new ConflictHttpException('Cakupan ekspor tidak tersedia. Buat ekspor baru.');
+        }
+        foreach (array_chunk($ids, 500) as $chunk) {
+            if ($this->catalog->visibleTo($actor, $unit)->whereKey($chunk)->count() !== count($chunk)) {
+                abort(403, 'Cakupan akses berubah. Buat ekspor baru.');
+            }
         }
 
         $disk = Storage::disk('local');

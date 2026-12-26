@@ -2,6 +2,7 @@
 
 namespace App\Models\Elabel\Dynamic;
 
+use App\Casts\UtcDatetimeCast;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,8 +32,8 @@ class ArchiveUnitUser extends Model
     ];
 
     protected $casts = [
-        'assigned_at' => 'datetime',
-        'revoked_at' => 'datetime',
+        'assigned_at' => UtcDatetimeCast::class,
+        'revoked_at' => UtcDatetimeCast::class,
     ];
 
     public function unit(): BelongsTo

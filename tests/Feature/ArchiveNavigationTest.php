@@ -173,6 +173,7 @@ class ArchiveNavigationTest extends TestCase
 
     public function test_navigation_builder_memoizes_per_request(): void
     {
+        config(['archives.enabled' => true]);
         $queryMock = Mockery::mock(ArchiveTypeQuery::class);
         $queryMock->shouldReceive('activeForNavigation')
             ->once()

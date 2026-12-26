@@ -150,32 +150,21 @@ class ArchiveRetentionService
         if ($archiveTypeId !== null && $archiveTypeId > 0) {
             $itemsQuery->where('archive_type_id', $archiveTypeId);
         }
-        $items = $itemsQuery->orderBy('id')->get();
-
-        $exitDatesByItem = ArchiveExit::query()
-            ->whereIn('archive_item_id', $items->pluck('id'))
-            ->orderByDesc('id')
-            ->get(['archive_item_id', 'exited_at'])
-            ->unique('archive_item_id')
-            ->pluck('exited_at', 'archive_item_id');
-
         $todayWita = now('Asia/Makassar')->startOfDay();
-        $created = 0;
-        $updated = 0;
-        $skippedNoRule = 0;
-        $skippedNoTrigger = 0;
+        return DB::transaction(function () use ($itemsQuery, $approvedRules, $todayWita, $unit, $actor): array {
+            $created = 0;
+            $updated = 0;
+            $skippedNoRule = 0;
+            $skippedNoTrigger = 0;
+            $items = $itemsQuery->orderBy('id')->lockForUpdate()->get();
 
-        DB::transaction(function () use (
-            $items,
-            $approvedRules,
-            $exitDatesByItem,
-            $todayWita,
-            $unit,
-            &$created,
-            &$updated,
-            &$skippedNoRule,
-            &$skippedNoTrigger
-        ): void {
+            $exitDatesByItem = ArchiveExit::query()
+                ->whereIn('archive_item_id', $items->pluck('id'))
+                ->orderByDesc('id')
+                ->get(['archive_item_id', 'exited_at'])
+                ->unique('archive_item_id')
+                ->pluck('exited_at', 'archive_item_id');
+
             foreach ($items as $item) {
                 /** @var ArchiveRetentionRule|null $rule */
                 $rule = $approvedRules->get($item->archive_type_id);
@@ -199,20 +188,24 @@ class ArchiveRetentionService
                 $existing = ArchiveRetentionReview::query()
                     ->where('archive_item_id', $item->id)
                     ->where('rule_id', $rule->id)
-                    ->first();
+                    ->lockForUpdate()->first();
 
                 if ($existing) {
                     if ($existing->isHeld() || $existing->isDecided()) {
                         continue;
                     }
 
-                    $existing->update([
+                    $existing->fill([
                         'trigger_date' => $triggerDate->toDateString(),
                         'inactive_on' => $inactiveOn->toDateString(),
                         'due_on' => $dueOn->toDateString(),
                         'status' => $computedStatus,
                     ]);
-                    $updated++;
+                    if ($existing->isDirty()) {
+                        $existing->lock_version++;
+                        $existing->save();
+                        $updated++;
+                    }
                 } else {
                     ArchiveRetentionReview::create([
                         'unit_id' => $unit->id,
@@ -227,27 +220,27 @@ class ArchiveRetentionService
                     $created++;
                 }
             }
+
+            $summary = [
+                'evaluated_total' => $items->count(),
+                'created_count' => $created,
+                'updated_count' => $updated,
+                'skipped_no_rule' => $skippedNoRule,
+                'skipped_no_trigger' => $skippedNoTrigger,
+            ];
+
+            $this->events->log(
+                action: 'retention_evaluated',
+                subjectType: ArchiveUnit::class,
+                subjectId: $unit->id,
+                unitId: $unit->id,
+                oldData: null,
+                newData: $summary,
+                actor: $actor
+            );
+
+            return $summary;
         });
-
-        $summary = [
-            'evaluated_total' => $items->count(),
-            'created_count' => $created,
-            'updated_count' => $updated,
-            'skipped_no_rule' => $skippedNoRule,
-            'skipped_no_trigger' => $skippedNoTrigger,
-        ];
-
-        $this->events->log(
-            action: 'retention_evaluated',
-            subjectType: ArchiveUnit::class,
-            subjectId: $unit->id,
-            unitId: $unit->id,
-            oldData: null,
-            newData: $summary,
-            actor: $actor
-        );
-
-        return $summary;
     }
 
     public function placeHold(ArchiveUnit $unit, ArchiveRetentionReview $review, User $actor, string $reason, int $lockVersion): ArchiveRetentionReview
@@ -264,6 +257,7 @@ class ArchiveRetentionService
         }
 
         return DB::transaction(function () use ($unit, $review, $actor, $reason, $lockVersion): ArchiveRetentionReview {
+            ArchiveItem::whereKey($review->archive_item_id)->lockForUpdate()->firstOrFail();
             $locked = ArchiveRetentionReview::whereKey($review->id)->lockForUpdate()->firstOrFail();
 
             if ((int) $locked->lock_version !== $lockVersion) {
@@ -306,6 +300,7 @@ class ArchiveRetentionService
         }
 
         return DB::transaction(function () use ($unit, $review, $actor, $lockVersion): ArchiveRetentionReview {
+            ArchiveItem::whereKey($review->archive_item_id)->lockForUpdate()->firstOrFail();
             $locked = ArchiveRetentionReview::whereKey($review->id)->lockForUpdate()->firstOrFail();
 
             if ((int) $locked->lock_version !== $lockVersion) {
@@ -388,6 +383,7 @@ class ArchiveRetentionService
 
         try {
             return DB::transaction(function () use ($unit, $review, $actor, $data, $lockVersion, $decision, $evidencePath, $evidenceName): ArchiveRetentionReview {
+                ArchiveItem::whereKey($review->archive_item_id)->lockForUpdate()->firstOrFail();
                 $locked = ArchiveRetentionReview::whereKey($review->id)->with('rule')->lockForUpdate()->firstOrFail();
 
                 if ((int) $locked->lock_version !== $lockVersion) {
@@ -398,7 +394,9 @@ class ArchiveRetentionService
                     throw ValidationException::withMessages(['rule' => ['Aturan retensi belum disahkan sehingga keputusan tidak dapat dicatat.']]);
                 }
 
-                if ($locked->isHeld()) {
+                if (ArchiveRetentionReview::where('archive_item_id', $locked->archive_item_id)
+                    ->where('status', ArchiveRetentionReview::STATUS_DITAHAN)
+                    ->lockForUpdate()->first(['id'])) {
                     throw ValidationException::withMessages(['review' => ['Tinjauan sedang dalam status Ditahan (Hold). Lepas penahanan terlebih dahulu sebelum mencatat keputusan.']]);
                 }
 

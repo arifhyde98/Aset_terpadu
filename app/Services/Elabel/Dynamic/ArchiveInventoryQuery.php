@@ -193,7 +193,7 @@ class ArchiveInventoryQuery
                 'active_loan_id',
                 'reviewed_state',
             ])
-            ->with(['item:id,unit_id,archive_box_id,folder_id,medium,lifecycle'])
+            ->with(['item:id,unit_id,archive_box_id,folder_id,medium,lifecycle,lock_version'])
             ->get()
             ->groupBy('inventory_id');
 
@@ -226,7 +226,7 @@ class ArchiveInventoryQuery
                     ->whereIn('archive_box_id', $openBoxIds)
                     ->whereIn('medium', ['fisik', 'keduanya'])
                     ->where('lifecycle', '!=', 'keluar')
-                    ->select(['id', 'unit_id', 'archive_box_id', 'folder_id', 'medium', 'lifecycle'])
+                    ->select(['id', 'unit_id', 'archive_box_id', 'folder_id', 'medium', 'lifecycle', 'lock_version'])
                     ->get()
                     ->groupBy('archive_box_id');
             }
@@ -445,6 +445,7 @@ class ArchiveInventoryQuery
         return [
             'archive_box_id' => $item->archive_box_id !== null ? (int) $item->archive_box_id : null,
             'folder_id' => $item->folder_id !== null ? (int) $item->folder_id : null,
+            'item_version' => (int) $item->lock_version,
             'medium' => (string) $item->medium,
             'lifecycle' => (string) $item->lifecycle,
             'active_loan_id' => $liveActiveLoan ? (int) $liveActiveLoan->id : null,
@@ -497,6 +498,10 @@ class ArchiveInventoryQuery
                 ? $line->reviewed_state
                 : $expected;
             $reviewReasons = $this->compareStateReasons($baselineForReview, $liveState, 'setelah pemeriksaan terakhir');
+
+            if (($baselineForReview['item_version'] ?? null) !== $liveState['item_version'] && empty($reviewReasons)) {
+                $reviewReasons[] = 'Versi dokumen berubah atau belum tercatat. Periksa kembali kondisi fisiknya.';
+            }
 
             if ($line->result === ArchiveInventoryLine::RESULT_DIPINJAM) {
                 $recordedLoanId = $line->active_loan_id !== null ? (int) $line->active_loan_id : null;

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Enums\UserRole;
 use App\Models\Elabel\Dynamic\ArchiveBox;
-use App\Models\Elabel\Dynamic\ArchiveEvent;
 use App\Models\Elabel\Dynamic\ArchiveFolder;
 use App\Models\Elabel\Dynamic\ArchiveInventory;
 use App\Models\Elabel\Dynamic\ArchiveInventoryLine;
@@ -19,6 +18,7 @@ use App\Services\Elabel\Dynamic\ArchiveGrantService;
 use App\Services\Elabel\Dynamic\ArchiveInventoryQuery;
 use App\Services\Elabel\Dynamic\ArchiveLoanService;
 use App\Services\Elabel\Dynamic\ArchiveMovementService;
+use App\Services\Elabel\Dynamic\ArchiveReportQuery;
 use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use App\Services\Elabel\Dynamic\ArchiveTypeVersionService;
 use App\Services\Elabel\Dynamic\ArchiveUnitService;
@@ -1074,5 +1074,87 @@ class ArchiveInventoryTest extends TestCase
         ])->assertOk();
 
         $this->postJson(route($name.'close', $id), ['lock_version' => 3])->assertOk();
+    }
+
+    public function test_round_trip_move_invalidates_form_and_returned_loan_requires_recheck(): void
+    {
+        [$ctx, $a, $b, $make, $name] = $this->inventoryScenario();
+        $item = $make('QA-001');
+        $user = $ctx['officerA'];
+        $unit = $ctx['unitA'];
+        $id = $this->postJson(route($name.'store'), ['archive_box_id' => $a->id])->assertCreated()->json('data.id');
+        $line = route($name.'lines.update', [$id, $item->id]);
+        $form = ['lock_version' => 1, 'review_token' => $this->lineToken($id, $item->id), 'result' => 'lengkap'];
+        $move = app(ArchiveMovementService::class);
+        foreach ([$b, $a] as $box) {
+            $move->move($unit, $item->fresh(), $box->id, null, 'Relokasi simulasi', $user);
+        }
+        $this->putJson($line, $form)->assertStatus(409);
+        $form['review_token'] = $this->lineToken($id, $item->id);
+        $this->putJson($line, $form)->assertOk();
+        $loans = app(ArchiveLoanService::class);
+        $loan = $loans->approve($unit, $loans->requestLoan($unit, $item->fresh(), ['jenis_layanan' => 'pinjam_fisik', 'keperluan' => 'QA', 'due_on' => now()->addDays(4)->toDateString()], $user), $user);
+        $this->postJson(route($name.'close', $id), ['lock_version' => 2])->assertStatus(409);
+        $loans->markReturned($unit, $loan, $user);
+        $this->postJson(route($name.'close', $id), ['lock_version' => 2])->assertStatus(409);
+        $this->getJson(route($name.'show', $id))->assertJsonPath('data.lines.0.needs_review', true);
+    }
+
+    public function test_unresolved_unexpected_item_remains_a_discrepancy_in_storage_report(): void
+    {
+        [$ctx, $a, $b, $make, $name] = $this->inventoryScenario();
+        $item = $make('QA-002');
+        $id = $this->postJson(route($name.'store'), ['archive_box_id' => $b->id])->assertCreated()->json('data.id');
+        $this->postJson(route($name.'unexpected-found', $id), ['archive_item_id' => $item->id, 'lock_version' => 1])->assertCreated();
+        $this->putJson(route($name.'lines.update', [$id, $item->id]), ['lock_version' => 2, 'review_token' => $this->lineToken($id, $item->id), 'result' => 'lengkap'])->assertUnprocessable();
+        $this->postJson(route($name.'close', $id), ['lock_version' => 2])->assertOk();
+        $this->getJson(route($name.'show', $id))->assertJsonPath('data.summary.all_complete', false)->assertJsonPath('data.summary.expected_visible', 0)->assertJsonPath('data.summary.unexpected_visible', 1)->assertJsonPath('data.summary.discrepancy_count', 1);
+
+        $report = app(ArchiveReportQuery::class)->storageReport($ctx['officerA'], $ctx['unitA']);
+        $this->assertSame(1, $report['rows']->firstWhere('id', $b->id)['last_inventory']['discrepancy_count']);
+        $this->assertEquals($a->id, $item->fresh()->archive_box_id);
+    }
+
+    public function test_round_trip_move_after_review_prevents_closure(): void
+    {
+        [$ctx, $a, $b, $make, $name] = $this->inventoryScenario();
+        $item = $make('QA-003');
+        $id = $this->postJson(route($name.'store'), ['archive_box_id' => $a->id])->assertCreated()->json('data.id');
+        $this->putJson(route($name.'lines.update', [$id, $item->id]), ['lock_version' => 1, 'review_token' => $this->lineToken($id, $item->id), 'result' => 'lengkap'])->assertOk();
+        $move = app(ArchiveMovementService::class);
+        $move->move($ctx['unitA'], $item->fresh(), $b->id, null, 'Simulasi keluar', $ctx['officerA']);
+        $this->postJson(route($name.'close', $id), ['lock_version' => 2])->assertStatus(409);
+        $move->move($ctx['unitA'], $item->fresh(), $a->id, null, 'Simulasi kembali', $ctx['officerA']);
+        $this->postJson(route($name.'close', $id), ['lock_version' => 2])->assertStatus(409);
+        $this->getJson(route($name.'show', $id))->assertJsonPath('data.summary.all_complete', false)->assertJsonCount(1, 'data.lines.0.result_history');
+    }
+
+    public function test_catalog_counts_and_partial_inventory_summary_follow_metadata_grants(): void
+    {
+        [$ctx, $a, $b, $make, $name] = $this->inventoryScenario();
+        $item = $make('QA-004');
+        $make('QA-005', 'rahasia');
+        foreach (['forms', 'categories'] as $page) {
+            $types = $this->getJson(route("elabel.dynamic.$page.index"))->assertOk()->json('data');
+            $this->assertEquals(1, collect($types)->firstWhere('id', $ctx['typeA']->id)['items_count']);
+        }
+        $id = $this->postJson(route($name.'store'), ['archive_box_id' => $a->id])->assertCreated()->json('data.id');
+        $this->putJson(route($name.'lines.update', [$id, $item->id]), ['lock_version' => 1, 'review_token' => $this->lineToken($id, $item->id), 'result' => 'lengkap'])->assertOk();
+        $this->getJson(route($name.'show', $id))->assertJsonPath('data.summary.all_complete', true)->assertJsonPath('data.can_close', false)->assertJsonCount(1, 'data.lines');
+        $this->postJson(route($name.'close', $id), ['lock_version' => 2])->assertForbidden();
+        $this->flushHeaders();
+        $this->get(route($name.'index'))->assertOk()->assertSee('Tanpa selisih dalam cakupan akses Anda')->assertDontSee('QA-005');
+    }
+
+    public function test_direct_archive_shortcuts_and_manual_require_the_correct_context(): void
+    {
+        $ctx = $this->seedTwoUnits();
+        $page = $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.unit-boxes.index'))->assertOk();
+        foreach (['dossiers', 'dossier-templates', 'inventories'] as $feature) {
+            $this->assertGreaterThanOrEqual(3, substr_count($page->getContent(), route("elabel.dynamic.$feature.index")));
+        }
+        $this->actingAs($ctx['admin'])->getJson(route('elabel.dynamic.manual.superadmin'))->assertRedirect(route('home'));
+        $this->actingAs($ctx['superadmin'])->get(route('elabel.dynamic.manual.superadmin'))->assertOk();
+        $this->assertFileDoesNotExist(public_path('docs/panduan-pengguna-superadmin.pdf'));
     }
 }
