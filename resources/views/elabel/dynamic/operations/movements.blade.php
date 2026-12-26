@@ -120,8 +120,8 @@
         </div>
 
         <div class="col-12 col-lg-8">
-            <div class="card border-0 shadow-sm rounded-4">
-                <div class="table-responsive d-none d-xl-block">
+            <div class="card border-0 shadow-sm rounded-4 arsip-adaptive-panel" data-adaptive-panel="movements">
+                <div class="table-responsive arsip-panel-table">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -149,7 +149,7 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="d-xl-none p-3 d-flex flex-column gap-2" data-mobile-list="movements">
+                <div class="arsip-panel-cards p-3 flex-column gap-2" data-mobile-list="movements">
                     @forelse($records as $m)
                         <div class="arsip-card-item small">
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-1">

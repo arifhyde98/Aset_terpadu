@@ -104,81 +104,60 @@
         </div>
 
         <div class="col-12 col-xl-8">
-            <div class="card border-0 shadow-sm rounded-4 bg-body">
+            <div class="card border-0 shadow-sm rounded-4 bg-body arsip-adaptive-panel" data-adaptive-panel="retention-rules">
                 <div class="card-header bg-transparent border-bottom py-3">
                     <h6 class="fw-bold mb-0">Daftar Versi Aturan Retensi</h6>
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive d-none d-lg-block">
-                        <table class="table table-hover align-middle mb-0 small">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Jenis Arsip &amp; Versi</th>
-                                    <th>Dasar &amp; Pemicu</th>
-                                    <th>Aktif / Inaktif</th>
-                                    <th>Disposisi</th>
-                                    <th>Pengesahan</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($rules as $r)
-                                    <tr>
-                                        <td>
-                                            <div class="fw-semibold">{{ $r->archiveType?->nama ?? '-' }}</div>
-                                            <span class="badge bg-body-secondary text-body">v{{ $r->version }}</span>
-                                        </td>
-                                        <td>
-                                            <div class="text-break">{{ $r->basis }}</div>
-                                            <div class="text-body-secondary">{{ $r->triggerLabel() }}</div>
-                                        </td>
-                                        <td>{{ $r->active_months }} bln / {{ $r->inactive_months }} bln</td>
-                                        <td>{{ $r->dispositionLabel() }}</td>
-                                        <td>
-                                            @if($r->isApproved())
-                                                <span class="badge bg-success-subtle text-success-emphasis">Disahkan</span>
-                                                <div class="text-body-secondary" style="font-size: 0.72rem;">
-                                                    {{ $r->approvedBy?->name ?? '-' }} · {{ $r->approved_at?->timezone('Asia/Makassar')->format('d/m/Y H:i') }} WITA
-                                                </div>
-                                            @else
-                                                <span class="badge bg-warning-subtle text-warning-emphasis mb-1">Belum Disahkan</span>
-                                                @if($canApprove)
-                                                    <form method="POST" action="{{ route('elabel.dynamic.retention-rules.approve', $r) }}">
-                                                        @csrf
-                                                        <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                                                        <button type="submit" class="btn btn-outline-success btn-sm py-0 px-2">Sahkan</button>
-                                                    </form>
-                                                @endif
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr><td colspan="5" class="text-center text-body-secondary py-4">Belum ada aturan retensi pada unit ini.</td></tr>
-                                @endforelse
-                            </tbody>
-                        </table>
+                    <div class="arsip-panel-header align-items-center bg-light border-bottom px-3 py-2 small fw-semibold text-secondary">
+                        <div style="width: 22%;" class="pe-2">Jenis Arsip &amp; Versi</div>
+                        <div style="width: 30%;" class="pe-2">Dasar &amp; Pemicu</div>
+                        <div style="width: 16%;" class="pe-2">Aktif / Inaktif</div>
+                        <div style="width: 14%;" class="pe-2">Disposisi</div>
+                        <div style="width: 18%;" class="text-end">Pengesahan</div>
                     </div>
 
-                    <div class="d-lg-none p-3 d-flex flex-column gap-2">
+                    <div class="arsip-panel-list small" data-responsive-list="retention-rules">
                         @forelse($rules as $r)
-                            <div class="border rounded-3 p-3 bg-body-tertiary small">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <strong>{{ $r->archiveType?->nama ?? '-' }} (v{{ $r->version }})</strong>
-                                    <span class="badge {{ $r->isApproved() ? 'bg-success-subtle text-success-emphasis' : 'bg-warning-subtle text-warning-emphasis' }}">
-                                        {{ $r->isApproved() ? 'Disahkan' : 'Draft' }}
-                                    </span>
+                            <div class="arsip-panel-row">
+                                <div class="arsip-break-anywhere" style="flex: 0 0 22%;">
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <span class="fw-semibold">{{ $r->archiveType?->nama ?? '-' }}</span>
+                                        <span class="badge bg-body-secondary text-body flex-shrink-0">v{{ $r->version }}</span>
+                                    </div>
                                 </div>
-                                <div class="text-body-secondary">{{ $r->basis }} · {{ $r->triggerLabel() }}</div>
-                                <div>Aktif {{ $r->active_months }} bln · Inaktif {{ $r->inactive_months }} bln · {{ $r->dispositionLabel() }}</div>
-                                @if(! $r->isApproved() && $canApprove)
-                                    <form method="POST" action="{{ route('elabel.dynamic.retention-rules.approve', $r) }}" class="mt-2">
-                                        @csrf
-                                        <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                                        <button type="submit" class="btn btn-outline-success btn-sm w-100">Sahkan Aturan</button>
-                                    </form>
-                                @endif
+                                <div class="arsip-break-anywhere" style="flex: 0 0 30%;">
+                                    <div class="text-break">{{ $r->basis }}</div>
+                                    <div class="text-body-secondary">{{ $r->triggerLabel() }}</div>
+                                </div>
+                                <div style="flex: 0 0 16%;">
+                                    <span class="arsip-panel-mobile-label text-body-secondary">Masa: </span>{{ $r->active_months }} bln / {{ $r->inactive_months }} bln
+                                </div>
+                                <div style="flex: 0 0 14%;">
+                                    <span class="arsip-panel-mobile-label text-body-secondary">Disposisi: </span>{{ $r->dispositionLabel() }}
+                                </div>
+                                <div style="flex: 1 1 18%;" class="text-xl-end">
+                                    @if($r->isApproved())
+                                        <span class="badge bg-success-subtle text-success-emphasis">Disahkan</span>
+                                        <div class="text-body-secondary" style="font-size: 0.72rem;">
+                                            {{ $r->approvedBy?->name ?? '-' }} · {{ $r->approved_at?->timezone('Asia/Makassar')->format('d/m/Y H:i') }} WITA
+                                        </div>
+                                    @else
+                                        <div class="d-flex flex-wrap align-items-center justify-content-xl-end gap-2">
+                                            <span class="badge bg-warning-subtle text-warning-emphasis">Belum Disahkan</span>
+                                            @if($canApprove)
+                                                <form method="POST" action="{{ route('elabel.dynamic.retention-rules.approve', $r) }}" class="d-inline">
+                                                    @csrf
+                                                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                                                    <button type="submit" class="btn btn-outline-success btn-sm arsip-touch-btn">Sahkan</button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    @endif
+                                </div>
                             </div>
                         @empty
-                            <div class="text-center text-body-secondary py-3">Belum ada aturan retensi pada unit ini.</div>
+                            <div class="text-center text-body-secondary py-4">Belum ada aturan retensi pada unit ini.</div>
                         @endforelse
                     </div>
                 </div>

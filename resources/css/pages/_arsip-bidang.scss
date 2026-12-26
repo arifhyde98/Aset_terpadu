@@ -1,4 +1,4 @@
-// Scoped styles exclusively for Arsip Bidang (P2-P6)
+// Scoped styles exclusively for Arsip Bidang (P2-P6 & Revisi V2)
 // Tidak mengubah aturan global tabel atau modul lain.
 
 .arsip-bidang-scope {
@@ -27,13 +27,90 @@
         word-break: break-word;
     }
 
-    // Fokus keyboard jelas dan kontras tinggi di tema terang maupun gelap (P6)
+    // F01 & F04: Layout adaptif berdasarkan lebar ruang panel aktual (bukan hanya viewport)
+    // Pada Classic 1366px dengan sidebar terbuka, panel kanan ~729px otomatis memakai kartu
+    // sehingga tombol Setujui/Tolak/Sahkan langsung terlihat tanpa scroll horizontal.
+    .arsip-adaptive-panel {
+        container-type: inline-size;
+        container-name: arsip-panel;
+        min-width: 0;
+    }
+
+    .arsip-panel-table {
+        display: none;
+    }
+
+    .arsip-panel-cards {
+        display: flex;
+    }
+
+    .arsip-panel-header {
+        display: none;
+    }
+
+    .arsip-panel-row {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        border: 1px solid var(--bs-border-color);
+        border-radius: 0.75rem;
+        padding: 0.875rem;
+        background-color: var(--bs-body-bg);
+    }
+
+    .arsip-panel-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        padding: 1rem;
+    }
+
+    @container arsip-panel (min-width: 880px) {
+        .arsip-panel-table {
+            display: block;
+        }
+
+        .arsip-panel-cards {
+            display: none;
+        }
+
+        .arsip-panel-header {
+            display: flex;
+        }
+
+        .arsip-panel-list {
+            gap: 0;
+            padding: 0;
+        }
+
+        .arsip-panel-row {
+            flex-direction: row;
+            align-items: center;
+            border: 0;
+            border-bottom: 1px solid var(--bs-border-color);
+            border-radius: 0;
+            padding: 0.625rem 1rem;
+        }
+
+        .arsip-panel-mobile-label {
+            display: none;
+        }
+    }
+
+    // Pastikan tabel di dalam panel adaptif tidak memaksakan min-width melebihi panel
+    .arsip-panel-table .table {
+        min-width: 0 !important;
+        width: 100%;
+    }
+
+    // Fokus keyboard jelas dan kontras tinggi di tema terang maupun gelap (P6 & F05)
     a:focus-visible,
     button:focus-visible,
     input:focus-visible,
     select:focus-visible,
     textarea:focus-visible,
-    [tabindex]:focus-visible {
+    [tabindex]:focus-visible,
+    .ts-wrapper.focus .ts-control {
         outline: 2px solid var(--bs-primary) !important;
         outline-offset: 2px;
         box-shadow: 0 0 0 0.2rem rgba(30, 64, 175, 0.25);

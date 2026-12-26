@@ -164,8 +164,8 @@
                 @endif
             </form>
 
-            <div class="card border-0 shadow-sm rounded-4">
-                <div class="table-responsive d-none d-xl-block">
+            <div class="card border-0 shadow-sm rounded-4 arsip-adaptive-panel" data-adaptive-panel="services">
+                <div class="table-responsive arsip-panel-table">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -245,7 +245,7 @@
                     </table>
                 </div>
 
-                <div class="d-xl-none p-3 d-flex flex-column gap-2" data-mobile-list="services">
+                <div class="arsip-panel-cards p-3 flex-column gap-2" data-mobile-list="services">
                     @forelse($loans as $loan)
                         @php
                             $jenisLabel = $serviceTypeLabels[$loan->jenis_layanan] ?? $loan->jenis_layanan;
