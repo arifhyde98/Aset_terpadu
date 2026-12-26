@@ -9,6 +9,8 @@
         </div>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'catalog'])
+
     <div class="row g-3">
         @forelse($types as $type)
             <div class="col-12 col-md-6 col-xl-4">

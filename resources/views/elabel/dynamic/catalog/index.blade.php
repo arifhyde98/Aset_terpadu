@@ -8,7 +8,9 @@
                 <i class="bi bi-collection-fill me-2 text-primary"></i>
                 {{ ($filters['digital'] ?? null) === 'missing' ? 'Dokumen Belum Digitalisasi' : 'Seluruh Arsip Unit' }}
             </h4>
-            <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            <p class="text-secondary small mb-0">
+                {{ ($filters['digital'] ?? null) === 'missing' ? 'Antrean Digitalisasi' : 'Daftar Dokumen' }} · Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
+            </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
             @if(file_exists(public_path('docs/panduan-pengguna-admin-arsip.pdf')))
@@ -30,20 +32,7 @@
         </div>
     </div>
 
-    @if(($dossierEnabled ?? false) && ($filters['digital'] ?? null) !== 'missing')
-        <ul class="nav nav-tabs mb-3" role="tablist">
-            <li class="nav-item" role="presentation">
-                <a class="nav-link active fw-semibold" href="{{ route('elabel.dynamic.catalog.index') }}" aria-current="page">
-                    <i class="bi bi-file-earmark-text me-1"></i>Daftar Dokumen
-                </a>
-            </li>
-            <li class="nav-item" role="presentation">
-                <a class="nav-link fw-semibold text-secondary" href="{{ route('elabel.dynamic.dossiers.index') }}">
-                    <i class="bi bi-folder2-open me-1"></i>Berkas Kegiatan
-                </a>
-            </li>
-        </ul>
-    @endif
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'catalog'])
 
     <form method="GET" action="{{ route('elabel.dynamic.catalog.index') }}" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
         <div class="row g-2 align-items-end">

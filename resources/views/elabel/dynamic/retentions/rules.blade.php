@@ -24,18 +24,7 @@
         </div>
     </div>
 
-    <ul class="nav nav-tabs mb-3">
-        <li class="nav-item">
-            <a class="nav-link fw-semibold" href="{{ route('elabel.dynamic.forms.index') }}">
-                <i class="bi bi-sliders2-vertical me-1"></i>Form Builder
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link active fw-semibold" aria-current="page" href="{{ route('elabel.dynamic.retention-rules.index') }}">
-                <i class="bi bi-calendar-check me-1"></i>Aturan Retensi (JRA)
-            </a>
-        </li>
-    </ul>
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'retention'])
 
     <div class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-4 p-3 mb-3 small">
         <i class="bi bi-info-circle-fill me-1"></i>

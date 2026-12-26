@@ -49,6 +49,8 @@
         </a>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'services'])
+
     <div class="row g-3">
         <div class="col-12 col-lg-4">
             <form id="archiveServiceRequestForm" method="POST" action="{{ route('elabel.dynamic.services.store') }}" class="card border-0 shadow-sm rounded-4 p-3">

@@ -27,6 +27,8 @@
         </div>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'reports'])
+
     <div class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-4 p-3 mb-3 small">
         <i class="bi bi-info-circle-fill me-1"></i>
         Jumlah dokumen per box dan hasil Stock Opname hanya menghitung dokumen yang berhak Anda lihat sesuai kebijakan privasi dokumen sensitif.

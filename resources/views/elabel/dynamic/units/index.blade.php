@@ -16,6 +16,8 @@
         </button>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'settings', 'unitId' => session('archive_active_unit_id')])
+
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-body p-0">
             <div class="table-responsive">

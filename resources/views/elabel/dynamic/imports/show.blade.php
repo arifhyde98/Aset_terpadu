@@ -31,6 +31,8 @@
         </div>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'registration', 'context' => ['batch' => $batch]])
+
     {{-- Panduan Langkah Berikutnya Kontekstual (non-.alert) --}}
     @if($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_IMPORT_ITEMS && $batch->isPreviewed())
         <div class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-4 p-3 mb-3 small">

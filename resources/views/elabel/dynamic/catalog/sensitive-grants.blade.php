@@ -13,6 +13,8 @@
         <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Kembali ke Katalog</a>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'settings'])
+
     <div class="card border-0 shadow-sm rounded-4">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">

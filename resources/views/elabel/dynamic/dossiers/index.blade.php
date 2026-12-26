@@ -34,18 +34,7 @@
         </div>
     </div>
 
-    <ul class="nav nav-tabs mb-3" role="tablist">
-        <li class="nav-item" role="presentation">
-            <a class="nav-link fw-semibold text-body-secondary" href="{{ route('elabel.dynamic.catalog.index') }}">
-                <i class="bi bi-file-earmark-text me-1"></i>Daftar Dokumen
-            </a>
-        </li>
-        <li class="nav-item" role="presentation">
-            <a class="nav-link active fw-semibold" href="{{ route('elabel.dynamic.dossiers.index') }}" aria-current="page">
-                <i class="bi bi-folder2-open me-1"></i>Berkas Kegiatan
-            </a>
-        </li>
-    </ul>
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'dossiers'])
 
     {{-- Penjelasan Singkat & Panduan Alur 5 Langkah (Informatif, non-.alert agar tidak auto-close) --}}
     <div class="bg-body-tertiary border rounded-4 p-3 mb-3 small">

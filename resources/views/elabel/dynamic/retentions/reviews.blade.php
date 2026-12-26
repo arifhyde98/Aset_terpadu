@@ -28,18 +28,7 @@
         </div>
     </div>
 
-    <ul class="nav nav-tabs mb-3">
-        <li class="nav-item">
-            <a class="nav-link fw-semibold" href="{{ route('elabel.dynamic.reports.items') }}">
-                <i class="bi bi-file-earmark-bar-graph me-1"></i>Rekapitulasi Arsip
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link active fw-semibold" aria-current="page" href="{{ route('elabel.dynamic.retention-reviews.index') }}">
-                <i class="bi bi-list-check me-1"></i>Tinjauan Retensi
-            </a>
-        </li>
-    </ul>
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'retention'])
 
     <div class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-4 p-3 mb-3 small">
         <i class="bi bi-shield-check me-1"></i>

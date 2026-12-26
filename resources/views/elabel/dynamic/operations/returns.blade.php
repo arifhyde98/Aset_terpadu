@@ -2,10 +2,12 @@
 
 @section('content')
 <div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="mb-4">
+    <div class="mb-3">
         <h4 class="fw-bold text-navy mb-1"><i class="bi bi-box-arrow-in-left me-2 text-primary" aria-hidden="true"></i>Pengembalian Arsip Fisik</h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
     </div>
+
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'services'])
 
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden" data-responsive-list="returns">
         <div class="d-none d-lg-flex align-items-center bg-light border-bottom px-3 py-2 small fw-semibold text-secondary">

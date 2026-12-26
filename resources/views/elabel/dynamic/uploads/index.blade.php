@@ -21,6 +21,8 @@
         </div>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'registration'])
+
     {{-- Panduan Ringkas Non-.alert --}}
     <div class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-4 p-3 mb-3 small">
         <i class="bi bi-info-circle-fill me-1"></i>

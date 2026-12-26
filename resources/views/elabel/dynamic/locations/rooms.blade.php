@@ -9,6 +9,8 @@
         </div>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'storage'])
+
     <div class="row g-3">
         <div class="col-12 col-lg-4">
             <form method="POST" action="{{ route('elabel.dynamic.rooms.store') }}" class="card border-0 shadow-sm rounded-4 p-3">

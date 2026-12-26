@@ -65,6 +65,8 @@
         </div>
     </div>
 
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'dossiers'])
+
     {{-- Panduan Ringkas & Perlindungan Snapshot (non-.alert agar tidak auto-close) --}}
     <div class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-4 p-3 mb-3 small">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">

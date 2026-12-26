@@ -18,10 +18,12 @@
     $fileRequired = in_array($oldMedium, ['elektronik', 'keduanya'], true);
 @endphp
 <div class="container-fluid py-3">
-    <div class="mb-4">
+    <div class="mb-3">
         <h4 class="fw-bold text-navy mb-1"><i class="bi bi-file-earmark-plus-fill me-2 text-primary" aria-hidden="true"></i>Registrasi Arsip Baru</h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
     </div>
+
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'registration'])
 
     @if($types->isEmpty())
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center">

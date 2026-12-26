@@ -2,10 +2,12 @@
 
 @section('content')
 <div class="container-fluid py-3">
-    <div class="mb-4">
+    <div class="mb-3">
         <h4 class="fw-bold text-navy mb-1"><i class="bi bi-bookshelf me-2 text-primary"></i>Manajemen Rak</h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
     </div>
+
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'storage'])
 
     <div class="row g-3">
         <div class="col-12 col-lg-4">

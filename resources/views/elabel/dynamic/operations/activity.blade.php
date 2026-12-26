@@ -2,10 +2,12 @@
 
 @section('content')
 <div class="container-fluid py-3">
-    <div class="mb-4">
+    <div class="mb-3">
         <h4 class="fw-bold text-navy mb-1"><i class="bi bi-activity me-2 text-primary"></i>Riwayat Aktivitas Arsip Unit</h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
     </div>
+
+    @include('elabel.dynamic.partials.local-nav', ['section' => 'reports'])
 
     <div class="card border-0 shadow-sm rounded-4">
         <div class="table-responsive">
