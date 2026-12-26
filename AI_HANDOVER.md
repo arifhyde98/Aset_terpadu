@@ -2,7 +2,7 @@
 
 **[Rilis production 26 Desember 2026](docs/elabel/audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. UAT petugas masih terbuka.
 
-**Penyempurnaan UX P1–P6 & Revisi V2 (kandidat `dev/hydrogen-ux-arsip-bidang-v2`)** · [Rencana UX P1–P6](docs/elabel/rencana-ux-arsip-bidang-hydrogen.md), [Laporan V1](docs/elabel/audit/2026-12-26-hasil-ux-arsip-bidang.md), dan [Laporan Revisi V2 (F01–F05)](docs/elabel/audit/2026-12-26-revisi-ux-arsip-bidang-v2.md). Selesai di worktree terisolasi `/tmp/sipat_ux_v2` (225/225 tes `Archive|Elabel` lulus dengan SQLite FK aktif `opds.id`, 3.795 asersi, 0 migrasi baru). Menunggu verifikasi MySQL/Chrome Codex dan UAT A9; belum di-merge ke `main`.
+**Penyempurnaan UX P1–P6 & Revisi V2.1 (kandidat `dev/hydrogen-ux-arsip-bidang-v2`)** · [Rencana UX P1–P6](docs/elabel/rencana-ux-arsip-bidang-hydrogen.md), [Laporan V1](docs/elabel/audit/2026-12-26-hasil-ux-arsip-bidang.md), dan [Laporan Revisi V2/V2.1 (F01–F05 & F02-R1)](docs/elabel/audit/2026-12-26-revisi-ux-arsip-bidang-v2.md). Selesai di worktree terisolasi `/tmp/sipat_ux_v2` (226/226 tes `Archive|Elabel` lulus dengan SQLite FK aktif `opds.id`, 3.840 asersi, tes JS F02-R1 lulus untuk `service`/`movement`/`upload`, 0 migrasi baru). Menunggu verifikasi Chrome akhir Codex dan UAT A9; belum di-merge ke `main`.
 
 Dokumen ini merupakan sumber kebenaran tunggal (*Single Source of Truth*) mengenai arsitektur, jejak rekam fitur, skema database, konvensi antarmuka (UI/UX), dan aturan backend untuk platform **SIPAT Terpadu** yang mengintegrasikan tiga modul utama:
 1. **E-RANDIS** (Manajemen & Inventarisasi Kendaraan Dinas)

@@ -62,3 +62,20 @@
    - Verifikasi Chrome nyata (336+ kombinasi termasuk 1920 px) untuk memastikan 0 scroll horizontal pada `services`, `movements`, dan `retention-rules` (F01 & F04), paginasi halaman ke-3 / hasil ke-41 pada dropdown Tom Select (F02), filter Tahun & Box (F03), serta nama aksesibel (F05).
 2. **Catatan pemulihan aset production (di luar wewenang revisi ini):** Karena sebelumnya build kandidat V1 sempat berjalan di `/home/arif/Projek/SIPAT_Terpadu` sebelum peringatan lingkungan production diterima, pengelola server perlu meninjau kembali penyajian aset `public/build` di direktori production sesuai prosedur server (revisi V2 sengaja tidak menyentuh atau melakukan rollback production sesuai instruksi).
 3. **UAT A9 bersama petugas Unit 1** tetap terbuka sebelum integrasi ke `main` dan perluasan pilot.
+
+---
+
+## 6. Revisi Tambahan V2.1 — Perbaikan F02-R1 (Pencarian Berulang `alpha → beta → alpha`)
+
+Menindaklanjuti verifikasi independen Codex terhadap commit `7f57a85` (`/tmp/uxv2-audit.vzMnZZzJ/verifikasi-v2.md`), di mana seluruh F01, F03, F04, F05, SQLite FK, dan MySQL 8 dengan cache telah lulus, namun ditemukan **F02-R1** (pencarian berulang `alpha → beta → alpha` masih menampilkan hasil `beta`):
+
+- **Akar masalah:** Pada Tom Select v2.4.1, `_onInput()` memanggil `shouldLoad(value)` terlebih dahulu, lalu `this.load(value)` yang mengecek `this.loadedSearches.hasOwnProperty(value)`, baru kemudian `onType`. Karena `loadedSearches['alpha']` tetap bernilai `true` setelah opsi `alpha` dibuang saat mencari `beta`, pengetikan ulang `alpha` melompati permintaan server dan `score` yang selalu `1` tetap menampilkan opsi `beta`.
+- **Perbaikan pada `resources/js/arsip-remote-select.js`:**
+  1. Membersihkan `this.loadedSearches = {}`, membatalkan request aktif (`AbortController`), menaikkan `requestSeq`, mereset state paginasi (`currentPage = 1`, `loadedKeys.clear()`), dan memanggil `clearOptions()` di dalam `shouldLoad(query)` (tepat sebelum `canLoad`/`load`) maupun di `load`, `fetchPage`, dan `reloadArchiveSearch`.
+  2. Mengubah `score` agar hanya memberi skor `1` pada item yang benar-benar ada di `loadedKeys` (hasil resmi pencarian & halaman aktif), sehingga opsi lama atau opsi terpilih yang tidak cocok tidak pernah tampil atau dapat dipilih saat pencarian berubah atau gagal.
+  3. Mengosongkan `loadedKeys` & opsi tidak terpilih ketika permintaan gagal agar tidak ada hasil lama yang dapat dipilih sebelum pengguna menekan **Coba lagi**.
+- **Pengujian V2.1:**
+  - `node tests/js/arsip-remote-select.test.mjs`: **LULUS 100%** pada ketiga konteks (`service`, `movement`, `upload`) mencakup: `alpha → beta → alpha` (permintaan ke-3 benar-benar terkirim, 0 hasil `beta` tersisa, `Muat Lebih Banyak` halaman 2 & 3 lalu pilih `REG-ALPHA-0041` tanpa menyentuh filter), `alpha → kosong → alpha`, filter Tahun+Box & Reset, gagal jaringan + Coba lagi, pengetikan cepat anti-stale, dan penolakan respons lintas unit.
+  - `ArchiveUxRevisionV2Test`: **4/4 lulus (98 asersi)**; regresi penuh `Archive|Elabel` pada SQLite ber-FK aktif (`DB_FOREIGN_KEYS=true`): **226 tes lulus, 3.840 asersi, 0 gagal, 0 error**.
+  - `npm run build` di `/tmp/sipat_ux_v2`: **Lulus** (1.67s, `app-COuVSoLP.js`).
+  - Verifikasi Chrome nyata pada V2.1: **TERHALANG di sandbox** (Chrome tidak terpasang; siap untuk verifikasi akhir Codex).
