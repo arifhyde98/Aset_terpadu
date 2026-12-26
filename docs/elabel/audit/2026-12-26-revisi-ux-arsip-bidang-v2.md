@@ -79,3 +79,20 @@ Menindaklanjuti verifikasi independen Codex terhadap commit `7f57a85` (`/tmp/uxv
   - `ArchiveUxRevisionV2Test`: **4/4 lulus (98 asersi)**; regresi penuh `Archive|Elabel` pada SQLite ber-FK aktif (`DB_FOREIGN_KEYS=true`): **226 tes lulus, 3.840 asersi, 0 gagal, 0 error**.
   - `npm run build` di `/tmp/sipat_ux_v2`: **Lulus** (1.67s, `app-COuVSoLP.js`).
   - Verifikasi Chrome nyata pada V2.1: **TERHALANG di sandbox** (Chrome tidak terpasang; siap untuk verifikasi akhir Codex).
+
+---
+
+## 7. Finalisasi V2.2 — Perbaikan F02-R2 (Pencegahan Pemilihan Hasil Lama pada Enter Cepat)
+
+Menindaklanjuti audit independen Codex terhadap commit `874718e` (`/tmp/arsip-v21.5evmAHx9/AUDIT-V2.1.md`), di mana F02-R1 dan seluruh 226 tes MySQL 8 dengan cache (3.839 asersi) serta SQLite FK aktif (3.840 asersi) lulus, namun ditemukan **F02-R2** (menekan Enter sekitar 95 ms setelah mengganti kata kunci `alpha` → `beta` masih dapat memilih `alpha-1`):
+
+- **Akar masalah:** Tom Select v2.4.1 memiliki `refreshThrottle` bawaan 300 ms untuk input nonkosong sehingga menunda pemanggilan `shouldLoad` selama 300 ms; selama jeda itu opsi lama masih aktif dan dapat dipilih via Enter.
+- **Implementasi patch Codex (`/tmp/arsip-v21.5evmAHx9/F02-R2.patch`) + perluasan uji:**
+  1. Menerapkan patch Codex secara bersih pada `resources/js/arsip-remote-select.js` (`refreshThrottle: 0`, mempertahankan `loadThrottle: 300` untuk debounce permintaan server).
+  2. Menerapkan patch portabilitas `import.meta.url` pada `tests/js/arsip-remote-select.test.mjs` serta memperluas simulasi `simulateEnter()` pada jeda **95 ms**, **150 ms**, dan **250 ms** (memverifikasi 0 opsi lama terpilih, pilihan sah sebelumnya tetap dipertahankan, dan debounce server tetap 300 ms) pada ketiga konteks (`service`, `movement`, `upload`).
+- **Hasil pengujian V2.2:**
+  - `node --check` & `node tests/js/arsip-remote-select.test.mjs`: **LULUS 100%** pada ketiga konteks (`service`, `movement`, `upload`) termasuk `alpha → beta → alpha`, `alpha → kosong → alpha`, Enter cepat 95/150/250 ms, pemilihan ke-41 halaman 3, filter Tahun+Box & Reset, gagal jaringan + Coba lagi, respons lambat, dan penolakan lintas unit.
+  - PHPUnit `Archive|Elabel` pada SQLite terisolasi (`/tmp/sipat_ux_v2_testing.sqlite`, `DB_FOREIGN_KEYS=true`): **226 tes lulus, 3.840 asersi, 0 gagal, 0 error**.
+  - `npm run build` di `/tmp/sipat_ux_v2`: **Lulus** (1.85s, `app-DvcJEp4x.js`).
+  - `git diff --check`: **Bersih**.
+  - Pengujian Chrome nyata & MySQL 8 terisolasi dengan cache untuk V2.2: **BELUM DIUJI di sandbox** (diserahkan ke Codex untuk audit akhir; tidak ada perubahan production, tiga arsip lama, migrasi, maupun `main`; UAT A9 tetap terbuka).
