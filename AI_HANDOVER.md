@@ -2,6 +2,8 @@
 
 **[Rilis production 26 Desember 2026](docs/elabel/audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. UAT petugas masih terbuka.
 
+**Rencana berikutnya** · [Paket UX Arsip Bidang P1–P6 untuk Hydrogen](docs/elabel/rencana-ux-arsip-bidang-hydrogen.md). Mulai dari persiapan staging dan P1. Implementasi belum dimulai.
+
 Dokumen ini merupakan sumber kebenaran tunggal (*Single Source of Truth*) mengenai arsitektur, jejak rekam fitur, skema database, konvensi antarmuka (UI/UX), dan aturan backend untuk platform **SIPAT Terpadu** yang mengintegrasikan tiga modul utama:
 1. **E-RANDIS** (Manajemen & Inventarisasi Kendaraan Dinas)
 2. **SIPAT** (Administrasi Pertanahan & Sertifikasi Aset Tanah KIB A)
