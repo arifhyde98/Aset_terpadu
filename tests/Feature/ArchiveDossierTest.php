@@ -617,7 +617,7 @@ class ArchiveDossierTest extends TestCase
             ->assertSee('Berkas Kegiatan Unit')
             ->assertSee($dossier->kode)
             ->assertSee('Inventarisasi Tahunan')
-            ->assertSee('Seluruh Arsip')
+            ->assertSee('Katalog Arsip')
             ->assertDontSee('Katalog BPKB')
             ->assertDontSee('Katalog Sertifikat')
             ->assertDontSee('Surat Penyerahan');

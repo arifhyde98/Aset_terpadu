@@ -82,14 +82,17 @@ class ArchiveBaselineNavigationTest extends TestCase
         };
 
         $superGroups = $navigation->groups($makeRequest($superadmin), []);
-        $this->assertSame(['registration', 'catalog', 'storage', 'services', 'outgoing', 'digital', 'reports', 'settings'], array_keys($superGroups));
+        $this->assertSame(['catalog', 'storage', 'services', 'reports', 'settings'], array_keys($superGroups));
+        $superSettingsLabels = array_column($superGroups['settings']['links'], 'label');
+        $this->assertContains('Unit & Izin Sensitif', $superSettingsLabels);
 
         $adminGroups = $navigation->groups($makeRequest($admin), []);
-        $this->assertSame(['registration', 'catalog', 'storage', 'services', 'outgoing', 'digital', 'reports', 'settings'], array_keys($adminGroups));
+        $this->assertSame(['catalog', 'storage', 'services', 'reports', 'settings'], array_keys($adminGroups));
         $adminSettingsLabels = array_column($adminGroups['settings']['links'], 'label');
         $this->assertNotContains('Master Kategori & Form', $adminSettingsLabels);
         $this->assertNotContains('Unit Pengelola Arsip', $adminSettingsLabels);
         $this->assertNotContains('Izin Dokumen Sensitif', $adminSettingsLabels);
+        $this->assertNotContains('Unit & Izin Sensitif', $adminSettingsLabels);
 
         $this->assertSame([], $navigation->groups($makeRequest($opd), []));
         $this->assertSame([], $navigation->groups($makeRequest($kpb), []));
@@ -110,14 +113,15 @@ class ArchiveBaselineNavigationTest extends TestCase
         $response = $this->actingAs($superadmin)->get(route('elabel.dashboard'));
         $response->assertOk();
 
-        // Sidebar, horizontal topbar, dan mobile bottom-nav semuanya merender grup arsip
+        // Sidebar, horizontal topbar, dan mobile bottom-nav semuanya merender grup arsip V3 (5 kelompok)
         $response->assertSee('Katalog BPKB');
         $response->assertSee('Katalog Sertifikat');
         $response->assertSee('Surat Penyerahan');
-        $response->assertSee('Katalog '.$type->nama);
-        $response->assertSee('Form Builder');
+        $response->assertSee('Katalog Arsip');
+        $response->assertSee('Jenis &amp; Form Builder', false);
         $response->assertSee('Smart Folder Scanner');
         $response->assertSee('Verifikasi OCR BPKB');
+        $response->assertDontSee('Katalog '.$type->nama);
         $response->assertDontSee('Master Kategori &amp; Form', false);
     }
 

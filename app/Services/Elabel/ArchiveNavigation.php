@@ -2,21 +2,19 @@
 
 namespace App\Services\Elabel;
 
-use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use App\Enums\UserRole;
-use App\Models\Elabel\Dynamic\ArchiveBox;
-use App\Models\Elabel\Dynamic\ArchiveItem;
-use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\User;
 use App\Services\Elabel\Dynamic\ArchiveFeatureFlag;
+use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use App\Services\Elabel\Dynamic\ArchiveTypeQuery;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Log;
 
 /**
- * Pembangun navigasi terpusat Modul Manajemen Arsip untuk sidebar,
- * horizontal topbar, dan mobile bottom-nav (satu instance per permintaan).
+ * Pembangun navigasi terpusat Modul Manajemen Arsip (struktur 5 kelompok UX V3)
+ * untuk sidebar Classic, horizontal topbar, dan mobile bottom-nav (satu instance per permintaan).
+ *
+ * Tidak memuat daftar jenis arsip per tampilan menu sehingga jumlah tautan tetap stabil
+ * (maksimum 14 tautan untuk Superadmin dan 13 tautan untuk Admin / Admin Arsip).
  */
 class ArchiveNavigation
 {
@@ -46,23 +44,22 @@ class ArchiveNavigation
             return [];
         }
 
-        $context = $this->resolveContext($request, $data, $user, $unitId, $abilities);
-        $memoKey = spl_object_id($request).':'.$context['user']->id.':'.($context['unit_id'] ?? 'none').':'.($context['type_id'] ?? 0).':'.(int) $context['feature_enabled'];
+        $context = $this->resolveContext($request, $user, $unitId);
+        $memoKey = spl_object_id($request).':'.$context['user']->id.':'.($context['unit_id'] ?? 'none').':'.(int) $context['feature_enabled'];
 
         if (isset($this->memoizedGroups[$memoKey])) {
             return $this->memoizedGroups[$memoKey];
         }
 
-        $dynamicTypes = $this->loadDynamicTypes($context['user'], $context['unit_id']);
+        if (! $context['feature_enabled']) {
+            return $this->memoizedGroups[$memoKey] = [];
+        }
 
         $candidates = [
-            'registration' => $this->registrationGroup($request, $context),
-            'catalog' => $this->catalogGroup($request, $context, $dynamicTypes),
-            'storage' => $this->storageGroup($request, $context, $dynamicTypes),
-            'services' => $this->servicesGroup($request, $context),
-            'outgoing' => $this->outgoingGroup($request, $context),
-            'digital' => $this->digitalGroup($request, $context),
-            'reports' => $this->reportsGroup($request, $context),
+            'catalog' => $this->catalogAndRegistrationGroup($request, $context),
+            'storage' => $this->storageGroup($request, $context),
+            'services' => $this->servicesGroup($request),
+            'reports' => $this->reportsAndRetentionGroup($request, $context),
             'settings' => $this->settingsGroup($request, $context),
         ];
 
@@ -93,301 +90,207 @@ class ArchiveNavigation
     }
 
     /**
-     * Resolusi konteks navigasi dari request, view data, unit aktif, dan kemampuan.
+     * Resolusi konteks navigasi dari request, pengguna, dan unit aktif.
      *
-     * @param  array<string, mixed>  $data
-     * @param  array<string, bool>  $abilities
-     * @return array<string, mixed>
+     * @return array{user: User, unit_id: int|null, is_superadmin: bool, feature_enabled: bool}
      */
-    private function resolveContext(Request $request, array $data, User $user, ?int $unitId, array $abilities): array
+    private function resolveContext(Request $request, User $user, ?int $unitId): array
     {
-        $typeId = $request->integer('type_id');
-        if (($data['item'] ?? null) instanceof ArchiveItem) {
-            $typeId = (int) $data['item']->archive_type_id;
-        } elseif (($data['box'] ?? null) instanceof ArchiveBox) {
-            $typeId = (int) $data['box']->archive_type_id;
-        } elseif (($data['selectedType'] ?? null) instanceof ArchiveType) {
-            $typeId = (int) $data['selectedType']->id;
-        }
-
-        $isSuperadmin = $user->role === UserRole::SUPERADMIN;
-
         return [
             'user' => $user,
             'unit_id' => $unitId,
-            'type_id' => $typeId > 0 ? $typeId : null,
-            'is_superadmin' => $isSuperadmin,
-            'can_manage_types' => (bool) ($abilities['manage_types'] ?? $isSuperadmin),
-            'can_access_special' => (bool) ($abilities['access_special'] ?? in_array($user->role, [UserRole::SUPERADMIN, UserRole::ADMIN], true)),
+            'is_superadmin' => $user->role === UserRole::SUPERADMIN,
             'feature_enabled' => $this->features->isEnabled(),
-            'is_review' => $request->routeIs('elabel.bpkb.index') && $request->query('ocr_status') === 'pending',
-            'is_scanner' => $request->routeIs('elabel.bpkb.smart-extractor.*'),
         ];
     }
 
     /**
-     * Muat kategori arsip dinamis dengan fallback aman ke koleksi kosong saat gagal.
-     */
-    private function loadDynamicTypes(User $user, ?int $unitId): Collection
-    {
-        try {
-            return $this->typeQuery->activeForNavigation($user, $unitId);
-        } catch (\Throwable $e) {
-            Log::warning('Gagal memuat jenis arsip dinamis pada ArchiveNavigation; fallback ke menu statis.', [
-                'user_id' => $user->id,
-                'unit_id' => $unitId,
-                'error' => $e->getMessage(),
-            ]);
-
-            return collect();
-        }
-    }
-
-    /**
-     * Kelompok 1: Registrasi Arsip (Menu 01 Tambah Arsip saat fitur aktif).
+     * Kelompok 1: Katalog & Registrasi (maks. 4 tautan).
      *
      * @param  array<string, mixed>  $context
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    protected function registrationGroup(Request $request, array $context): ?array
+    protected function catalogAndRegistrationGroup(Request $request, array $context): array
     {
-        if (! $context['feature_enabled']) {
-            return null;
-        }
+        $unitId = $context['unit_id'];
+        $schema = app(ArchiveSchemaReadiness::class);
 
         $links = [
-            $this->link('Tambah Arsip', 'bi-file-earmark-plus', 'dynamic.register.create', $request->routeIs('elabel.dynamic.register.*')),
-        ];
-
-        $unitId = $context['unit_id'] ?? null;
-        if ($this->features->isBatchUnitEnabled($unitId) && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isBatchReady()) {
-            $links[] = $this->link('Import Massal', 'bi-file-earmark-arrow-up', 'dynamic.imports.index', $request->routeIs('elabel.dynamic.imports.*') || $request->routeIs('elabel.dynamic.batches.*'));
-            $links[] = $this->link('Upload Massal', 'bi-cloud-arrow-up', 'dynamic.uploads.index', $request->routeIs('elabel.dynamic.uploads.*'));
-        }
-
-        return $this->group('Registrasi Arsip', 'bi-plus-square', $links);
-    }
-
-    /**
-     * Kelompok 2: Katalog Dokumen (3 katalog khusus + Seluruh Arsip + Kategori Dinamis).
-     *
-     * @param  array<string, mixed>  $context
-     * @return array<string, mixed>
-     */
-    protected function catalogGroup(Request $request, array $context, Collection $dynamicTypes): array
-    {
-        $links = [];
-
-        if ($context['feature_enabled']) {
-            $links[] = $this->link(
-                'Seluruh Arsip',
+            $this->link(
+                'Katalog Arsip',
                 'bi-collection',
                 'dynamic.catalog.index',
-                ($request->routeIs('elabel.dynamic.catalog.*') && $request->query('digital') !== 'missing' && $context['type_id'] === null)
+                $request->routeIs('elabel.dynamic.catalog.*', 'elabel.dynamic.categories.*', 'elabel.dynamic.exits.*')
+            ),
+            $this->link(
+                'Registrasi & Impor',
+                'bi-file-earmark-plus',
+                'dynamic.register.create',
+                $request->routeIs('elabel.dynamic.register.*', 'elabel.dynamic.imports.*', 'elabel.dynamic.uploads.*', 'elabel.dynamic.batches.*')
+            ),
+        ];
+
+        if ($this->features->isDossierUnitEnabled($unitId) && $schema->isDossierReady()) {
+            $links[] = $this->link(
+                'Berkas Kegiatan',
+                'bi-folder2-open',
+                'dynamic.dossiers.index',
+                $request->routeIs('elabel.dynamic.dossiers.*')
             );
 
-            $unitId = $context['unit_id'];
-            $schema = app(ArchiveSchemaReadiness::class);
-            if ($this->features->isDossierUnitEnabled($unitId) && $schema->isDossierReady()) {
-                $links[] = $this->link('Berkas Kegiatan', 'bi-folder2-open', 'dynamic.dossiers.index', $request->routeIs('elabel.dynamic.dossiers.*'));
-                if ($this->features->isDossierTemplateUnitEnabled($unitId) && $schema->isDossierTemplateReady()) {
-                    $links[] = $this->link('Templat Berkas Kegiatan', 'bi-collection', 'dynamic.dossier-templates.index', $request->routeIs('elabel.dynamic.dossier-templates.*'));
-                }
-            }
-        }
-
-        if ($context['feature_enabled']) {
-            $isUnitCatalog = $request->routeIs('elabel.dynamic.catalog.*');
-            $isMissingDigital = $isUnitCatalog && $request->query('digital') === 'missing';
-            foreach ($dynamicTypes as $type) {
-                $selected = $context['type_id'] === (int) $type->id;
+            if ($this->features->isDossierTemplateUnitEnabled($unitId) && $schema->isDossierTemplateReady()) {
                 $links[] = $this->link(
-                    'Katalog '.$type->nama,
-                    $type->icon ?: 'bi-folder2',
-                    'dynamic.catalog.index',
-                    $isUnitCatalog && ! $isMissingDigital && $selected,
-                    ['type_id' => $type->id]
+                    'Templat Berkas Kegiatan',
+                    'bi-collection',
+                    'dynamic.dossier-templates.index',
+                    $request->routeIs('elabel.dynamic.dossier-templates.*')
                 );
             }
-
-            $links[] = $this->link(
-                'Kategori Dinamis',
-                'bi-tags',
-                'dynamic.categories.index',
-                $request->routeIs('elabel.dynamic.categories.*')
-            );
         }
 
-        return $this->group('Katalog Dokumen', 'bi-folder2-open', $links);
+        return $this->group('Katalog & Registrasi', 'bi-folder2-open', $links);
     }
 
     /**
-     * Kelompok 3: Penyimpanan Fisik (box khusus + struktur ruangan-rak-box-map-label).
+     * Kelompok 2: Penyimpanan Fisik (maks. 3 tautan).
      *
      * @param  array<string, mixed>  $context
      * @return array<string, mixed>
      */
-    protected function storageGroup(Request $request, array $context, Collection $dynamicTypes): array
+    protected function storageGroup(Request $request, array $context): array
     {
-        $links = [];
+        $unitId = $context['unit_id'];
 
-        if ($context['feature_enabled']) {
-            $links[] = $this->link('Manajemen Ruangan', 'bi-door-open', 'dynamic.rooms.index', $request->routeIs('elabel.dynamic.rooms.*'));
-            $links[] = $this->link('Manajemen Rak', 'bi-bookshelf', 'dynamic.racks.index', $request->routeIs('elabel.dynamic.racks.*'));
-            $links[] = $this->link('Box Arsip Unit', 'bi-box-seam', 'dynamic.unit-boxes.index', $request->routeIs('elabel.dynamic.unit-boxes.*'));
-            if ($this->features->isInventoryUnitEnabled($context['unit_id']) && app(ArchiveSchemaReadiness::class)->isInventoryReady()) {
-                $links[] = $this->link('Stock Opname', 'bi-clipboard2-check', 'dynamic.inventories.index', $request->routeIs('elabel.dynamic.inventories.*'));
-            }
-            $links[] = $this->link('Manajemen Map', 'bi-folder', 'dynamic.folders.index', $request->routeIs('elabel.dynamic.folders.*'));
-            $links[] = $this->link('Cetak Label', 'bi-upc', 'dynamic.labels.index', $request->routeIs('elabel.dynamic.labels.*'));
-            $links[] = $this->link('Pemindahan Arsip', 'bi-arrow-left-right', 'dynamic.movements.index', $request->routeIs('elabel.dynamic.movements.*'));
+        $links = [
+            $this->link(
+                'Lokasi & Box',
+                'bi-box-seam',
+                'dynamic.unit-boxes.index',
+                $request->routeIs(
+                    'elabel.dynamic.unit-boxes.*',
+                    'elabel.dynamic.rooms.*',
+                    'elabel.dynamic.racks.*',
+                    'elabel.dynamic.folders.*',
+                    'elabel.dynamic.labels.*'
+                )
+            ),
+            $this->link(
+                'Pemindahan Arsip',
+                'bi-arrow-left-right',
+                'dynamic.movements.index',
+                $request->routeIs('elabel.dynamic.movements.*')
+            ),
+        ];
+
+        if ($this->features->isInventoryUnitEnabled($unitId) && app(ArchiveSchemaReadiness::class)->isInventoryReady()) {
+            $links[] = $this->link(
+                'Stock Opname',
+                'bi-clipboard2-check',
+                'dynamic.inventories.index',
+                $request->routeIs('elabel.dynamic.inventories.*')
+            );
         }
 
         return $this->group('Penyimpanan Fisik', 'bi-box-seam', $links);
     }
 
     /**
-     * Kelompok 4: Layanan Arsip (pinjam & scan BPKB + layanan arsip bidang Menu 15-19).
+     * Kelompok 3: Layanan Arsip (1 tautan).
      *
-     * @param  array<string, mixed>  $context
      * @return array<string, mixed>
      */
-    protected function servicesGroup(Request $request, array $context): array
+    protected function servicesGroup(Request $request): array
     {
-        $links = [];
-
-        if ($context['feature_enabled']) {
-            $svc = $request->routeIs('elabel.dynamic.services.index');
-            $svcPhysical = $request->query('jenis_layanan') === 'pinjam_fisik';
-            $svcApproved = $request->query('status') === 'approved';
-            $svcReturned = $request->query('status') === 'returned';
-
-            $isHistory = $svc && $svcReturned;
-            $isActiveLoans = $svc && ! $isHistory && $svcPhysical && $svcApproved;
-            $isPhysicalLoans = $svc && ! $isHistory && $svcPhysical && ! $svcApproved;
-            $isRequests = $svc && ! $isHistory && ! $isActiveLoans && ! $isPhysicalLoans;
-
-            $links[] = $this->link('Permintaan Dokumen', 'bi-inbox', 'dynamic.services.index', $isRequests);
-            $links[] = $this->link('Peminjaman Fisik', 'bi-box-arrow-right', 'dynamic.services.index', $isPhysicalLoans, ['jenis_layanan' => 'pinjam_fisik']);
-            $links[] = $this->link('Sedang Dipinjam', 'bi-hourglass-split', 'dynamic.services.index', $isActiveLoans, ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved']);
-            $links[] = $this->link('Pengembalian', 'bi-box-arrow-in-left', 'dynamic.returns.index', $request->routeIs('elabel.dynamic.returns.*'));
-            $links[] = $this->link('Riwayat Layanan', 'bi-clock-history', 'dynamic.services.index', $isHistory, ['status' => 'returned']);
-        }
+        $links = [
+            $this->link(
+                'Layanan & Peminjaman',
+                'bi-inbox',
+                'dynamic.services.index',
+                $request->routeIs('elabel.dynamic.services.*', 'elabel.dynamic.returns.*')
+            ),
+        ];
 
         return $this->group('Layanan Arsip', 'bi-arrow-left-right', $links);
     }
 
     /**
-     * Kelompok 5: Arsip Keluar (Menu 20-21 + BPKB Keluar).
+     * Kelompok 4: Laporan & Retensi (maks. 3 tautan).
+     * Menu Retensi (JRA) mengikuti sakelar retensi secara mandiri, termasuk saat laporan lanjutan mati.
      *
      * @param  array<string, mixed>  $context
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    protected function outgoingGroup(Request $request, array $context): ?array
+    protected function reportsAndRetentionGroup(Request $request, array $context): array
     {
+        $unitId = $context['unit_id'];
+        $schema = app(ArchiveSchemaReadiness::class);
         $links = [];
 
-        if ($context['feature_enabled']) {
-            $isExits = $request->routeIs('elabel.dynamic.exits.*');
-            $isOpen = $request->query('state') === 'open';
-            $links[] = $this->link('Dokumen Keluar', 'bi-box-arrow-up-right', 'dynamic.exits.index', $isExits && ! $isOpen);
-            $links[] = $this->link('Pemulihan Arsip', 'bi-arrow-counterclockwise', 'dynamic.exits.index', $isExits && $isOpen, ['state' => 'open']);
-        }
-
-        if (empty($links)) {
-            return null;
-        }
-
-        return $this->group('Arsip Keluar', 'bi-box-arrow-up-right', $links);
-    }
-
-    /**
-     * Kelompok 6: Digitalisasi.
-     *
-     * @param  array<string, mixed>  $context
-     * @return array<string, mixed>|null
-     */
-    protected function digitalGroup(Request $request, array $context): ?array
-    {
-        $links = [];
-
-        if ($context['feature_enabled']) {
+        if ($this->features->isReportsUnitEnabled($unitId) && $schema->isOperationalReady()) {
             $links[] = $this->link(
-                'Belum Digitalisasi',
-                'bi-file-earmark-excel',
-                'dynamic.catalog.index',
-                $request->routeIs('elabel.dynamic.catalog.*') && $request->query('digital') === 'missing',
-                ['digital' => 'missing']
+                'Laporan Arsip',
+                'bi-file-earmark-bar-graph',
+                'dynamic.reports.items',
+                $request->routeIs(
+                    'elabel.dynamic.reports.items*',
+                    'elabel.dynamic.reports.storage*',
+                    'elabel.dynamic.reports.loans*'
+                )
             );
         }
 
-        if (empty($links)) {
-            return null;
-        }
-
-        return $this->group('Digitalisasi', 'bi-upc-scan', $links);
-    }
-
-    /**
-     * Kelompok 7: Laporan (Menu 28 Riwayat Aktivitas saat fitur aktif; Menu 25-27 masuk A7).
-     *
-     * @param  array<string, mixed>  $context
-     * @return array<string, mixed>|null
-     */
-    protected function reportsGroup(Request $request, array $context): ?array
-    {
-        if (! $context['feature_enabled']) {
-            return null;
-        }
-
-        $links = [];
-        $unitId = $context['unit_id'] ?? null;
-        if ($this->features->isReportsUnitEnabled($unitId) && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isOperationalReady()) {
-            $links[] = $this->link('Rekapitulasi Arsip', 'bi-file-earmark-bar-graph', 'dynamic.reports.items', $request->routeIs('elabel.dynamic.reports.items*', 'elabel.dynamic.retention-reviews.*'));
-            $links[] = $this->link('Laporan Penyimpanan', 'bi-boxes', 'dynamic.reports.storage', $request->routeIs('elabel.dynamic.reports.storage*'));
-            $links[] = $this->link('Laporan Peminjaman', 'bi-journal-check', 'dynamic.reports.loans', $request->routeIs('elabel.dynamic.reports.loans*'));
-        }
-
-        $links[] = $this->link('Riwayat Aktivitas', 'bi-activity', 'dynamic.reports.activity', $request->routeIs('elabel.dynamic.reports.activity'));
-
-        return $this->group('Laporan', 'bi-bar-chart-line', $links);
-    }
-
-    /**
-     * Kelompok 8: Pengaturan Arsip.
-     *
-     * @param  array<string, mixed>  $context
-     * @return array<string, mixed>|null
-     */
-    protected function settingsGroup(Request $request, array $context): ?array
-    {
-        $links = [];
-
-        if ($context['is_superadmin'] && $context['feature_enabled']) {
+        if ($this->features->isRetentionUnitEnabled($unitId) && $schema->isRetentionReady()) {
             $links[] = $this->link(
-                'Unit Pengelola Arsip',
+                'Retensi (JRA)',
+                'bi-calendar-check',
+                'dynamic.retention-reviews.index',
+                $request->routeIs('elabel.dynamic.retention-reviews.*', 'elabel.dynamic.retention-rules.*')
+            );
+        }
+
+        $links[] = $this->link(
+            'Riwayat Aktivitas',
+            'bi-activity',
+            'dynamic.reports.activity',
+            $request->routeIs('elabel.dynamic.reports.activity')
+        );
+
+        return $this->group('Laporan & Retensi', 'bi-bar-chart-line', $links);
+    }
+
+    /**
+     * Kelompok 5: Pengaturan Arsip (3 tautan Superadmin, 2 tautan Admin / Admin Arsip).
+     *
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    protected function settingsGroup(Request $request, array $context): array
+    {
+        $links = [
+            $this->link(
+                'Jenis & Form Builder',
+                'bi-sliders2-vertical',
+                'dynamic.forms.index',
+                $request->routeIs('elabel.dynamic.forms.*')
+            ),
+            $this->link(
+                'Konfigurasi Penyimpanan',
+                'bi-hdd-stack',
+                'dynamic.storage-settings.index',
+                $request->routeIs('elabel.dynamic.storage-settings.*')
+            ),
+        ];
+
+        if ($context['is_superadmin']) {
+            $links[] = $this->link(
+                'Unit & Izin Sensitif',
                 'bi-diagram-3',
                 'dynamic.units.index',
-                $request->routeIs('elabel.dynamic.units.*')
-            );
-            $links[] = $this->link(
-                'Izin Dokumen Sensitif',
-                'bi-shield-lock',
-                'dynamic.sensitive-grants.index',
-                $request->routeIs('elabel.dynamic.sensitive-grants.*')
+                $request->routeIs('elabel.dynamic.units.*', 'elabel.dynamic.sensitive-grants.*')
             );
         }
 
-        if ($context['feature_enabled']) {
-            $links[] = $this->link('Form Builder', 'bi-sliders2-vertical', 'dynamic.forms.index', $request->routeIs('elabel.dynamic.forms.*', 'elabel.dynamic.retention-rules.*'));
-            $links[] = $this->link('Konfigurasi Penyimpanan', 'bi-hdd-stack', 'dynamic.storage-settings.index', $request->routeIs('elabel.dynamic.storage-settings.*'));
-        }
-
-        if (empty($links)) {
-            return null;
-        }
-
-        return $this->group('Pengaturan', 'bi-sliders', $links);
+        return $this->group('Pengaturan Arsip', 'bi-sliders', $links);
     }
 
     /**
