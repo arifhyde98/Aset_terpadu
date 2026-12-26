@@ -10,6 +10,7 @@ use App\Http\Requests\Elabel\Dynamic\UploadArchiveVersionRequest;
 use App\Models\Elabel\Dynamic\ArchiveAttachment;
 use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveItem;
+use App\Models\Elabel\Dynamic\ArchiveItemGrant;
 use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\Opd;
@@ -92,6 +93,43 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         $dossierEnabled = $this->features->isDossierUnitEnabled((int) $unit->id)
             && $this->schemaReadiness->isDossierReady();
 
+        // Hitung metadata tampilan & hak edit sekali per halaman secara berkelompok (O(1) kueri)
+        // untuk mencegah N+1 pada baris desktop maupun kartu seluler.
+        $isMissingView = ($filters['digital'] ?? null) === 'missing';
+        $collection = $items->getCollection();
+        $sensitiveIds = $isMissingView
+            ? $collection->filter(static fn (ArchiveItem $it): bool => $it->isSensitive())->pluck('id')->all()
+            : [];
+
+        $grantedEditIds = [];
+        if (! empty($sensitiveIds)) {
+            $grantedEditIds = ArchiveItemGrant::query()
+                ->whereIn('archive_item_id', $sensitiveIds)
+                ->where('user_id', $request->user()->id)
+                ->where('ability', 'edit')
+                ->active()
+                ->pluck('archive_item_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->flip()
+                ->all();
+        }
+
+        $itemViewMeta = [];
+        foreach ($collection as $it) {
+            $quickState = $this->catalog->quickScanState($it);
+            $canEdit = $it->isSensitive()
+                ? isset($grantedEditIds[(int) $it->id])
+                : true;
+
+            $itemViewMeta[$it->id] = [
+                'digital_condition' => $this->catalog->digitalCondition($it),
+                'lifecycle_meta' => $this->catalog->lifecycleMeta($it),
+                'location_label' => $this->catalog->locationLabel($it),
+                'quick_scan_state' => $quickState,
+                'can_quick_scan' => $isMissingView && $quickState === 'eligible' && $canEdit,
+            ];
+        }
+
         return view('elabel.dynamic.catalog.index', [
             'unit' => $unit,
             'items' => $items,
@@ -99,6 +137,7 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             'filters' => $filters,
             'catalogQuery' => $this->catalog,
             'dossierEnabled' => $dossierEnabled,
+            'itemViewMeta' => $itemViewMeta,
         ]);
     }
 

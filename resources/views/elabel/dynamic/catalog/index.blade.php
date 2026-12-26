@@ -89,13 +89,12 @@
                 <tbody>
                     @forelse($items as $item)
                         @php
-                            $cond = $catalogQuery->digitalCondition($item);
-                            $lifecycleMeta = $catalogQuery->lifecycleMeta($item);
-                            $locationLabel = $catalogQuery->locationLabel($item);
-                            $quickScanState = $catalogQuery->quickScanState($item);
-                            $canQuickScan = ($filters['digital'] ?? null) === 'missing'
-                                && $quickScanState === 'eligible'
-                                && auth()->user()?->can('edit', $item);
+                            $meta = $itemViewMeta[$item->id];
+                            $cond = $meta['digital_condition'];
+                            $lifecycleMeta = $meta['lifecycle_meta'];
+                            $locationLabel = $meta['location_label'];
+                            $quickScanState = $meta['quick_scan_state'];
+                            $canQuickScan = $meta['can_quick_scan'];
                             $detailParams = array_filter(array_merge($filters, [
                                 'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
                             ]), static fn ($v) => $v !== null && $v !== '');
@@ -153,18 +152,17 @@
 
         <div class="d-lg-none p-3 d-flex flex-column gap-2" data-mobile-list="catalog">
             @forelse($items as $item)
-                    @php
-                        $cond = $catalogQuery->digitalCondition($item);
-                        $lifecycleMeta = $catalogQuery->lifecycleMeta($item);
-                        $locationLabel = $catalogQuery->locationLabel($item);
-                        $quickScanState = $catalogQuery->quickScanState($item);
-                        $canQuickScanMobile = ($filters['digital'] ?? null) === 'missing'
-                            && $quickScanState === 'eligible'
-                            && auth()->user()?->can('edit', $item);
-                        $detailParams = array_filter(array_merge($filters, [
-                            'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
-                        ]), static fn ($v) => $v !== null && $v !== '');
-                    @endphp
+                @php
+                    $meta = $itemViewMeta[$item->id];
+                    $cond = $meta['digital_condition'];
+                    $lifecycleMeta = $meta['lifecycle_meta'];
+                    $locationLabel = $meta['location_label'];
+                    $quickScanState = $meta['quick_scan_state'];
+                    $canQuickScanMobile = $meta['can_quick_scan'];
+                    $detailParams = array_filter(array_merge($filters, [
+                        'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
+                    ]), static fn ($v) => $v !== null && $v !== '');
+                @endphp
                 <div class="arsip-card-item small" data-catalog-row="{{ $item->id }}" tabindex="-1">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                         <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $item->register_no ?: '-' }}</span>
