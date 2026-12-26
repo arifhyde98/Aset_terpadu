@@ -276,6 +276,7 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
         searchField: ['register_no', 'nomor_dokumen', 'nama_dokumen'],
         create: false,
         maxOptions: null,
+        refreshThrottle: 0,
         loadThrottle: 300,
         preload: 'focus',
         allowEmptyOption: true,

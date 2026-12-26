@@ -129,10 +129,20 @@ class MockTomSelectV241 {
         }, delay);
     }
 
-    // Meniru _onInput() Tom Select v2.4.1 persis
+    // Tom Select 2.4.1 menunda input nonkosong 300 ms kecuali refreshThrottle diatur.
     simulateType(value) {
         this.lastValue = value;
         this.control_input.value = value;
+        clearTimeout(this._refreshTimer);
+        const delay = this.settings.refreshThrottle ?? 300;
+        if (value && delay > 0) {
+            this._refreshTimer = setTimeout(() => this.refreshQuery(value), delay);
+            return;
+        }
+        this.refreshQuery(value);
+    }
+
+    refreshQuery(value) {
         if (this.settings.shouldLoad.call(this, value)) {
             this.load(value);
         }
@@ -147,6 +157,17 @@ class MockTomSelectV241 {
         if (typeof this.settings.onChange === 'function') {
             this.settings.onChange.call(this, String(val));
         }
+    }
+
+    // Meniru tombol Enter pada dropdown Tom Select: hanya memilih opsi pertama yang aktif/terlihat
+    simulateEnter() {
+        const visible = this.getVisibleOptions();
+        if (visible.length > 0) {
+            const first = visible[0];
+            this.selectOption(first[this.settings.valueField]);
+            return true;
+        }
+        return false;
     }
 }
 
@@ -272,7 +293,7 @@ async function runContextSuite(contextName, valueField) {
         console,
     });
 
-    const scriptSrc = fs.readFileSync('/tmp/sipat_ux_v2/resources/js/arsip-remote-select.js', 'utf8');
+    const scriptSrc = fs.readFileSync(new URL('../../resources/js/arsip-remote-select.js', import.meta.url), 'utf8');
     vm.runInContext(scriptSrc, ctx);
 
     const selectEl = createElement('select');
@@ -291,15 +312,30 @@ async function runContextSuite(contextName, valueField) {
 
     // 1. Skenario F02-R1: alpha -> beta -> alpha
     ts.simulateType('alpha');
-    await wait(360);
+    await wait((ts.settings.refreshThrottle ?? 300) + 360);
     let vis = ts.getVisibleOptions();
     assert.equal(vis.length, 20, `[${contextName}] alpha page 1 harus 20 hasil`);
     assert.ok(vis.every((o) => o.nama_dokumen.includes('alpha')));
 
+    const beforeBeta = requests.length;
+    const prevValueBeforeBeta = ts.getValue();
     ts.simulateType('beta');
+    assert.equal(requests.length, beforeBeta, 'Permintaan server masih harus menunggu debounce');
     // Segera setelah mengetik beta, opsi alpha tidak boleh lagi terlihat/dapat dipilih
     assert.equal(ts.getVisibleOptions().length, 0, `[${contextName}] opsi alpha harus langsung dibersihkan saat mengetik beta`);
-    await wait(360);
+    await wait(95);
+    assert.equal(requests.length, beforeBeta, `[${contextName}] pada 95 ms permintaan masih menunggu debounce 300 ms`);
+    assert.equal(ts.simulateEnter(), false, `[${contextName}] Enter cepat 95 ms tidak boleh memilih opsi lama`);
+    assert.equal(ts.getValue(), prevValueBeforeBeta, `[${contextName}] nilai sebelumnya harus tetap utuh pada 95 ms`);
+    await wait(55); // total 150 ms
+    assert.equal(requests.length, beforeBeta, `[${contextName}] pada 150 ms permintaan masih menunggu debounce 300 ms`);
+    assert.equal(ts.simulateEnter(), false, `[${contextName}] Enter cepat 150 ms tidak boleh memilih opsi lama`);
+    assert.equal(ts.getValue(), prevValueBeforeBeta, `[${contextName}] nilai sebelumnya harus tetap utuh pada 150 ms`);
+    await wait(100); // total 250 ms
+    assert.equal(requests.length, beforeBeta, `[${contextName}] pada 250 ms permintaan masih menunggu debounce 300 ms`);
+    assert.equal(ts.simulateEnter(), false, `[${contextName}] Enter cepat 250 ms tidak boleh memilih opsi lama`);
+    assert.equal(ts.getValue(), prevValueBeforeBeta, `[${contextName}] nilai sebelumnya harus tetap utuh pada 250 ms`);
+    await wait(110); // total 360 ms -> melewati debounce 300 ms
     vis = ts.getVisibleOptions();
     assert.equal(vis.length, 3, `[${contextName}] beta harus 3 hasil`);
     assert.ok(vis.every((o) => o.nama_dokumen.includes('beta')));
@@ -328,8 +364,17 @@ async function runContextSuite(contextName, valueField) {
     assert.equal(vis.length, 45, `[${contextName}] setelah page 3 harus 45 hasil alpha`);
     const item41 = vis.find((o) => o.register_no === 'REG-ALPHA-0041');
     assert.ok(item41, `[${contextName}] hasil ke-41 REG-ALPHA-0041 harus tersedia`);
-    ts.selectOption(valueField === 'register_no' ? item41.register_no : item41.id);
-    assert.equal(ts.getValue(), valueField === 'register_no' ? 'REG-ALPHA-0041' : '41');
+    const chosen41 = valueField === 'register_no' ? item41.register_no : item41.id;
+    ts.selectOption(chosen41);
+    assert.equal(ts.getValue(), chosen41);
+
+    // Pastikan Enter cepat saat mengetik ulang 'beta' TIDAK menimpa pilihan sah yang sudah ditetapkan (terutama unggah massal)
+    ts.simulateType('beta');
+    await wait(95);
+    assert.equal(ts.simulateEnter(), false, `[${contextName}] Enter cepat 95 ms tidak boleh mengganti pilihan sah dengan hasil lama`);
+    assert.equal(ts.getValue(), chosen41, `[${contextName}] pilihan sah (${chosen41}) harus tetap dipertahankan`);
+    await wait(265);
+    assert.equal(ts.getValue(), chosen41, `[${contextName}] pilihan sah tetap utuh setelah hasil beta masuk`);
 
     // 3. Skenario alpha -> kosong -> alpha
     ts.simulateType('');
@@ -391,4 +436,4 @@ await runContextSuite('service', 'id');
 await runContextSuite('movement', 'id');
 await runContextSuite('upload', 'register_no');
 
-console.log('ALL F02-R1 REMOTE SELECT TESTS PASSED (service, movement, upload)!');
+console.log('ALL F02-R1 & F02-R2 REMOTE SELECT TESTS PASSED (service, movement, upload)!');
