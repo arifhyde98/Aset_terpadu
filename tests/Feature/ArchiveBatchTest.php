@@ -891,4 +891,28 @@ class ArchiveBatchTest extends TestCase
             ->getContent();
         $this->assertStringNotContainsString(route('elabel.dynamic.batches.retry', $batchId), $html);
     }
+
+    public function test_database_export_uses_dedicated_queue_and_finishes_with_the_worker(): void
+    {
+        $ctx = $this->seedBatchContext();
+        config(['queue.default' => 'database']);
+        $id = $this->actingAs($ctx['officerA'])->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.exports.store'), [
+                'format' => 'csv',
+                'idempotency_key' => 'queued-catalog-01',
+            ])->assertCreated()->json('data.id');
+
+        $this->assertDatabaseHas('jobs', ['queue' => ProcessArchiveExportJob::QUEUE]);
+        $this->artisan('queue:work', [
+            'connection' => 'database',
+            '--once' => true,
+            '--queue' => ProcessArchiveExportJob::QUEUE,
+            '--sleep' => 0,
+        ])->assertSuccessful();
+
+        $batch = ArchiveBatch::findOrFail($id);
+        $this->assertSame(ArchiveBatch::STATE_COMPLETED, $batch->state);
+        Storage::disk('local')->assertExists($batch->result_path);
+        $this->assertDatabaseMissing('jobs', ['queue' => ProcessArchiveExportJob::QUEUE]);
+    }
 }

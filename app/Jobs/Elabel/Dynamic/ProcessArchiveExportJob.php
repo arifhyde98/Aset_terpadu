@@ -16,7 +16,14 @@ class ProcessArchiveExportJob implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public function __construct(public int $batchId) {}
+    public const QUEUE = 'arsip-exports';
+
+    public function __construct(public int $batchId)
+    {
+        if (config('queue.default') === 'database') {
+            $this->onQueue(self::QUEUE);
+        }
+    }
 
     public function handle(ArchiveExportService $service): void
     {
