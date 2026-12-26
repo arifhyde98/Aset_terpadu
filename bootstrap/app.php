@@ -42,7 +42,6 @@ return Application::configure(basePath: dirname(__DIR__))
         );
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
-            'sso'  => \App\Http\Middleware\SsoAuthenticate::class,
             'archive.feature' => \App\Http\Middleware\EnsureArchiveFeatureEnabled::class,
             'archive.schema' => \App\Http\Middleware\EnsureArchiveSchemaReady::class,
             'archive.unit' => \App\Http\Middleware\ResolveArchiveUnit::class,
