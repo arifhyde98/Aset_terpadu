@@ -81,16 +81,56 @@ class ArchiveCatalogQuery
     }
 
     /**
-     * Predikat bersama untuk dokumen belum digitalisasi (digunakan oleh Katalog & Dashboard).
+     * Predikat bersama untuk dokumen belum digitalisasi (digunakan oleh Katalog, CSV, & Dashboard).
+     * Mengecualikan arsip berstatus keluar sambil mempertahankan arsip aktif dan inaktif.
      */
     public function applyMissingDigitalScope(Builder $query): Builder
     {
-        return $query->whereIn('medium', ['fisik', 'keduanya'])
+        return $query
+            ->where(function (Builder $q): void {
+                $q->whereNull('lifecycle')
+                    ->orWhere('lifecycle', '!=', 'keluar');
+            })
+            ->whereIn('medium', ['fisik', 'keduanya'])
             ->where(function (Builder $q): void {
                 $q->whereDoesntHave('primaryVersions')
                     ->orWhereNull('file_scan_pdf')
                     ->orWhere('file_scan_pdf', '');
             });
+    }
+
+    /**
+     * Pemetaan tunggal label lokasi fisik/elektronik untuk desktop, seluler, dan detail.
+     */
+    public function locationLabel(ArchiveItem $item): string
+    {
+        if (($item->lifecycle ?? 'aktif') === 'keluar') {
+            return 'Keluar dari penyimpanan';
+        }
+
+        if ($item->box?->nomor_box) {
+            return $item->box->nomor_box;
+        }
+
+        if ($item->medium === 'elektronik') {
+            return 'Elektronik';
+        }
+
+        return 'Lokasi belum tercatat';
+    }
+
+    /**
+     * Pemetaan tunggal status siklus hidup dokumen untuk tampilan desktop dan seluler.
+     *
+     * @return array{label: string, badge: string}
+     */
+    public function lifecycleMeta(ArchiveItem $item): array
+    {
+        return match ($item->lifecycle ?? 'aktif') {
+            'keluar' => ['label' => 'Keluar', 'badge' => 'bg-danger-subtle text-danger-emphasis'],
+            'inaktif' => ['label' => 'Inaktif', 'badge' => 'bg-secondary-subtle text-secondary-emphasis'],
+            default => ['label' => 'Aktif', 'badge' => 'bg-primary-subtle text-primary-emphasis'],
+        };
     }
 
     /**

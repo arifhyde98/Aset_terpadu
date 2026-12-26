@@ -2,13 +2,32 @@
 
 @section('content')
 <div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="mb-4">
+    <div class="mb-3">
         <h4 class="fw-bold text-navy mb-1">
             <i class="bi bi-box-arrow-up-right me-2 text-primary" aria-hidden="true"></i>
             {{ $state === 'open' ? 'Pemulihan Arsip Keluar' : 'Dokumen Keluar' }}
         </h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> (Berkas dan riwayat tetap tersimpan).</p>
     </div>
+
+    <nav aria-label="Filter riwayat arsip keluar" class="mb-3">
+        <ul class="nav nav-pills gap-2">
+            <li class="nav-item">
+                <a class="nav-link py-1 px-3 small {{ $state === 'open' ? 'active' : 'bg-body border text-body' }}"
+                   href="{{ route('elabel.dynamic.exits.index', ['state' => 'open']) }}"
+                   @if($state === 'open') aria-current="page" @endif>
+                    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Masih keluar
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link py-1 px-3 small {{ $state !== 'open' ? 'active' : 'bg-body border text-body' }}"
+                   href="{{ route('elabel.dynamic.exits.index') }}"
+                   @if($state !== 'open') aria-current="page" @endif>
+                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Semua riwayat
+                </a>
+            </li>
+        </ul>
+    </nav>
 
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden" data-responsive-list="exits">
         <div class="d-none d-lg-flex align-items-center bg-light border-bottom px-3 py-2 small fw-semibold text-secondary">

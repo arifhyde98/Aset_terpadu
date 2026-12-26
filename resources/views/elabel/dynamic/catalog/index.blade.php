@@ -91,7 +91,7 @@
                         <th class="ps-3">Nomor Register</th>
                         <th>Nomor &amp; Nama Dokumen</th>
                         <th>Jenis</th>
-                        <th>Bentuk</th>
+                        <th>Bentuk &amp; Status</th>
                         <th>Kondisi Digital</th>
                         <th>Lokasi</th>
                         <th class="text-end pe-3">Detail</th>
@@ -101,18 +101,25 @@
                     @forelse($items as $item)
                         @php
                             $cond = $catalogQuery->digitalCondition($item);
+                            $lifecycleMeta = $catalogQuery->lifecycleMeta($item);
+                            $locationLabel = $catalogQuery->locationLabel($item);
                             $detailParams = array_filter(array_merge($filters, [
                                 'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
                             ]), static fn ($v) => $v !== null && $v !== '');
                         @endphp
-                        <tr id="catalog-item-{{ $item->id }}">
+                        <tr id="catalog-item-{{ $item->id }}" tabindex="-1">
                             <td class="ps-3 font-monospace small fw-semibold arsip-break-anywhere">{{ $item->register_no ?: '-' }}</td>
                             <td class="arsip-break-anywhere">
                                 <div class="fw-semibold text-navy">{{ $item->nama_dokumen }}</div>
                                 <small class="text-secondary">{{ $item->nomor_dokumen }} @if($item->tahun_dokumen) · {{ $item->tahun_dokumen }} @endif</small>
                             </td>
                             <td>{{ $item->archiveType?->nama ?? '-' }}</td>
-                            <td><span class="badge bg-light text-dark border">{{ ucfirst($item->medium) }}</span></td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <span class="badge bg-light text-dark border">{{ $item->medium === 'keduanya' ? 'Fisik & Digital' : ucfirst($item->medium) }}</span>
+                                    <span class="badge {{ $lifecycleMeta['badge'] }}">{{ $lifecycleMeta['label'] }}</span>
+                                </div>
+                            </td>
                             <td>
                                 @if($cond === 'lengkap')
                                     <span class="badge bg-success-subtle text-success-emphasis">Lengkap</span>
@@ -122,7 +129,9 @@
                                     <span class="badge bg-warning-subtle text-warning-emphasis">Belum Dipindai</span>
                                 @endif
                             </td>
-                            <td class="small font-monospace">{{ $item->box?->nomor_box ?? 'Digital' }}</td>
+                            <td class="small {{ ($item->lifecycle ?? 'aktif') === 'keluar' ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : 'text-secondary') }}">
+                                {{ $locationLabel }}
+                            </td>
                             <td class="text-end pe-3">
                                 <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-sm btn-outline-primary">Buka</a>
                             </td>
@@ -138,11 +147,13 @@
             @forelse($items as $item)
                 @php
                     $cond = $catalogQuery->digitalCondition($item);
+                    $lifecycleMeta = $catalogQuery->lifecycleMeta($item);
+                    $locationLabel = $catalogQuery->locationLabel($item);
                     $detailParams = array_filter(array_merge($filters, [
                         'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
                     ]), static fn ($v) => $v !== null && $v !== '');
                 @endphp
-                <div class="arsip-card-item small" data-catalog-row="{{ $item->id }}">
+                <div class="arsip-card-item small" data-catalog-row="{{ $item->id }}" tabindex="-1">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                         <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $item->register_no ?: '-' }}</span>
                         @if($cond === 'lengkap')
@@ -158,8 +169,11 @@
                         {{ $item->nomor_dokumen }}@if($item->tahun_dokumen) · {{ $item->tahun_dokumen }}@endif · {{ $item->archiveType?->nama ?? '-' }}
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2 text-secondary">
-                        <span class="badge bg-light text-dark border">{{ ucfirst($item->medium) }}</span>
-                        <span class="font-monospace"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>{{ $item->box?->nomor_box ?? 'Digital' }}</span>
+                        <span class="badge bg-light text-dark border">{{ $item->medium === 'keduanya' ? 'Fisik & Digital' : ucfirst($item->medium) }}</span>
+                        <span class="badge {{ $lifecycleMeta['badge'] }}">{{ $lifecycleMeta['label'] }}</span>
+                        <span class="{{ ($item->lifecycle ?? 'aktif') === 'keluar' ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : '') }}">
+                            <i class="bi bi-box-seam me-1" aria-hidden="true"></i>{{ $locationLabel }}
+                        </span>
                     </div>
                     <div class="d-grid">
                         <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-outline-primary btn-sm arsip-touch-btn">Buka Detail</a>
@@ -175,4 +189,25 @@
         @endif
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const focusReturnedCatalogRow = function () {
+        const match = window.location.hash.match(/^#catalog-item-(\d+)$/);
+        if (!match) return;
+        const itemId = match[1];
+        const desktopRow = document.getElementById('catalog-item-' + itemId);
+        const mobileCard = document.querySelector('[data-catalog-row="' + itemId + '"]');
+        const target = (desktopRow && desktopRow.offsetParent !== null) ? desktopRow : mobileCard;
+        if (!target) return;
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (typeof target.focus === 'function') {
+            target.focus({ preventScroll: true });
+        }
+    };
+
+    focusReturnedCatalogRow();
+    window.addEventListener('hashchange', focusReturnedCatalogRow);
+});
+</script>
 @endsection

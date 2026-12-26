@@ -309,6 +309,7 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             'unit' => $unit,
             'item' => $item,
             'digitalCondition' => $this->catalog->digitalCondition($item),
+            'locationLabel' => $this->catalog->locationLabel($item),
             'schemaFields' => $item->typeVersion?->schema_fields ?? ($item->archiveType?->schema_fields ?? []),
             'unitMembers' => $unitMembers,
             'activeGrantsByUser' => $activeGrantsByUser,

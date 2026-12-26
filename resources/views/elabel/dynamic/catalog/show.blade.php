@@ -23,6 +23,11 @@
                         </a>
                     @endcan
                 @endif
+                @can('edit', $item)
+                    <a href="#form-exit-arsip" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan Arsip
+                    </a>
+                @endcan
             @endif
             <a href="{{ $backToCatalogUrl ?? route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Kembali ke Katalog</a>
         </div>
@@ -36,7 +41,9 @@
                     <dt class="col-sm-4 text-secondary">Jenis Arsip</dt>
                     <dd class="col-sm-8">{{ $item->archiveType?->nama ?? '-' }}</dd>
                     <dt class="col-sm-4 text-secondary">Box / Map</dt>
-                    <dd class="col-sm-8 font-monospace">{{ $item->box?->nomor_box ?? 'Elektronik' }} @if($item->folder) / {{ $item->folder->kode }} @endif</dd>
+                    <dd class="col-sm-8 {{ ($item->lifecycle ?? 'aktif') === 'keluar' ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : '') }}">
+                        {{ $locationLabel ?? ($item->box?->nomor_box ?? ($item->medium === 'elektronik' ? 'Elektronik' : 'Lokasi belum tercatat')) }}@if(($item->lifecycle ?? 'aktif') !== 'keluar' && $item->folder) / {{ $item->folder->kode }} @endif
+                    </dd>
                     <dt class="col-sm-4 text-secondary">Kondisi Digital</dt>
                     <dd class="col-sm-8">{{ strtoupper(str_replace('_', ' ', $digitalCondition)) }}</dd>
                     @foreach(($item->metadata ?? []) as $k => $v)
@@ -107,7 +114,7 @@
             </div>
 
             @if(($item->lifecycle ?? 'aktif') !== 'keluar')
-            <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+            <div id="form-exit-arsip" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
                 <h6 class="fw-bold text-danger mb-2">Keluarkan Arsip dari Katalog Aktif</h6>
                 <p class="small text-secondary mb-2">Arsip keluar melepas slot box fisik tanpa menghapus riwayat atau berkas digitalnya.</p>
                 <form method="POST" action="{{ route('elabel.dynamic.items.exit', $item) }}">

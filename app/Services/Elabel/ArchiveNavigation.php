@@ -198,13 +198,14 @@ class ArchiveNavigation
 
         if ($context['feature_enabled']) {
             $isUnitCatalog = $request->routeIs('elabel.dynamic.catalog.*');
+            $isMissingDigital = $isUnitCatalog && $request->query('digital') === 'missing';
             foreach ($dynamicTypes as $type) {
                 $selected = $context['type_id'] === (int) $type->id;
                 $links[] = $this->link(
                     'Katalog '.$type->nama,
                     $type->icon ?: 'bi-folder2',
                     'dynamic.catalog.index',
-                    $isUnitCatalog && $selected,
+                    $isUnitCatalog && ! $isMissingDigital && $selected,
                     ['type_id' => $type->id]
                 );
             }
@@ -315,7 +316,7 @@ class ArchiveNavigation
                 'Belum Digitalisasi',
                 'bi-file-earmark-excel',
                 'dynamic.catalog.index',
-                $request->routeIs('elabel.dynamic.catalog.index') && $request->query('digital') === 'missing',
+                $request->routeIs('elabel.dynamic.catalog.*') && $request->query('digital') === 'missing',
                 ['digital' => 'missing']
             );
         }
