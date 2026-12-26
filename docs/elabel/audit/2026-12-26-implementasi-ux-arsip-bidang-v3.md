@@ -127,4 +127,29 @@ Verifikasi browser dilakukan dengan **Google Chrome headless** terhadap server P
 
 ## 9. Commit Kandidat Akhir untuk Audit Codex
 
-Lihat `git rev-parse HEAD` pada cabang `dev/hydrogen-ux-arsip-bidang-v3` di worktree `/tmp/sipat_ux_v3` (seluruh rangkaian P1–P4 berakhir di commit kode `09bc4a4`, diikuti commit dokumentasi laporan ini).
+Lihat `git rev-parse HEAD` pada cabang `dev/hydrogen-ux-arsip-bidang-v3` di worktree `/tmp/sipat_ux_v3`.
+
+---
+
+## 10. Revisi UX V3.1 (Tindak Lanjut Audit Independen Codex F01–F05)
+
+**Tanggal:** 27 Desember 2026 · **Acuan audit:** `6e08812` (`AUDIT-UX-V3.md`)
+
+Seluruh lima temuan audit Codex (F01–F05) telah diperbaiki dalam commit terpisah per temuan:
+
+| ID | Commit | Ringkasan Perbaikan | Bukti Verifikasi |
+|---|---|---|---|
+| **F01** | `070e458` | Menonaktifkan tombol `Ganti Unit` saat pilihan sama/kosong, mencegah `submit` (`e.preventDefault()`) pada klik & Enter untuk unit sama, serta melacak status draf per formulir (`dirtyForms = new Set()`) dengan pemeriksaan `!ev.defaultPrevented` agar pembatalan submit formulir lain tidak menghapus penanda draf. | Chrome headless pada Manajemen Ruangan: `initialBtnDisabled=true`, `sameSubmitPrevented=true`, `cancelPrevented=true`, `restoredUnitValue="1"`, `draftPreserved=true`, `disabledAfterCancel=true`, `confirmAllowed=true` (`0` JS error). |
+| **F02** | `cc689d3` | Menyelaraskan [unit-header-bar.blade.php](../../../resources/views/elabel/dynamic/partials/unit-header-bar.blade.php) dan [units/index.blade.php](../../../resources/views/elabel/dynamic/units/index.blade.php) memakai `ArchiveUnitContext::resolveActiveUnit(..., operationalOnly: true)` dan `isReselectRequired()`, sehingga unit terpilih konsisten pada alur `katalog -> units.index -> katalog` dan tidak menebak unit tersisa saat wajib pilih ulang aktif. | `ArchiveUxV31RevisionTest` + Chrome headless (`f02Catalog=true`, `f02Units.hasUnit1=true`, `hasBelumDipilih=false`). |
+| **F03** | `2ee4d43` | Menambahkan `ArchiveCatalogQuery::quickScanState()` (`eligible`, `needs_review`, `complete`, `ineligible`) sehingga tombol `Unggah Scan` hanya tampil untuk dokumen fisik/keduanya yang bersih (tanpa versi utama dan tanpa `file_scan_pdf`); data lama tidak konsisten menampilkan badge `Perlu Tinjau` menuju detail. `ArchiveFileService::uploadVersion()` membedakan pesan `409` untuk path lama tanpa versi, versi tanpa path, dan konflik unggah serentak, tanpa mengubah data lama dan tetap membersihkan file baru gagal. | `ArchiveUxV31RevisionTest` (5 kombinasi path/versi) + diagnostik Codex: `Lone path + no versions, displayed triggers=0`, `409` pesan khusus data lama, `0` file yatim. |
+| **F04** | `a575d8e` | Menghilangkan kueri N+1 per baris pada [ArchiveCatalogController.php](../../../app/Http/Controllers/Elabel/Dynamic/ArchiveCatalogController.php) & [catalog/index.blade.php](../../../resources/views/elabel/dynamic/catalog/index.blade.php) dengan menghitung metadata tampilan sekali per item dan hak `edit` dokumen sensitif dalam satu kueri batch `ArchiveItemGrant` (`O(1)`). `POST` tetap memverifikasi `Gate::authorize('edit', $item)` di server. | Pengukuran HTML Belum Digitalisasi (`n=1 / 5 / 25`): **V3 sebelum `47 / 63 / 143` kueri (`unitQueries: 5 / 13 / 53`) → V3.1 sesudah `43 / 43 / 43` kueri (`unitQueries: 3 / 3 / 3`)**, dan maksimal `+1` kueri batch untuk campuran sensitif. |
+| **F05** | `cc88429` | Menyelaraskan judul dan keterangan layanan di [services.blade.php](../../../resources/views/elabel/dynamic/operations/services.blade.php) (`Arsip Dikembalikan` khusus pinjaman fisik dikembalikan, `Permintaan Scan Menunggu`, `Permintaan Scan Digital`, `Pinjaman Fisik Terlambat (WITA)`) serta menyelaraskan tab aktif `Sedang Dipinjam` di [ArchiveLocalNavigation.php](../../../app/Services/Elabel/ArchiveLocalNavigation.php) untuk URL langsung `?overdue=1`. | `ArchiveUxV31RevisionTest` (5 skenario filter termasuk `status=returned`, `?overdue=1`, `scan_digital`, dan rentang tanggal). |
+
+### Ringkasan Pengujian Akhir V3.1
+
+- **PHPUnit `Archive|Elabel` (SQLite terisolasi, `DB_FOREIGN_KEYS=true`):** **240 / 240 tes lulus, 4.288 asersi** (0 gagal, 0 error, 0 dilewati).
+- **Regresi Tom Select F02-R1 & F02-R2 (`node tests/js/arsip-remote-select.test.mjs`):** **Lulus**.
+- **Vite Build (`npm run build`) & `git diff --check`:** **Lulus bersih** (`0` migrasi baru, `0` perubahan rute/API lama).
+- **Chrome Headless (F01 & F02):** **Lulus** (`errors: []`).
+- **MySQL 8 terisolasi (`e_randis_php_testing`):** Tetap belum dapat dijalankan dari akun lokal (`auth_socket` pada `root@localhost`, tanpa membaca kredensial production); diserahkan ke audit ulang Codex menggunakan instance MySQL 8 terisolasi.
+- **Production & Tiga Arsip Lama:** `/home/arif/Projek/SIPAT_Terpadu` tetap utuh di `f315141` (`git status` bersih); BPKB, Sertifikat Tanah, Surat Penyerahan, SIPAT, E-RANDIS, SSO, dan pilot Unit 1 tidak diubah. UAT A9 tetap terbuka.

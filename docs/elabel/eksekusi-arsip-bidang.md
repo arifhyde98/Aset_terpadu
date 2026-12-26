@@ -2,7 +2,7 @@
 
 **[Rilis production 26 Desember 2026](audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. UAT petugas masih terbuka.
 
-**Kandidat UX Arsip Bidang V3 (`dev/hydrogen-ux-arsip-bidang-v3`)** · [Rencana Navigasi V3](rencana-navigasi-arsip-bidang-v3.md) · [Laporan Implementasi V3](audit/2026-12-26-implementasi-ux-arsip-bidang-v3.md). Selesai di worktree terisolasi `/tmp/sipat_ux_v3` (`236/236` tes SQLite `Archive|Elabel` / `4.215` asersi lulus, 0 migrasi baru). Menunggu audit independen Codex (MySQL 8) & UAT A9; belum di-merge ke `main`.
+**Kandidat UX Arsip Bidang V3.1 (`dev/hydrogen-ux-arsip-bidang-v3`)** · [Rencana Navigasi V3](rencana-navigasi-arsip-bidang-v3.md) · [Laporan Implementasi V3 & Revisi V3.1](audit/2026-12-26-implementasi-ux-arsip-bidang-v3.md). Selesai di worktree terisolasi `/tmp/sipat_ux_v3` (P0–P4 + revisi F01–F05, `240/240` tes SQLite `Archive|Elabel` / `4.288` asersi lulus, 0 migrasi baru). Menunggu audit ulang Codex (MySQL 8) & UAT A9; belum di-merge ke `main`.
 
 **Penyempurnaan UX P1–P6 & Finalisasi V2.2 (`dev/hydrogen-ux-arsip-bidang-v2`)** · [Rencana UX P1–P6](rencana-ux-arsip-bidang-hydrogen.md) · [Laporan V1](audit/2026-12-26-hasil-ux-arsip-bidang.md) · [Laporan Revisi V2/V2.1/V2.2](audit/2026-12-26-revisi-ux-arsip-bidang-v2.md). Selesai di worktree terisolasi `/tmp/sipat_ux_v2` (226/226 tes `Archive|Elabel` lulus dengan SQLite FK aktif, 0 migrasi baru). Menunggu audit akhir Chrome/MySQL Codex & UAT A9; belum di-merge ke `main`.
 
