@@ -4,7 +4,9 @@
 @php
     $jenisFilter = (string) ($filters['jenis_layanan'] ?? '');
     $statusFilter = (string) ($filters['status'] ?? '');
-    $overdueFilter = ! empty($filters['overdue']) && (string) $filters['overdue'] !== '0';
+    $overdueFilter = filter_var($filters['overdue'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    $dateFromFilter = (string) ($filters['date_from'] ?? '');
+    $dateToFilter = (string) ($filters['date_to'] ?? '');
 
     if ($overdueFilter) {
         $pageTitle = 'Pinjaman Fisik Terlambat (WITA)';
@@ -42,7 +44,7 @@
 
     $oldItemId = (string) old('archive_item_id', '');
     $oldJenis = (string) old('jenis_layanan', $jenisFilter === 'pinjam_fisik' ? 'pinjam_fisik' : 'pinjam_fisik');
-    $hasActiveFilters = $jenisFilter !== '' || $statusFilter !== '' || $overdueFilter;
+    $hasActiveFilters = $jenisFilter !== '' || $statusFilter !== '' || $overdueFilter || $dateFromFilter !== '' || $dateToFilter !== '';
 @endphp
 <div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">

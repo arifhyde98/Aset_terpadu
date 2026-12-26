@@ -140,7 +140,8 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
         if ($request->filled('status')) {
             $query->where('status_persetujuan', (string) $request->query('status'));
         }
-        if ($request->boolean('overdue')) {
+        $isOverdue = $request->boolean('overdue');
+        if ($isOverdue) {
             $todayWita = now('Asia/Makassar')->toDateString();
             $query->where('jenis_layanan', 'pinjam_fisik')
                 ->where('status_persetujuan', 'approved')
@@ -179,7 +180,13 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
             'loans' => $loans,
             'selectedItem' => $selectedItem,
             'boxes' => $boxes,
-            'filters' => $request->only(['jenis_layanan', 'status', 'overdue', 'date_from', 'date_to']),
+            'filters' => [
+                'jenis_layanan' => (string) $request->query('jenis_layanan', ''),
+                'status' => (string) $request->query('status', ''),
+                'overdue' => $isOverdue,
+                'date_from' => (string) $request->query('date_from', ''),
+                'date_to' => (string) $request->query('date_to', ''),
+            ],
         ]);
     }
 
