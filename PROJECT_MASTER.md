@@ -3,6 +3,8 @@
 
 **[Rilis production 26 Desember 2026](docs/elabel/audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. UAT petugas masih terbuka.
 
+**Kandidat UX Arsip Bidang V3 (`dev/hydrogen-ux-arsip-bidang-v3`)** · [Rencana Navigasi V3](docs/elabel/rencana-navigasi-arsip-bidang-v3.md) · [Laporan Implementasi V3](docs/elabel/audit/2026-12-26-implementasi-ux-arsip-bidang-v3.md) · Selesai di worktree terisolasi `/tmp/sipat_ux_v3` (P0–P4, 5 kelompok menu maks. 14/13 tautan, navigasi lokal GET, unggah scan cepat ber-guard konflik 409, pemilih unit header; `236/236` tes SQLite `Archive|Elabel` / `4.215` asersi lulus, tes JS lulus, 0 migrasi baru). Menunggu audit independen Codex & UAT A9; belum di-merge ke `main`.
+
 **Kandidat final UX Arsip Bidang V2.2 (`dev/hydrogen-ux-arsip-bidang-v2`)** · [Laporan V1](docs/elabel/audit/2026-12-26-hasil-ux-arsip-bidang.md) · [Laporan Revisi V2/V2.1/V2.2 (F01–F05, F02-R1 & F02-R2)](docs/elabel/audit/2026-12-26-revisi-ux-arsip-bidang-v2.md) · Selesai pada worktree terisolasi `/tmp/sipat_ux_v2` (226/226 tes `Archive|Elabel` lulus dengan SQLite FK aktif, 3.840 asersi, tes JS F02-R1/F02-R2 lulus, 0 migrasi baru). Menunggu audit akhir Chrome/MySQL Codex & UAT A9; belum di-merge ke `main`.
 
 Dokumen ini merupakan ringkasan eksekutif dan arsitektur tingkat tinggi (*High-Level Architecture Master*) untuk platform **SIPAT Terpadu**. 
