@@ -5,7 +5,7 @@
     $oldItemId = (string) old('archive_item_id', '');
     $oldToBoxId = (string) old('to_box_id', '');
 @endphp
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="mb-4">
         <h4 class="fw-bold text-navy mb-1"><i class="bi bi-arrow-left-right me-2 text-primary" aria-hidden="true"></i>Pemindahan Arsip</h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
@@ -53,7 +53,7 @@
         </div>
         <div class="col-12 col-lg-8">
             <div class="card border-0 shadow-sm rounded-4">
-                <div class="table-responsive">
+                <div class="table-responsive d-none d-xl-block">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -66,16 +66,33 @@
                         <tbody>
                             @forelse($records as $m)
                                 <tr>
-                                    <td class="ps-3 small">{{ $m->moved_at?->timezone('Asia/Makassar')->format('d/m/Y H:i') }}</td>
-                                    <td class="small fw-semibold">{{ $m->item?->register_no }} — {{ $m->item?->nama_dokumen }}</td>
-                                    <td class="small font-monospace">{{ $m->fromBox?->nomor_box }} → {{ $m->toBox?->nomor_box }}</td>
-                                    <td class="small">{{ $m->actor?->name ?? '-' }}: {{ $m->reason }}</td>
+                                    <td class="ps-3 small text-nowrap">{{ $m->moved_at?->timezone('Asia/Makassar')->format('d/m/Y H:i') }}</td>
+                                    <td class="small fw-semibold arsip-break-anywhere">{{ $m->item?->register_no }} — {{ $m->item?->nama_dokumen }}</td>
+                                    <td class="small font-monospace arsip-break-anywhere">{{ $m->fromBox?->nomor_box ?? '-' }} → {{ $m->toBox?->nomor_box ?? '-' }}</td>
+                                    <td class="small arsip-break-anywhere">{{ $m->actor?->name ?? '-' }}: {{ $m->reason }}</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="4" class="text-center text-secondary py-4">Belum ada riwayat pemindahan.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+                <div class="d-xl-none p-3 d-flex flex-column gap-2" data-mobile-list="movements">
+                    @forelse($records as $m)
+                        <div class="arsip-card-item small">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $m->item?->register_no ?: '-' }}</span>
+                                <span class="text-secondary flex-shrink-0">{{ $m->moved_at?->timezone('Asia/Makassar')->format('d/m/Y H:i') }} WITA</span>
+                            </div>
+                            <div class="fw-semibold text-navy arsip-break-anywhere mb-1">{{ $m->item?->nama_dokumen ?? '-' }}</div>
+                            <div class="font-monospace text-primary arsip-break-anywhere mb-1">
+                                {{ $m->fromBox?->nomor_box ?? '-' }} → {{ $m->toBox?->nomor_box ?? '-' }}
+                            </div>
+                            <div class="text-secondary arsip-break-anywhere">{{ $m->actor?->name ?? '-' }}: {{ $m->reason }}</div>
+                        </div>
+                    @empty
+                        <div class="text-center text-secondary py-3">Belum ada riwayat pemindahan.</div>
+                    @endforelse
                 </div>
                 @if($records->hasPages())
                     <div class="card-footer bg-white border-0">{{ $records->links() }}</div>

@@ -473,4 +473,62 @@ class ArchiveWebWorkflowTest extends TestCase
             ->assertSee('id="modalLoanDecision"', false)
             ->assertSee('js-loan-decision-btn', false);
     }
+
+    public function test_p2_six_dynamic_pages_render_mobile_cards_without_duplicate_ids_or_modals(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $petugas = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $opd = Opd::create(['nama' => 'BPKAD Mobile', 'singkatan' => 'BMB']);
+        $unit = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'MB-ASET', 'nama' => 'Unit Mobile', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unit->id]);
+        app(ArchiveUnitService::class)->syncMembers($unit, [$petugas->id], $superadmin);
+
+        $type = app(\App\Services\Elabel\Dynamic\ArchiveTypeVersionService::class)->createType($unit, [
+            'kode' => 'MB-DOC',
+            'nama' => 'Dokumen Mobile Uji',
+            'schema_fields' => [],
+        ], $petugas);
+        $box1 = ArchiveBox::create(['unit_id' => $unit->id, 'archive_type_id' => $type->id, 'nomor_box' => 'BOX-MB-1', 'kapasitas_maksimal' => 10, 'active' => true]);
+        $box2 = ArchiveBox::create(['unit_id' => $unit->id, 'archive_type_id' => $type->id, 'nomor_box' => 'BOX-MB-2', 'kapasitas_maksimal' => 10, 'active' => true]);
+
+        $item = ArchiveItem::findOrFail((int) $this->actingAs($petugas)
+            ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
+            ->postJson(route('elabel.dynamic.register.store'), [
+                'archive_type_id' => $type->id,
+                'medium' => 'fisik',
+                'archive_box_id' => $box1->id,
+                'nomor_dokumen' => 'MB-001',
+                'nama_dokumen' => 'Dokumen Dengan Nama Sangat Panjang Untuk Menguji Kartu Mobile Tanpa Geser Horizontal',
+            ])->assertCreated()->json('data.id'));
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.catalog.index'))
+            ->assertOk()
+            ->assertSee('data-mobile-list="catalog"', false)
+            ->assertSee('arsip-touch-btn', false);
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.movements.index'))
+            ->assertOk()
+            ->assertSee('data-mobile-list="movements"', false);
+
+        $servicesHtml = $this->actingAs($petugas)->get(route('elabel.dynamic.services.index'))
+            ->assertOk()
+            ->assertSee('data-mobile-list="services"', false)
+            ->getContent();
+        $this->assertSame(1, substr_count($servicesHtml, 'id="modalLoanDecision"'));
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.returns.index'))
+            ->assertOk()
+            ->assertSee('data-responsive-list="returns"', false);
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.exits.index'))
+            ->assertOk()
+            ->assertSee('data-responsive-list="exits"', false);
+
+        $formsHtml = $this->actingAs($petugas)->get(route('elabel.dynamic.forms.index'))
+            ->assertOk()
+            ->assertSee('data-responsive-list="forms"', false)
+            ->getContent();
+        $this->assertSame(1, substr_count($formsHtml, 'id="publishVersion-'.$type->id.'"'));
+        $this->assertSame(1, substr_count($formsHtml, 'id="previewType-'.$type->id.'"'));
+    }
 }

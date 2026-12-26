@@ -34,7 +34,7 @@
     $oldJenis = (string) old('jenis_layanan', $jenisFilter === 'pinjam_fisik' ? 'pinjam_fisik' : 'pinjam_fisik');
     $hasActiveFilters = $jenisFilter !== '' || $statusFilter !== '';
 @endphp
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
             <h4 class="fw-bold text-navy mb-1"><i class="bi bi-inbox-fill me-2 text-primary" aria-hidden="true"></i>{{ $pageTitle }}</h4>
@@ -132,7 +132,7 @@
             </form>
 
             <div class="card border-0 shadow-sm rounded-4">
-                <div class="table-responsive">
+                <div class="table-responsive d-none d-xl-block">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
@@ -152,7 +152,7 @@
                                     $dueFormatted = $loan->due_on?->format('d/m/Y') ?? '-';
                                 @endphp
                                 <tr>
-                                    <td class="ps-3 small">
+                                    <td class="ps-3 small arsip-break-anywhere">
                                         <div class="fw-semibold text-navy">
                                             <span class="font-monospace">{{ $loan->item?->register_no ?: '-' }}</span> — {{ $loan->item?->nama_dokumen ?? '-' }}
                                         </div>
@@ -165,14 +165,14 @@
                                     </td>
                                     <td class="small">{{ $loan->requester_name }}</td>
                                     <td><span class="badge bg-light text-dark border">{{ $jenisLabel }}</span></td>
-                                    <td class="small">
+                                    <td class="small text-nowrap">
                                         {{ $dueFormatted }}
                                         @if($loan->isOverdue())
                                             <span class="badge bg-danger ms-1">Terlambat</span>
                                         @endif
                                     </td>
                                     <td><span class="badge {{ $statusInfo['class'] }}">{{ $statusInfo['label'] }}</span></td>
-                                    <td class="text-end pe-3">
+                                    <td class="text-end pe-3 text-nowrap">
                                         @if($loan->status_persetujuan === 'pending')
                                             <div class="d-inline-flex gap-1">
                                                 <button type="button"
@@ -211,6 +211,68 @@
                         </tbody>
                     </table>
                 </div>
+
+                <div class="d-xl-none p-3 d-flex flex-column gap-2" data-mobile-list="services">
+                    @forelse($loans as $loan)
+                        @php
+                            $jenisLabel = $serviceTypeLabels[$loan->jenis_layanan] ?? $loan->jenis_layanan;
+                            $statusInfo = $statusLabels[$loan->status_persetujuan] ?? ['label' => strtoupper($loan->status_persetujuan), 'class' => 'bg-primary-subtle text-primary'];
+                            $dueFormatted = $loan->due_on?->format('d/m/Y') ?? '-';
+                        @endphp
+                        <div class="arsip-card-item small">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $loan->item?->register_no ?: '-' }}</span>
+                                <span class="badge {{ $statusInfo['class'] }} flex-shrink-0">{{ $statusInfo['label'] }}</span>
+                            </div>
+                            <div class="fw-semibold text-navy arsip-break-anywhere mb-1">{{ $loan->item?->nama_dokumen ?? '-' }}</div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2 text-secondary">
+                                <span class="badge bg-light text-dark border">{{ $jenisLabel }}</span>
+                                <span>Pemohon: {{ $loan->requester_name }}</span>
+                                <span>Tenggat: {{ $dueFormatted }}</span>
+                                @if($loan->isOverdue())
+                                    <span class="badge bg-danger">Terlambat</span>
+                                @endif
+                            </div>
+                            @if(!empty($loan->keperluan))
+                                <div class="text-secondary arsip-break-anywhere mb-1">{{ $loan->keperluan }}</div>
+                            @endif
+                            @if(!empty($loan->catatan_admin))
+                                <div class="text-muted arsip-break-anywhere mb-2"><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>Catatan: {{ $loan->catatan_admin }}</div>
+                            @endif
+                            @if($loan->status_persetujuan === 'pending')
+                                <div class="d-flex flex-wrap gap-2 mt-2">
+                                    <button type="button"
+                                            class="btn btn-sm btn-success flex-grow-1 arsip-touch-btn js-loan-decision-btn"
+                                            data-decision="approve"
+                                            data-action="{{ route('elabel.dynamic.services.approve', $loan) }}"
+                                            data-register="{{ $loan->item?->register_no ?: '-' }}"
+                                            data-doc-name="{{ $loan->item?->nama_dokumen ?? '-' }}"
+                                            data-requester="{{ $loan->requester_name ?? '-' }}"
+                                            data-purpose="{{ $loan->keperluan ?? '-' }}"
+                                            data-service-type="{{ $jenisLabel }}"
+                                            data-due="{{ $dueFormatted }}">
+                                        Setujui
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger flex-grow-1 arsip-touch-btn js-loan-decision-btn"
+                                            data-decision="reject"
+                                            data-action="{{ route('elabel.dynamic.services.reject', $loan) }}"
+                                            data-register="{{ $loan->item?->register_no ?: '-' }}"
+                                            data-doc-name="{{ $loan->item?->nama_dokumen ?? '-' }}"
+                                            data-requester="{{ $loan->requester_name ?? '-' }}"
+                                            data-purpose="{{ $loan->keperluan ?? '-' }}"
+                                            data-service-type="{{ $jenisLabel }}"
+                                            data-due="{{ $dueFormatted }}">
+                                        Tolak
+                                    </button>
+                                </div>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="text-center text-secondary py-3">Belum ada data layanan arsip yang sesuai filter.</div>
+                    @endforelse
+                </div>
+
                 @if($loans->hasPages())
                     <div class="card-footer bg-white border-0">{{ $loans->links() }}</div>
                 @endif

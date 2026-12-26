@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h4 class="fw-bold text-navy mb-1">
@@ -84,12 +84,12 @@
     </form>
 
     <div class="card border-0 shadow-sm rounded-4">
-        <div class="table-responsive">
+        <div class="table-responsive d-none d-lg-block">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th class="ps-3">No. Register</th>
-                        <th>Nomor & Nama Dokumen</th>
+                        <th class="ps-3">Nomor Register</th>
+                        <th>Nomor &amp; Nama Dokumen</th>
                         <th>Jenis</th>
                         <th>Bentuk</th>
                         <th>Kondisi Digital</th>
@@ -100,9 +100,9 @@
                 <tbody>
                     @forelse($items as $item)
                         @php($cond = $catalogQuery->digitalCondition($item))
-                        <tr>
-                            <td class="ps-3 font-monospace small fw-semibold">{{ $item->register_no ?: '-' }}</td>
-                            <td>
+                        <tr id="catalog-item-{{ $item->id }}">
+                            <td class="ps-3 font-monospace small fw-semibold arsip-break-anywhere">{{ $item->register_no ?: '-' }}</td>
+                            <td class="arsip-break-anywhere">
                                 <div class="fw-semibold text-navy">{{ $item->nama_dokumen }}</div>
                                 <small class="text-secondary">{{ $item->nomor_dokumen }} @if($item->tahun_dokumen) · {{ $item->tahun_dokumen }} @endif</small>
                             </td>
@@ -110,11 +110,11 @@
                             <td><span class="badge bg-light text-dark border">{{ ucfirst($item->medium) }}</span></td>
                             <td>
                                 @if($cond === 'lengkap')
-                                    <span class="badge bg-success-subtle text-success">Lengkap</span>
+                                    <span class="badge bg-success-subtle text-success-emphasis">Lengkap</span>
                                 @elseif($cond === 'berkas_rusak')
-                                    <span class="badge bg-danger-subtle text-danger">Berkas Rusak</span>
+                                    <span class="badge bg-danger-subtle text-danger-emphasis">Berkas Rusak</span>
                                 @else
-                                    <span class="badge bg-warning-subtle text-warning">Belum Dipindai</span>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis">Belum Dipindai</span>
                                 @endif
                             </td>
                             <td class="small font-monospace">{{ $item->box?->nomor_box ?? 'Digital' }}</td>
@@ -128,6 +128,38 @@
                 </tbody>
             </table>
         </div>
+
+        <div class="d-lg-none p-3 d-flex flex-column gap-2" data-mobile-list="catalog">
+            @forelse($items as $item)
+                @php($cond = $catalogQuery->digitalCondition($item))
+                <div class="arsip-card-item small">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $item->register_no ?: '-' }}</span>
+                        @if($cond === 'lengkap')
+                            <span class="badge bg-success-subtle text-success-emphasis flex-shrink-0">Lengkap</span>
+                        @elseif($cond === 'berkas_rusak')
+                            <span class="badge bg-danger-subtle text-danger-emphasis flex-shrink-0">Berkas Rusak</span>
+                        @else
+                            <span class="badge bg-warning-subtle text-warning-emphasis flex-shrink-0">Belum Dipindai</span>
+                        @endif
+                    </div>
+                    <div class="fw-semibold text-navy arsip-break-anywhere mb-1">{{ $item->nama_dokumen }}</div>
+                    <div class="text-secondary arsip-break-anywhere mb-2">
+                        {{ $item->nomor_dokumen }}@if($item->tahun_dokumen) · {{ $item->tahun_dokumen }}@endif · {{ $item->archiveType?->nama ?? '-' }}
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 text-secondary">
+                        <span class="badge bg-light text-dark border">{{ ucfirst($item->medium) }}</span>
+                        <span class="font-monospace"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>{{ $item->box?->nomor_box ?? 'Digital' }}</span>
+                    </div>
+                    <div class="d-grid">
+                        <a href="{{ route('elabel.dynamic.catalog.show', $item) }}" class="btn btn-outline-primary btn-sm arsip-touch-btn">Buka Detail</a>
+                    </div>
+                </div>
+            @empty
+                <div class="text-center text-secondary py-3">Tidak ada dokumen yang sesuai filter.</div>
+            @endforelse
+        </div>
+
         @if($items->hasPages())
             <div class="card-footer bg-white border-0">{{ $items->links() }}</div>
         @endif

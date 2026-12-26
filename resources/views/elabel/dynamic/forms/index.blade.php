@@ -29,7 +29,7 @@
     }
     $createNextIndex = count($createRows);
 @endphp
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
         <div>
             <h4 class="fw-bold text-navy mb-1"><i class="bi bi-sliders2-vertical me-2 text-primary"></i>Form Builder Berversi</h4>
@@ -180,44 +180,47 @@
                         Menampilkan seluruh jenis arsip yang sudah dibuat pada unit aktif. Klik <strong>Terbitkan v2/v3</strong> jika suatu saat ingin menambah atau mengubah kolom metadata tanpa merusak dokumen lama.
                     </p>
                 </div>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th class="ps-3">Kode</th>
-                                <th>Jenis Arsip</th>
-                                <th>Versi</th>
-                                <th>Kolom</th>
-                                <th class="text-end pe-3">Terbitkan Versi Baru</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($types as $type)
-                                @php
-                                    $currentFields = $type->latestVersion?->schema_fields ?? ($type->schema_fields ?? []);
-                                    $isThisPublishOld = $oldFormContext === 'publish_version_' . $type->id;
-                                    $publishOldFields = $isThisPublishOld && is_array(old('schema_fields')) ? array_values(old('schema_fields')) : null;
-                                    $publishRows = ($publishOldFields !== null && count($publishOldFields) > 0) ? $publishOldFields : $currentFields;
-                                    $nextIdx = count($publishRows);
-                                @endphp
-                                <tr>
-                                    <td class="ps-3 font-monospace fw-semibold">{{ $type->kode }}</td>
-                                    <td class="fw-semibold text-navy">{{ $type->nama }}</td>
-                                    <td><span class="badge bg-primary-subtle text-primary">v{{ $type->latestVersion?->version ?? 1 }}</span></td>
-                                    <td class="small">{{ count($currentFields) }} kolom ({{ $type->versions->count() }} versi)</td>
-                                    <td class="text-end pe-3">
-                                        <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#publishVersion-{{ $type->id }}">
+                <div class="card-body p-3 p-xl-0" data-responsive-list="forms">
+                    <div class="d-none d-xl-flex align-items-center bg-light border-bottom px-3 py-2 small fw-semibold text-secondary">
+                        <div style="width: 110px;" class="pe-2">Kode</div>
+                        <div class="flex-grow-1 pe-2">Jenis Arsip</div>
+                        <div style="width: 70px;" class="pe-2">Versi</div>
+                        <div style="width: 140px;" class="pe-2">Kolom</div>
+                        <div style="width: 150px;" class="text-end">Terbitkan Versi Baru</div>
+                    </div>
+                    <div class="d-flex flex-column gap-2 gap-xl-0">
+                        @forelse($types as $type)
+                            @php
+                                $currentFields = $type->latestVersion?->schema_fields ?? ($type->schema_fields ?? []);
+                                $isThisPublishOld = $oldFormContext === 'publish_version_' . $type->id;
+                                $publishOldFields = $isThisPublishOld && is_array(old('schema_fields')) ? array_values(old('schema_fields')) : null;
+                                $publishRows = ($publishOldFields !== null && count($publishOldFields) > 0) ? $publishOldFields : $currentFields;
+                                $nextIdx = count($publishRows);
+                            @endphp
+                            <div class="arsip-card-item border-xl-0 rounded-xl-0 border-bottom p-3 p-xl-0">
+                                <div class="d-flex flex-column flex-xl-row align-items-xl-center gap-2 px-xl-3 py-xl-2 small">
+                                    <div class="d-flex justify-content-between align-items-center gap-2" style="min-width: 110px;">
+                                        <span class="font-monospace fw-semibold text-navy arsip-break-anywhere">{{ $type->kode }}</span>
+                                        <span class="badge bg-primary-subtle text-primary d-xl-none">v{{ $type->latestVersion?->version ?? 1 }}</span>
+                                    </div>
+                                    <div class="flex-grow-1 fw-semibold text-navy arsip-break-anywhere">{{ $type->nama }}</div>
+                                    <div class="d-none d-xl-block" style="width: 70px;">
+                                        <span class="badge bg-primary-subtle text-primary">v{{ $type->latestVersion?->version ?? 1 }}</span>
+                                    </div>
+                                    <div class="text-secondary" style="min-width: 140px;">{{ count($currentFields) }} kolom ({{ $type->versions->count() }} versi)</div>
+                                    <div style="min-width: 150px;" class="text-xl-end">
+                                        <button type="button" class="btn btn-outline-primary btn-sm w-100 w-xl-auto arsip-touch-btn" data-bs-toggle="collapse" data-bs-target="#publishVersion-{{ $type->id }}" aria-expanded="{{ $isThisPublishOld ? 'true' : 'false' }}" aria-controls="publishVersion-{{ $type->id }}">
                                             Terbitkan v{{ ($type->latestVersion?->version ?? 1) + 1 }}
                                         </button>
-                                    </td>
-                                </tr>
-                                <tr class="collapse {{ $isThisPublishOld ? 'show' : '' }}" id="publishVersion-{{ $type->id }}">
-                                    <td colspan="5" class="bg-light p-3">
+                                    </div>
+                                </div>
+                                <div class="collapse {{ $isThisPublishOld ? 'show' : '' }}" id="publishVersion-{{ $type->id }}">
+                                    <div class="bg-light p-3 border-top mt-2 mt-xl-0 rounded-bottom-3">
                                         <form method="POST" action="{{ route('elabel.dynamic.types.versions.store', $type) }}" class="js-form-builder" data-preview-target="previewType-{{ $type->id }}">
                                             @csrf
                                             <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                                             <input type="hidden" name="_form_context" value="publish_version_{{ $type->id }}">
-                                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                                 <div class="small fw-semibold text-navy">Skema Versi Baru untuk {{ $type->nama }}</div>
                                                 <button type="button" class="btn btn-outline-secondary btn-sm js-add-field-row">
                                                     <i class="bi bi-plus-lg me-1"></i>Tambah Kolom
@@ -275,7 +278,7 @@
                                                                 </label>
                                                             </div>
                                                             <div class="col-4 col-sm-2 text-end">
-                                                                <button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom"><i class="bi bi-trash"></i></button>
+                                                                <button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom" aria-label="Hapus Kolom"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -312,7 +315,7 @@
                                                                 </label>
                                                             </div>
                                                             <div class="col-4 col-sm-2 text-end">
-                                                                <button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom"><i class="bi bi-trash"></i></button>
+                                                                <button type="button" class="btn btn-outline-danger btn-sm js-remove-field-row" title="Hapus Kolom" aria-label="Hapus Kolom"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -322,15 +325,15 @@
                                                 <div class="small fw-semibold text-secondary mb-1">Pratinjau Skema</div>
                                                 <div id="previewType-{{ $type->id }}" class="row g-2 small text-muted"></div>
                                             </div>
-                                            <button type="submit" class="btn btn-primary btn-sm">Terbitkan Versi Baru</button>
+                                            <button type="submit" class="btn btn-primary btn-sm arsip-touch-btn">Terbitkan Versi Baru</button>
                                         </form>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="5" class="text-center text-secondary py-4">Belum ada jenis arsip pada unit ini.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
+                                    </div>
+                                </div>
+                            </div>
+                        @empty
+                            <div class="text-center text-secondary py-4">Belum ada jenis arsip pada unit ini.</div>
+                        @endforelse
+                    </div>
                 </div>
             </div>
         </div>
