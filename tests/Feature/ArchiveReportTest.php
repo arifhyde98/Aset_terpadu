@@ -107,20 +107,26 @@ class ArchiveReportTest extends TestCase
     {
         $ctx = $this->seedReportContext();
 
-        // 1. Sakelar OFF -> 404 & tidak muncul di navigasi
+        // 1. Sakelar OFF -> 404 & tidak muncul di navigasi utama maupun tab lokal
         config()->set('archives.features.reports', false);
         $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.reports.items'))->assertNotFound();
         $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.reports.storage'))->assertNotFound();
         $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.reports.loans'))->assertNotFound();
         $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.catalog.index'))
             ->assertOk()
+            ->assertDontSee('Laporan Arsip');
+        $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.reports.activity'))
+            ->assertOk()
             ->assertDontSee('Rekapitulasi Arsip')
             ->assertDontSee('Laporan Penyimpanan')
             ->assertDontSee('Laporan Peminjaman');
 
-        // 2. Sakelar ON -> 200 & muncul di navigasi
+        // 2. Sakelar ON -> 200, Laporan Arsip muncul di navigasi utama & 3 tab laporan tampil di navigasi lokal
         config()->set('archives.features.reports', true);
         $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.catalog.index'))
+            ->assertOk()
+            ->assertSee('Laporan Arsip');
+        $this->actingAs($ctx['officerA'])->get(route('elabel.dynamic.reports.items'))
             ->assertOk()
             ->assertSee('Rekapitulasi Arsip')
             ->assertSee('Laporan Penyimpanan')
