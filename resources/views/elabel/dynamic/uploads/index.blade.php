@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
             <h4 class="fw-bold mb-1">
@@ -176,8 +176,10 @@
         <div class="card-header bg-transparent border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h6 class="fw-bold mb-0"><i class="bi bi-clock-history me-1 text-primary"></i>Riwayat Upload Massal &amp; Ekspor Privat</h6>
             <form method="GET" action="{{ route('elabel.dynamic.uploads.index') }}" class="d-flex flex-wrap gap-2">
-                <input type="text" name="q" value="{{ $filters['q'] }}" class="form-control form-control-sm" placeholder="Cari kode batch..." style="min-width: 160px;">
-                <select name="kind" class="form-select form-select-sm" style="width: auto;">
+                <label for="filterUploadBatchQ" class="visually-hidden">Cari kode batch unggah atau ekspor</label>
+                <input id="filterUploadBatchQ" type="text" name="q" value="{{ $filters['q'] }}" class="form-control form-control-sm" placeholder="Cari kode batch..." style="min-width: 160px;">
+                <label for="filterUploadBatchKind" class="visually-hidden">Filter jenis batch unggah atau ekspor</label>
+                <select id="filterUploadBatchKind" name="kind" class="form-select form-select-sm" style="width: auto;">
                     <option value="">Semua Jenis Batch</option>
                     <option value="upload_files" @selected($filters['kind'] === 'upload_files')>Upload Massal</option>
                     <option value="export_catalog" @selected($filters['kind'] === 'export_catalog')>Ekspor Katalog</option>

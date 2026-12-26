@@ -45,6 +45,14 @@ window.initSearchableSelects = function(container = document) {
                     if (selectEl.classList.contains('form-select-sm')) {
                         this.wrapper.classList.add('ts-sm');
                     }
+                    if (this.control_input && !this.control_input.getAttribute('aria-label')) {
+                        let accName = selectEl.getAttribute('aria-label') || '';
+                        if (!accName && selectEl.id) {
+                            const lbl = document.querySelector(`label[for="${CSS.escape(selectEl.id)}"]`);
+                            if (lbl) accName = lbl.textContent.replace(/\*/g, '').trim();
+                        }
+                        this.control_input.setAttribute('aria-label', accName || placeholderText);
+                    }
                 },
                 onChange: function(value) {
                     // Memicu native change event agar handler inline (seperti onchange="this.form.submit()") tetap bekerja sempurna

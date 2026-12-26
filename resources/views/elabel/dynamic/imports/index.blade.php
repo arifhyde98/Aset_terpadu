@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
             <h4 class="fw-bold mb-1">
@@ -126,8 +126,10 @@
         <div class="card-header bg-transparent border-bottom py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h6 class="fw-bold mb-0"><i class="bi bi-clock-history me-1 text-primary"></i>Riwayat Batch Impor</h6>
             <form method="GET" action="{{ route('elabel.dynamic.imports.index') }}" class="d-flex flex-wrap gap-2">
-                <input type="text" name="q" value="{{ $filters['q'] }}" class="form-control form-control-sm" placeholder="Cari kode batch / nama file..." style="min-width: 180px;">
-                <select name="state" class="form-select form-select-sm" style="width: auto;">
+                <label for="filterImportBatchQ" class="visually-hidden">Cari kode batch atau nama berkas impor</label>
+                <input id="filterImportBatchQ" type="text" name="q" value="{{ $filters['q'] }}" class="form-control form-control-sm" placeholder="Cari kode batch / nama file..." style="min-width: 180px;">
+                <label for="filterImportBatchState" class="visually-hidden">Filter status batch impor</label>
+                <select id="filterImportBatchState" name="state" class="form-select form-select-sm" style="width: auto;">
                     <option value="">Semua Status</option>
                     <option value="previewed" @selected($filters['state'] === 'previewed')>Pratinjau</option>
                     <option value="completed" @selected($filters['state'] === 'completed')>Selesai</option>
