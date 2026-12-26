@@ -39,7 +39,10 @@
                         </option>
                     @endforeach
                 </select>
-                <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">
+                <button type="submit"
+                        id="headerArchiveUnitSubmit"
+                        class="btn btn-sm btn-outline-primary text-nowrap"
+                        @disabled($headerActiveUnit !== null)>
                     <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Ganti Unit
                 </button>
             </form>
@@ -53,7 +56,21 @@ document.addEventListener('DOMContentLoaded', function () {
     const switcherForm = document.querySelector('.js-arsip-unit-switcher-form');
     if (!switcherForm) return;
 
-    let hasUnsavedChanges = false;
+    const select = switcherForm.querySelector('select[name="unit_id"]');
+    const submitBtn = switcherForm.querySelector('button[type="submit"]');
+    const currentId = switcherForm.dataset.currentUnitId || '';
+
+    const updateSubmitState = function () {
+        if (!select || !submitBtn) return;
+        const isUnchangedOrEmpty = !select.value || (currentId !== '' && select.value === currentId);
+        submitBtn.disabled = isUnchangedOrEmpty;
+    };
+    updateSubmitState();
+    if (select) {
+        select.addEventListener('change', updateSubmitState);
+    }
+
+    const dirtyForms = new Set();
 
     const trackableForms = Array.from(document.querySelectorAll('main form')).filter(function (f) {
         if (f === switcherForm) return false;
@@ -62,25 +79,31 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     trackableForms.forEach(function (f) {
-        const markDirty = function () { hasUnsavedChanges = true; };
+        const markDirty = function () { dirtyForms.add(f); };
         f.addEventListener('input', markDirty);
         f.addEventListener('change', markDirty);
-        f.addEventListener('submit', function () { hasUnsavedChanges = false; });
+        f.addEventListener('reset', function () { dirtyForms.delete(f); });
+        f.addEventListener('submit', function (ev) {
+            if (!ev.defaultPrevented) {
+                dirtyForms.delete(f);
+            }
+        });
     });
 
     switcherForm.addEventListener('submit', function (e) {
-        const select = switcherForm.querySelector('select[name="unit_id"]');
-        const currentId = switcherForm.dataset.currentUnitId || '';
-        if (select && select.value === currentId) {
+        if (!select || !select.value || (currentId !== '' && select.value === currentId)) {
+            e.preventDefault();
+            updateSubmitState();
             return;
         }
-        if (hasUnsavedChanges) {
+        if (dirtyForms.size > 0) {
             const ok = window.confirm('Ada perubahan formulir yang belum disimpan. Yakin ingin berganti unit pengelola arsip?');
             if (!ok) {
                 e.preventDefault();
-                if (select && currentId) {
+                if (currentId !== '') {
                     select.value = currentId;
                 }
+                updateSubmitState();
             }
         }
     });
