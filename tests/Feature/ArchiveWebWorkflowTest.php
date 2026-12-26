@@ -531,4 +531,46 @@ class ArchiveWebWorkflowTest extends TestCase
         $this->assertSame(1, substr_count($formsHtml, 'id="publishVersion-'.$type->id.'"'));
         $this->assertSame(1, substr_count($formsHtml, 'id="previewType-'.$type->id.'"'));
     }
+
+    public function test_p6_accessible_labels_and_consistent_indonesian_terminology(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $petugas = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $opd = Opd::create(['nama' => 'BPKAD A11y', 'singkatan' => 'BA11']);
+        $unit = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'A11-ASET', 'nama' => 'Unit A11y', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unit->id]);
+        config()->set('archives.features.reports', true);
+        config()->set('archives.features.retention', true);
+        app(ArchiveUnitService::class)->syncMembers($unit, [$petugas->id], $superadmin);
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.catalog.index'))
+            ->assertOk()
+            ->assertSee('for="filterCatalogQ"', false)
+            ->assertSee('id="filterCatalogQ"', false)
+            ->assertSee('Nomor Register');
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.services.index'))
+            ->assertOk()
+            ->assertSee('Pinjam Fisik')
+            ->assertSee('Permintaan Scan Digital')
+            ->assertSee('Menunggu Persetujuan');
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.reports.loans'))
+            ->assertOk()
+            ->assertSee('for="reportLoansJenis"', false)
+            ->assertSee('Permintaan Scan Digital')
+            ->assertSee('Menunggu Persetujuan')
+            ->assertSee('Dikembalikan');
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.retention-rules.index'))
+            ->assertOk()
+            ->assertSee('for="retentionRuleType"', false)
+            ->assertSee('id="retentionRuleType"', false);
+
+        $this->actingAs($petugas)->get(route('elabel.dynamic.retention-reviews.index'))
+            ->assertOk()
+            ->assertSee('for="retentionReviewQ"', false)
+            ->assertSee('for="holdReasonTextarea"', false)
+            ->assertSee('for="retentionDecisionSelect"', false);
+    }
 }

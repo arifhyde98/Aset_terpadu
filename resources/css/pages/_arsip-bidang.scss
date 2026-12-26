@@ -26,4 +26,16 @@
         overflow-wrap: anywhere;
         word-break: break-word;
     }
+
+    // Fokus keyboard jelas dan kontras tinggi di tema terang maupun gelap (P6)
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    [tabindex]:focus-visible {
+        outline: 2px solid var(--bs-primary) !important;
+        outline-offset: 2px;
+        box-shadow: 0 0 0 0.2rem rgba(30, 64, 175, 0.25);
+    }
 }

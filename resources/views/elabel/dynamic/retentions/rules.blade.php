@@ -4,7 +4,7 @@
 @php
     $canApprove = auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
 @endphp
-<div class="container-fluid py-3 overflow-hidden">
+<div class="container-fluid py-3 overflow-hidden arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div class="min-w-0">
             <h4 class="fw-bold mb-1">
@@ -50,8 +50,8 @@
                 <h6 class="fw-bold mb-3"><i class="bi bi-plus-circle me-1 text-primary"></i>Tambah Versi Aturan Retensi</h6>
                 <div class="d-flex flex-column gap-2">
                     <div>
-                        <label class="form-label small fw-semibold mb-1">Jenis Arsip</label>
-                        <select name="archive_type_id" class="form-select form-select-sm" required>
+                        <label for="retentionRuleType" class="form-label small fw-semibold mb-1">Jenis Arsip</label>
+                        <select id="retentionRuleType" name="archive_type_id" class="form-select form-select-sm" required>
                             <option value="">-- Pilih Jenis Arsip --</option>
                             @foreach($types as $t)
                                 <option value="{{ $t->id }}" @selected((int) old('archive_type_id') === (int) $t->id)>{{ $t->kode }} — {{ $t->nama }}</option>
@@ -59,12 +59,12 @@
                         </select>
                     </div>
                     <div>
-                        <label class="form-label small fw-semibold mb-1">Dasar Hukum / Jadwal Retensi</label>
-                        <input type="text" name="basis" value="{{ old('basis') }}" class="form-control form-control-sm" placeholder="Contoh: Simulasi JRA / Pergub No. 12/2025" required>
+                        <label for="retentionRuleBasis" class="form-label small fw-semibold mb-1">Dasar Hukum / Jadwal Retensi</label>
+                        <input id="retentionRuleBasis" type="text" name="basis" value="{{ old('basis') }}" class="form-control form-control-sm" placeholder="Contoh: Simulasi JRA / Pergub No. 12/2025" required>
                     </div>
                     <div>
-                        <label class="form-label small fw-semibold mb-1">Pemicu Penghitungan</label>
-                        <select name="trigger_event" class="form-select form-select-sm" required>
+                        <label for="retentionRuleTrigger" class="form-label small fw-semibold mb-1">Pemicu Penghitungan</label>
+                        <select id="retentionRuleTrigger" name="trigger_event" class="form-select form-select-sm" required>
                             <option value="registered_at" @selected(old('trigger_event') === 'registered_at')>Tanggal Registrasi</option>
                             <option value="tahun_dokumen" @selected(old('trigger_event') === 'tahun_dokumen')>Tahun Dokumen (1 Januari)</option>
                             <option value="exited_at" @selected(old('trigger_event') === 'exited_at')>Tanggal Keluar Arsip</option>
@@ -72,25 +72,25 @@
                     </div>
                     <div class="row g-2">
                         <div class="col-6">
-                            <label class="form-label small fw-semibold mb-1">Masa Aktif (Bulan)</label>
-                            <input type="number" name="active_months" value="{{ old('active_months', 24) }}" class="form-control form-control-sm" min="0" max="1200" required>
+                            <label for="retentionActiveMonths" class="form-label small fw-semibold mb-1">Masa Aktif (Bulan)</label>
+                            <input id="retentionActiveMonths" type="number" name="active_months" value="{{ old('active_months', 24) }}" class="form-control form-control-sm" min="0" max="1200" required>
                         </div>
                         <div class="col-6">
-                            <label class="form-label small fw-semibold mb-1">Masa Inaktif (Bulan)</label>
-                            <input type="number" name="inactive_months" value="{{ old('inactive_months', 36) }}" class="form-control form-control-sm" min="0" max="1200" required>
+                            <label for="retentionInactiveMonths" class="form-label small fw-semibold mb-1">Masa Inaktif (Bulan)</label>
+                            <input id="retentionInactiveMonths" type="number" name="inactive_months" value="{{ old('inactive_months', 36) }}" class="form-control form-control-sm" min="0" max="1200" required>
                         </div>
                     </div>
                     <div>
-                        <label class="form-label small fw-semibold mb-1">Disposisi Akhir</label>
-                        <select name="final_disposition" class="form-select form-select-sm" required>
+                        <label for="retentionDisposition" class="form-label small fw-semibold mb-1">Disposisi Akhir</label>
+                        <select id="retentionDisposition" name="final_disposition" class="form-select form-select-sm" required>
                             <option value="permanen" @selected(old('final_disposition') === 'permanen')>Permanen</option>
                             <option value="musnah" @selected(old('final_disposition') === 'musnah')>Usulkan Musnah</option>
                             <option value="dinilai_kembali" @selected(old('final_disposition') === 'dinilai_kembali')>Dinilai Kembali</option>
                         </select>
                     </div>
                     <div>
-                        <label class="form-label small fw-semibold mb-1">Catatan (Opsional)</label>
-                        <textarea name="notes" rows="2" class="form-control form-control-sm">{{ old('notes') }}</textarea>
+                        <label for="retentionRuleNotes" class="form-label small fw-semibold mb-1">Catatan (Opsional)</label>
+                        <textarea id="retentionRuleNotes" name="notes" rows="2" class="form-control form-control-sm">{{ old('notes') }}</textarea>
                     </div>
                     @if($canApprove)
                         <div class="form-check">

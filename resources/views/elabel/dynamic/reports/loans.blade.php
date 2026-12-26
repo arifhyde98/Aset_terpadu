@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 overflow-hidden">
+<div class="container-fluid py-3 overflow-hidden arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div class="min-w-0">
             <h4 class="fw-bold mb-1">
@@ -35,38 +35,38 @@
     <form method="GET" action="{{ route('elabel.dynamic.reports.loans') }}" class="card border-0 shadow-sm rounded-4 bg-body p-3 mb-3">
         <div class="row g-2 align-items-end">
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Layanan</label>
-                <select name="jenis_layanan" class="form-select form-select-sm">
+                <label for="reportLoansJenis" class="form-label small fw-semibold mb-1">Layanan</label>
+                <select id="reportLoansJenis" name="jenis_layanan" class="form-select form-select-sm">
                     <option value="">Semua</option>
                     <option value="pinjam_fisik" @selected(($filters['jenis_layanan'] ?? '') === 'pinjam_fisik')>Pinjam Fisik</option>
-                    <option value="scan_digital" @selected(($filters['jenis_layanan'] ?? '') === 'scan_digital')>Scan Digital</option>
+                    <option value="scan_digital" @selected(($filters['jenis_layanan'] ?? '') === 'scan_digital')>Permintaan Scan Digital</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Persetujuan</label>
-                <select name="status_persetujuan" class="form-select form-select-sm">
+                <label for="reportLoansStatus" class="form-label small fw-semibold mb-1">Persetujuan</label>
+                <select id="reportLoansStatus" name="status_persetujuan" class="form-select form-select-sm">
                     <option value="">Semua</option>
-                    <option value="pending" @selected(($filters['status_persetujuan'] ?? '') === 'pending')>Pending</option>
+                    <option value="pending" @selected(($filters['status_persetujuan'] ?? '') === 'pending')>Menunggu Persetujuan</option>
                     <option value="approved" @selected(($filters['status_persetujuan'] ?? '') === 'approved')>Disetujui</option>
                     <option value="rejected" @selected(($filters['status_persetujuan'] ?? '') === 'rejected')>Ditolak</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Kondisi</label>
-                <select name="state" class="form-select form-select-sm">
+                <label for="reportLoansState" class="form-label small fw-semibold mb-1">Kondisi</label>
+                <select id="reportLoansState" name="state" class="form-select form-select-sm">
                     <option value="">Semua</option>
                     <option value="active" @selected(($filters['state'] ?? '') === 'active')>Sedang Dipinjam</option>
-                    <option value="overdue" @selected(($filters['state'] ?? '') === 'overdue')>Terlambat (Overdue)</option>
-                    <option value="returned" @selected(($filters['state'] ?? '') === 'returned')>Sudah Kembali</option>
+                    <option value="overdue" @selected(($filters['state'] ?? '') === 'overdue')>Terlambat (WITA)</option>
+                    <option value="returned" @selected(($filters['state'] ?? '') === 'returned')>Dikembalikan</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Dari Tanggal</label>
-                <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" class="form-control form-control-sm">
+                <label for="reportLoansDateFrom" class="form-label small fw-semibold mb-1">Dari Tanggal</label>
+                <input id="reportLoansDateFrom" type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" class="form-control form-control-sm">
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Sampai Tanggal</label>
-                <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="form-control form-control-sm">
+                <label for="reportLoansDateTo" class="form-label small fw-semibold mb-1">Sampai Tanggal</label>
+                <input id="reportLoansDateTo" type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="form-control form-control-sm">
             </div>
             <div class="col-6 col-md-2 d-flex gap-2">
                 <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Terapkan</button>

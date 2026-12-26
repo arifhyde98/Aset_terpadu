@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 overflow-hidden">
+<div class="container-fluid py-3 overflow-hidden arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div class="min-w-0">
             <h4 class="fw-bold mb-1">
@@ -51,8 +51,8 @@
     <form method="GET" action="{{ route('elabel.dynamic.reports.items') }}" class="card border-0 shadow-sm rounded-4 bg-body p-3 mb-3">
         <div class="row g-2 align-items-end">
             <div class="col-12 col-md-3">
-                <label class="form-label small fw-semibold mb-1">Jenis Arsip</label>
-                <select name="archive_type_id" class="form-select form-select-sm">
+                <label for="reportItemsType" class="form-label small fw-semibold mb-1">Jenis Arsip</label>
+                <select id="reportItemsType" name="archive_type_id" class="form-select form-select-sm">
                     <option value="">Semua Jenis</option>
                     @foreach($types as $t)
                         <option value="{{ $t->id }}" @selected((int) ($filters['archive_type_id'] ?? 0) === (int) $t->id)>{{ $t->kode }} — {{ $t->nama }}</option>
@@ -60,21 +60,21 @@
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Tahun</label>
-                <input type="number" name="tahun" value="{{ $filters['tahun'] ?? '' }}" class="form-control form-control-sm" placeholder="2026" min="1900" max="2100">
+                <label for="reportItemsTahun" class="form-label small fw-semibold mb-1">Tahun</label>
+                <input id="reportItemsTahun" type="number" name="tahun" value="{{ $filters['tahun'] ?? '' }}" class="form-control form-control-sm" placeholder="2026" min="1900" max="2100">
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Bentuk</label>
-                <select name="medium" class="form-select form-select-sm">
+                <label for="reportItemsMedium" class="form-label small fw-semibold mb-1">Bentuk</label>
+                <select id="reportItemsMedium" name="medium" class="form-select form-select-sm">
                     <option value="">Semua</option>
                     <option value="fisik" @selected(($filters['medium'] ?? '') === 'fisik')>Fisik</option>
                     <option value="elektronik" @selected(($filters['medium'] ?? '') === 'elektronik')>Elektronik</option>
-                    <option value="keduanya" @selected(($filters['medium'] ?? '') === 'keduanya')>Keduanya</option>
+                    <option value="keduanya" @selected(($filters['medium'] ?? '') === 'keduanya')>Fisik &amp; Digital</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Siklus</label>
-                <select name="lifecycle" class="form-select form-select-sm">
+                <label for="reportItemsLifecycle" class="form-label small fw-semibold mb-1">Siklus</label>
+                <select id="reportItemsLifecycle" name="lifecycle" class="form-select form-select-sm">
                     <option value="">Semua</option>
                     <option value="aktif" @selected(($filters['lifecycle'] ?? '') === 'aktif')>Aktif</option>
                     <option value="inaktif" @selected(($filters['lifecycle'] ?? '') === 'inaktif')>Inaktif</option>

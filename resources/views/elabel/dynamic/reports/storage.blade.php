@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 overflow-hidden">
+<div class="container-fluid py-3 overflow-hidden arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div class="min-w-0">
             <h4 class="fw-bold mb-1">
@@ -35,8 +35,8 @@
     <form method="GET" action="{{ route('elabel.dynamic.reports.storage') }}" class="card border-0 shadow-sm rounded-4 bg-body p-3 mb-3">
         <div class="row g-2 align-items-end">
             <div class="col-12 col-md-3">
-                <label class="form-label small fw-semibold mb-1">Ruangan</label>
-                <select name="room_id" class="form-select form-select-sm">
+                <label for="reportStorageRoom" class="form-label small fw-semibold mb-1">Ruangan</label>
+                <select id="reportStorageRoom" name="room_id" class="form-select form-select-sm">
                     <option value="">Semua Ruangan</option>
                     @foreach($rooms as $rm)
                         <option value="{{ $rm->id }}" @selected((int) ($filters['room_id'] ?? 0) === (int) $rm->id)>{{ $rm->kode }} — {{ $rm->nama }}</option>
@@ -44,8 +44,8 @@
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Rak</label>
-                <select name="rack_id" class="form-select form-select-sm">
+                <label for="reportStorageRack" class="form-label small fw-semibold mb-1">Rak</label>
+                <select id="reportStorageRack" name="rack_id" class="form-select form-select-sm">
                     <option value="">Semua Rak</option>
                     @foreach($racks as $rk)
                         <option value="{{ $rk->id }}" @selected((int) ($filters['rack_id'] ?? 0) === (int) $rk->id)>{{ $rk->kode }}</option>
@@ -53,8 +53,8 @@
                 </select>
             </div>
             <div class="col-6 col-md-3">
-                <label class="form-label small fw-semibold mb-1">Jenis Arsip</label>
-                <select name="archive_type_id" class="form-select form-select-sm">
+                <label for="reportStorageType" class="form-label small fw-semibold mb-1">Jenis Arsip</label>
+                <select id="reportStorageType" name="archive_type_id" class="form-select form-select-sm">
                     <option value="">Semua Jenis</option>
                     @foreach($types as $t)
                         <option value="{{ $t->id }}" @selected((int) ($filters['archive_type_id'] ?? 0) === (int) $t->id)>{{ $t->nama }}</option>
@@ -62,8 +62,8 @@
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Status Box</label>
-                <select name="active" class="form-select form-select-sm">
+                <label for="reportStorageStatus" class="form-label small fw-semibold mb-1">Status Box</label>
+                <select id="reportStorageStatus" name="active" class="form-select form-select-sm">
                     <option value="">Semua</option>
                     <option value="1" @selected(($filters['active'] ?? '') === '1')>Aktif</option>
                     <option value="0" @selected(($filters['active'] ?? '') === '0')>Nonaktif</option>

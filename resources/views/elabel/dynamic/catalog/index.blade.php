@@ -48,12 +48,12 @@
     <form method="GET" action="{{ route('elabel.dynamic.catalog.index') }}" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
         <div class="row g-2 align-items-end">
             <div class="col-12 col-md-3">
-                <label class="form-label small fw-semibold mb-1">Pencarian</label>
-                <input type="text" name="q" value="{{ $filters['q'] ?? '' }}" class="form-control form-control-sm" placeholder="Register / No. Dokumen / Nama">
+                <label for="filterCatalogQ" class="form-label small fw-semibold mb-1">Pencarian</label>
+                <input id="filterCatalogQ" type="text" name="q" value="{{ $filters['q'] ?? '' }}" class="form-control form-control-sm" placeholder="Nomor Register / No. Dokumen / Nama">
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Jenis Arsip</label>
-                <select name="type_id" class="form-select form-select-sm">
+                <label for="filterCatalogType" class="form-label small fw-semibold mb-1">Jenis Arsip</label>
+                <select id="filterCatalogType" name="type_id" class="form-select form-select-sm">
                     <option value="">Semua Jenis</option>
                     @foreach($types as $t)
                         <option value="{{ $t->id }}" @selected(($filters['type_id'] ?? '') == $t->id)>{{ $t->nama }}</option>
@@ -61,17 +61,17 @@
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Bentuk</label>
-                <select name="medium" class="form-select form-select-sm">
+                <label for="filterCatalogMedium" class="form-label small fw-semibold mb-1">Bentuk</label>
+                <select id="filterCatalogMedium" name="medium" class="form-select form-select-sm">
                     <option value="">Semua</option>
                     @foreach(\App\Models\Elabel\Dynamic\ArchiveItem::MEDIUMS as $m)
-                        <option value="{{ $m }}" @selected(($filters['medium'] ?? '') === $m)>{{ ucfirst($m) }}</option>
+                        <option value="{{ $m }}" @selected(($filters['medium'] ?? '') === $m)>{{ $m === 'keduanya' ? 'Fisik & Digital' : ucfirst($m) }}</option>
                     @endforeach
                 </select>
             </div>
             <div class="col-6 col-md-2">
-                <label class="form-label small fw-semibold mb-1">Tahun</label>
-                <input type="number" name="tahun" value="{{ $filters['tahun'] ?? '' }}" class="form-control form-control-sm" placeholder="2026">
+                <label for="filterCatalogTahun" class="form-label small fw-semibold mb-1">Tahun</label>
+                <input id="filterCatalogTahun" type="number" name="tahun" value="{{ $filters['tahun'] ?? '' }}" class="form-control form-control-sm" placeholder="2026">
             </div>
             <div class="col-6 col-md-3 d-flex gap-2">
                 @if(($filters['digital'] ?? null) === 'missing')

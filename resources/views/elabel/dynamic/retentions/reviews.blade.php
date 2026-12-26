@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 overflow-hidden">
+<div class="container-fluid py-3 overflow-hidden arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div class="min-w-0">
             <h4 class="fw-bold mb-1">
@@ -84,12 +84,12 @@
     <form method="GET" action="{{ route('elabel.dynamic.retention-reviews.index') }}" class="card border-0 shadow-sm rounded-4 bg-body p-3 mb-3">
         <div class="row g-2 align-items-end">
             <div class="col-12 col-md-4">
-                <label class="form-label small fw-semibold mb-1">Cari Dokumen</label>
-                <input type="text" name="q" value="{{ $filters['q'] ?? '' }}" class="form-control form-control-sm" placeholder="No. register, nomor, atau nama dokumen...">
+                <label for="retentionReviewQ" class="form-label small fw-semibold mb-1">Cari Dokumen</label>
+                <input id="retentionReviewQ" type="text" name="q" value="{{ $filters['q'] ?? '' }}" class="form-control form-control-sm" placeholder="Nomor Register, nomor, atau nama dokumen...">
             </div>
             <div class="col-6 col-md-3">
-                <label class="form-label small fw-semibold mb-1">Status Tinjauan</label>
-                <select name="status" class="form-select form-select-sm">
+                <label for="retentionReviewStatus" class="form-label small fw-semibold mb-1">Status Tinjauan</label>
+                <select id="retentionReviewStatus" name="status" class="form-select form-select-sm">
                     <option value="">Semua Status</option>
                     <option value="aktif" @selected(($filters['status'] ?? '') === 'aktif')>Aktif</option>
                     <option value="inaktif" @selected(($filters['status'] ?? '') === 'inaktif')>Inaktif</option>
@@ -99,8 +99,8 @@
                 </select>
             </div>
             <div class="col-6 col-md-3">
-                <label class="form-label small fw-semibold mb-1">Jenis Arsip</label>
-                <select name="archive_type_id" class="form-select form-select-sm">
+                <label for="retentionReviewType" class="form-label small fw-semibold mb-1">Jenis Arsip</label>
+                <select id="retentionReviewType" name="archive_type_id" class="form-select form-select-sm">
                     <option value="">Semua Jenis</option>
                     @foreach($types as $t)
                         <option value="{{ $t->id }}" @selected((int) ($filters['archive_type_id'] ?? 0) === (int) $t->id)>{{ $t->nama }}</option>
@@ -244,8 +244,8 @@
             </div>
             <div class="modal-body small">
                 <div class="fw-semibold mb-2" id="holdDocTitle">-</div>
-                <label class="form-label fw-semibold">Alasan Penahanan</label>
-                <textarea name="hold_reason" rows="3" class="form-control form-control-sm" required placeholder="Contoh: Sedang dalam pemeriksaan BPK / sengketa hukum..."></textarea>
+                <label for="holdReasonTextarea" class="form-label fw-semibold">Alasan Penahanan</label>
+                <textarea id="holdReasonTextarea" name="hold_reason" rows="3" class="form-control form-control-sm" required placeholder="Contoh: Sedang dalam pemeriksaan BPK / sengketa hukum..."></textarea>
             </div>
             <div class="modal-footer border-top">
                 <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
@@ -269,8 +269,8 @@
             <div class="modal-body small d-flex flex-column gap-2">
                 <div class="fw-semibold" id="decisionDocTitle">-</div>
                 <div>
-                    <label class="form-label fw-semibold mb-1">Keputusan</label>
-                    <select name="decision" class="form-select form-select-sm" required>
+                    <label for="retentionDecisionSelect" class="form-label fw-semibold mb-1">Keputusan</label>
+                    <select id="retentionDecisionSelect" name="decision" class="form-select form-select-sm" required>
                         <option value="pertahankan">Pertahankan</option>
                         <option value="permanen">Permanen</option>
                         <option value="usulkan_musnah">Usulkan Musnah</option>
@@ -278,12 +278,12 @@
                     </select>
                 </div>
                 <div>
-                    <label class="form-label fw-semibold mb-1">Catatan Keputusan (Opsional)</label>
-                    <textarea name="decision_notes" rows="2" class="form-control form-control-sm"></textarea>
+                    <label for="retentionDecisionNotes" class="form-label fw-semibold mb-1">Catatan Keputusan (Opsional)</label>
+                    <textarea id="retentionDecisionNotes" name="decision_notes" rows="2" class="form-control form-control-sm"></textarea>
                 </div>
                 <div>
-                    <label class="form-label fw-semibold mb-1">Berkas Bukti / Berita Acara (Opsional, PDF/JPG/PNG)</label>
-                    <input type="file" name="evidence" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                    <label for="retentionDecisionEvidence" class="form-label fw-semibold mb-1">Berkas Bukti / Berita Acara (Opsional, PDF/JPG/PNG)</label>
+                    <input id="retentionDecisionEvidence" type="file" name="evidence" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
                 </div>
             </div>
             <div class="modal-footer border-top">

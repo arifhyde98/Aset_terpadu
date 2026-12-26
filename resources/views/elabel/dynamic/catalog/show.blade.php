@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h4 class="fw-bold text-navy mb-1">{{ $item->nama_dokumen }}</h4>
@@ -56,16 +56,16 @@
                     <input type="hidden" name="lock_version" value="{{ $item->lock_version }}">
                     <div class="row g-2">
                         <div class="col-12 col-md-6">
-                            <label class="form-label small fw-semibold">Nomor Dokumen</label>
-                            <input type="text" name="nomor_dokumen" value="{{ old('nomor_dokumen', $item->nomor_dokumen) }}" class="form-control form-control-sm" required maxlength="150">
+                            <label for="editNomorDokumen" class="form-label small fw-semibold">Nomor Dokumen</label>
+                            <input id="editNomorDokumen" type="text" name="nomor_dokumen" value="{{ old('nomor_dokumen', $item->nomor_dokumen) }}" class="form-control form-control-sm" required maxlength="150">
                         </div>
                         <div class="col-12 col-md-6">
-                            <label class="form-label small fw-semibold">Tahun Dokumen</label>
-                            <input type="number" name="tahun_dokumen" value="{{ old('tahun_dokumen', $item->tahun_dokumen) }}" class="form-control form-control-sm" min="1900" max="2100">
+                            <label for="editTahunDokumen" class="form-label small fw-semibold">Tahun Dokumen</label>
+                            <input id="editTahunDokumen" type="number" name="tahun_dokumen" value="{{ old('tahun_dokumen', $item->tahun_dokumen) }}" class="form-control form-control-sm" min="1900" max="2100">
                         </div>
                         <div class="col-12">
-                            <label class="form-label small fw-semibold">Nama / Perihal Dokumen</label>
-                            <input type="text" name="nama_dokumen" value="{{ old('nama_dokumen', $item->nama_dokumen) }}" class="form-control form-control-sm" required maxlength="255">
+                            <label for="editNamaDokumen" class="form-label small fw-semibold">Nama / Perihal Dokumen</label>
+                            <input id="editNamaDokumen" type="text" name="nama_dokumen" value="{{ old('nama_dokumen', $item->nama_dokumen) }}" class="form-control form-control-sm" required maxlength="255">
                         </div>
                         @foreach(($schemaFields ?? []) as $field)
                             @php
@@ -74,21 +74,23 @@
                                 $fType = $field['type'] ?? 'text';
                                 $fReq = !empty($field['required']);
                                 $fVal = old("metadata.{$fName}", $item->metadata[$fName] ?? '');
+                                $fEditId = 'edit-meta-'.preg_replace('/[^a-zA-Z0-9_-]/', '-', $fName);
                             @endphp
                             @if($fName !== '')
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label small fw-semibold">{{ $fLabel }} @if($fReq)<span class="text-danger">*</span>@endif</label>
+                                    <label for="{{ $fEditId }}" class="form-label small fw-semibold">{{ $fLabel }} @if($fReq)<span class="text-danger">*</span>@endif</label>
                                     @if($fType === 'textarea')
-                                        <textarea name="metadata[{{ $fName }}]" rows="2" class="form-control form-control-sm" @required($fReq)>{{ $fVal }}</textarea>
+                                        <textarea id="{{ $fEditId }}" name="metadata[{{ $fName }}]" rows="2" class="form-control form-control-sm" @required($fReq)>{{ $fVal }}</textarea>
                                     @elseif($fType === 'select')
-                                        <select name="metadata[{{ $fName }}]" class="form-select form-select-sm" @required($fReq)>
+                                        <select id="{{ $fEditId }}" name="metadata[{{ $fName }}]" class="form-select form-select-sm" @required($fReq)>
                                             <option value="">-- Pilih --</option>
                                             @foreach(($field['options'] ?? []) as $opt)
                                                 <option value="{{ $opt }}" @selected((string) $fVal === (string) $opt)>{{ $opt }}</option>
                                             @endforeach
                                         </select>
                                     @else
-                                        <input type="{{ in_array($fType, ['number', 'date'], true) ? $fType : 'text' }}"
+                                        <input id="{{ $fEditId }}"
+                                               type="{{ in_array($fType, ['number', 'date'], true) ? $fType : 'text' }}"
                                                name="metadata[{{ $fName }}]"
                                                value="{{ $fVal }}"
                                                class="form-control form-control-sm"
@@ -112,8 +114,8 @@
                     @csrf
                     <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold">Alasan Pengeluaran</label>
-                        <textarea name="reason" rows="2" class="form-control form-control-sm" required maxlength="1000" placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara"></textarea>
+                        <label for="exitReasonInput" class="form-label small fw-semibold">Alasan Pengeluaran</label>
+                        <textarea id="exitReasonInput" name="reason" rows="2" class="form-control form-control-sm" required maxlength="1000" placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara"></textarea>
                     </div>
                     <button type="submit" class="btn btn-outline-danger btn-sm">Catat sebagai Arsip Keluar</button>
                 </form>
@@ -168,7 +170,8 @@
                     <input type="hidden" name="kind" value="primary">
                     <input type="hidden" name="logical_key" value="main">
                     <div class="mb-2">
-                        <input type="file" name="file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>
+                        <label for="uploadNewVersionFile" class="form-label small fw-semibold">Pilih Berkas Baru (PDF / JPG / PNG)</label>
+                        <input id="uploadNewVersionFile" type="file" name="file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>
                     </div>
                     <button type="submit" class="btn btn-sm btn-primary">Unggah Versi Baru</button>
                 </form>
@@ -184,8 +187,8 @@
                     @method('PUT')
                     <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                     <div class="mb-2">
-                        <label class="form-label small fw-semibold">Petugas Penerima Izin</label>
-                        <select name="user_id" class="form-select form-select-sm js-grant-user-select" required>
+                        <label for="grantUserSelect" class="form-label small fw-semibold">Petugas Penerima Izin</label>
+                        <select id="grantUserSelect" name="user_id" class="form-select form-select-sm js-grant-user-select" required>
                             <option value="">-- Pilih Petugas Unit --</option>
                             @foreach(($unitMembers ?? []) as $member)
                                 <option value="{{ $member->id }}" data-user-name="{{ $member->name }}">
