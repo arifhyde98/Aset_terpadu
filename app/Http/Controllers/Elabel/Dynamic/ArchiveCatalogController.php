@@ -407,22 +407,82 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         Gate::authorize('edit', $item);
 
         $validated = $request->validated();
-        $attachment = $this->files->uploadVersion(
-            $item,
-            $unit,
-            $request->file('file'),
-            $request->user(),
-            (string) ($validated['kind'] ?? 'primary'),
-            (string) ($validated['logical_key'] ?? 'main')
-        );
+        $isQuickScan = (bool) ($validated['quick_scan'] ?? false);
+
+        $returnFilters = [];
+        if ($isQuickScan) {
+            foreach (['q', 'type_id', 'tahun', 'medium', 'access_level', 'digital'] as $key) {
+                $val = $validated['return_'.$key] ?? null;
+                if ($val !== null && $val !== '') {
+                    $returnFilters[$key] = $val;
+                }
+            }
+            if (! isset($returnFilters['digital'])) {
+                $returnFilters['digital'] = 'missing';
+            }
+        }
+
+        try {
+            $attachment = $this->files->uploadVersion(
+                $item,
+                $unit,
+                $request->file('file'),
+                $request->user(),
+                (string) ($validated['kind'] ?? 'primary'),
+                (string) ($validated['logical_key'] ?? 'main'),
+                null,
+                $isQuickScan
+            );
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            if ($request->expectsJson() || ! $isQuickScan || $e->getStatusCode() !== 409) {
+                throw $e;
+            }
+
+            $returnPage = isset($validated['return_page']) ? (int) $validated['return_page'] : 1;
+            $redirectParams = $this->resolveValidCatalogReturnParams($request->user(), $unit, $returnFilters, $returnPage);
+
+            return redirect()
+                ->route('elabel.dynamic.catalog.index', $redirectParams)
+                ->with('error', $e->getMessage());
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['data' => $attachment], 201);
         }
 
+        if ($isQuickScan) {
+            $returnPage = isset($validated['return_page']) ? (int) $validated['return_page'] : 1;
+            $redirectParams = $this->resolveValidCatalogReturnParams($request->user(), $unit, $returnFilters, $returnPage);
+
+            return redirect()
+                ->route('elabel.dynamic.catalog.index', $redirectParams)
+                ->with('success', "Scan berkas v{$attachment->version} untuk {$item->register_no} berhasil diunggah.");
+        }
+
         return redirect()
             ->route('elabel.dynamic.catalog.show', $item)
             ->with('success', "Versi berkas v{$attachment->version} berhasil diunggah.");
+    }
+
+    /**
+     * Hitung parameter kembali ke katalog agar halaman terakhir yang kosong otomatis kembali ke halaman valid.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function resolveValidCatalogReturnParams(User $user, ArchiveUnit $unit, array $filters, int $requestedPage): array
+    {
+        $params = $filters;
+        if ($requestedPage > 1) {
+            $remaining = $this->catalog->filtered($user, $unit, $filters)->count();
+            $lastValidPage = max(1, (int) ceil($remaining / 25));
+            $safePage = min($requestedPage, $lastValidPage);
+            if ($safePage > 1) {
+                $params['page'] = $safePage;
+            }
+        }
+
+        return $params;
     }
 
     public function downloadVersion(Request $request, ArchiveItem $item, ArchiveAttachment $version): BinaryFileResponse

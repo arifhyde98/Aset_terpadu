@@ -92,6 +92,10 @@
                             $cond = $catalogQuery->digitalCondition($item);
                             $lifecycleMeta = $catalogQuery->lifecycleMeta($item);
                             $locationLabel = $catalogQuery->locationLabel($item);
+                            $canQuickScan = ($filters['digital'] ?? null) === 'missing'
+                                && ($item->lifecycle ?? 'aktif') !== 'keluar'
+                                && in_array($item->medium, ['fisik', 'keduanya'], true)
+                                && auth()->user()?->can('edit', $item);
                             $detailParams = array_filter(array_merge($filters, [
                                 'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
                             ]), static fn ($v) => $v !== null && $v !== '');
@@ -121,8 +125,20 @@
                             <td class="small {{ ($item->lifecycle ?? 'aktif') === 'keluar' ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : 'text-secondary') }}">
                                 {{ $locationLabel }}
                             </td>
-                            <td class="text-end pe-3">
-                                <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-sm btn-outline-primary">Buka</a>
+                            <td class="text-end pe-3 text-nowrap">
+                                <div class="d-inline-flex gap-1">
+                                    @if($canQuickScan)
+                                        <button type="button"
+                                                class="btn btn-sm btn-primary js-quick-scan-btn"
+                                                data-upload-url="{{ route('elabel.dynamic.items.versions.store', $item) }}"
+                                                data-detail-upload-url="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}#uploadNewVersionFile"
+                                                data-register-no="{{ $item->register_no }}"
+                                                data-item-name="{{ $item->nama_dokumen }}">
+                                            <i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>Unggah Scan
+                                        </button>
+                                    @endif
+                                    <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-sm btn-outline-primary">Buka</a>
+                                </div>
                             </td>
                         </tr>
                     @empty
@@ -164,7 +180,17 @@
                             <i class="bi bi-box-seam me-1" aria-hidden="true"></i>{{ $locationLabel }}
                         </span>
                     </div>
-                    <div class="d-grid">
+                    <div class="d-grid gap-2">
+                        @if(($filters['digital'] ?? null) === 'missing' && ($item->lifecycle ?? 'aktif') !== 'keluar' && in_array($item->medium, ['fisik', 'keduanya'], true) && auth()->user()?->can('edit', $item))
+                            <button type="button"
+                                    class="btn btn-primary btn-sm arsip-touch-btn js-quick-scan-btn"
+                                    data-upload-url="{{ route('elabel.dynamic.items.versions.store', $item) }}"
+                                    data-detail-upload-url="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}#uploadNewVersionFile"
+                                    data-register-no="{{ $item->register_no }}"
+                                    data-item-name="{{ $item->nama_dokumen }}">
+                                <i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>Unggah Scan
+                            </button>
+                        @endif
                         <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-outline-primary btn-sm arsip-touch-btn">Buka Detail</a>
                     </div>
                 </div>
@@ -178,6 +204,54 @@
         @endif
     </div>
 </div>
+
+@if(($filters['digital'] ?? null) === 'missing')
+<div class="modal fade" id="modalQuickScanUpload" tabindex="-1" aria-labelledby="modalQuickScanUploadTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold text-navy fs-6" id="modalQuickScanUploadTitle">
+                    <i class="bi bi-cloud-arrow-up me-1 text-primary" aria-hidden="true"></i>Unggah Scan Cepat
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <form id="quickScanUploadForm" method="POST" action="#" enctype="multipart/form-data">
+                @csrf
+                <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                <input type="hidden" name="kind" value="primary">
+                <input type="hidden" name="logical_key" value="main">
+                <input type="hidden" name="quick_scan" value="1">
+                <input type="hidden" name="return_q" value="{{ $filters['q'] ?? '' }}">
+                <input type="hidden" name="return_type_id" value="{{ $filters['type_id'] ?? '' }}">
+                <input type="hidden" name="return_tahun" value="{{ $filters['tahun'] ?? '' }}">
+                <input type="hidden" name="return_medium" value="{{ $filters['medium'] ?? '' }}">
+                <input type="hidden" name="return_access_level" value="{{ $filters['access_level'] ?? '' }}">
+                <input type="hidden" name="return_digital" value="missing">
+                <input type="hidden" name="return_page" value="{{ $items->currentPage() }}">
+                <div class="modal-body">
+                    <div class="bg-body-tertiary border rounded-3 p-2 mb-3 small">
+                        <div class="text-secondary">Dokumen Tujuan:</div>
+                        <div class="fw-bold text-navy font-monospace" id="quickScanRegNo">-</div>
+                        <div class="text-body" id="quickScanItemName">-</div>
+                    </div>
+                    <div class="mb-2">
+                        <label for="quickScanFileInput" class="form-label small fw-semibold">Pilih Berkas Scan (PDF / JPG / PNG) <span class="text-danger">*</span></label>
+                        <input id="quickScanFileInput" type="file" name="file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>
+                        <div class="form-text">Server akan memeriksa ulang izin, status keluar, dan mencegah unggahan ganda.</div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top d-flex justify-content-between">
+                    <a id="quickScanDetailLink" href="#" class="btn btn-link btn-sm text-decoration-none px-0">Buka halaman detail</a>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" id="quickScanSubmitBtn" class="btn btn-primary btn-sm">Unggah Berkas</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endif
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -197,6 +271,45 @@ document.addEventListener('DOMContentLoaded', function () {
 
     focusReturnedCatalogRow();
     window.addEventListener('hashchange', focusReturnedCatalogRow);
+
+    const modalEl = document.getElementById('modalQuickScanUpload');
+    const formEl = document.getElementById('quickScanUploadForm');
+    const fileInput = document.getElementById('quickScanFileInput');
+    const regNoEl = document.getElementById('quickScanRegNo');
+    const itemNameEl = document.getElementById('quickScanItemName');
+    const detailLinkEl = document.getElementById('quickScanDetailLink');
+    const submitBtn = document.getElementById('quickScanSubmitBtn');
+    let lastTriggerBtn = null;
+
+    if (modalEl && formEl && fileInput) {
+        document.querySelectorAll('.js-quick-scan-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                lastTriggerBtn = btn;
+                formEl.setAttribute('action', btn.dataset.uploadUrl || '#');
+                fileInput.value = '';
+                if (regNoEl) regNoEl.textContent = btn.dataset.registerNo || '-';
+                if (itemNameEl) itemNameEl.textContent = btn.dataset.itemName || '-';
+                if (detailLinkEl) detailLinkEl.setAttribute('href', btn.dataset.detailUploadUrl || '#');
+                if (submitBtn) submitBtn.disabled = false;
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            });
+        });
+
+        modalEl.addEventListener('shown.bs.modal', function () {
+            fileInput.focus();
+        });
+
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            fileInput.value = '';
+            if (lastTriggerBtn && typeof lastTriggerBtn.focus === 'function') {
+                lastTriggerBtn.focus();
+            }
+        });
+
+        formEl.addEventListener('submit', function () {
+            if (submitBtn) submitBtn.disabled = true;
+        });
+    }
 });
 </script>
 @endsection

@@ -152,13 +152,30 @@ class ArchiveFileService
         User $actor,
         string $kind = 'primary',
         string $logicalKey = 'main',
-        ?string $fieldName = null
+        ?string $fieldName = null,
+        bool $requireNoExistingPrimary = false
     ): ArchiveAttachment {
         $written = $this->writePrivateFile($file, $unit, 'file');
 
         try {
-            return DB::transaction(function () use ($item, $unit, $written, $actor, $kind, $logicalKey, $fieldName): ArchiveAttachment {
+            return DB::transaction(function () use ($item, $unit, $written, $actor, $kind, $logicalKey, $fieldName, $requireNoExistingPrimary): ArchiveAttachment {
                 $lockedItem = ArchiveItem::whereKey($item->id)->lockForUpdate()->firstOrFail();
+
+                if ($requireNoExistingPrimary) {
+                    if (($lockedItem->lifecycle ?? 'aktif') === 'keluar') {
+                        abort(409, 'Dokumen sudah berstatus keluar sehingga unggah cepat dibatalkan.');
+                    }
+
+                    $hasVerifiedPrimary = ArchiveAttachment::where('archive_item_id', $lockedItem->id)
+                        ->where('kind', 'primary')
+                        ->where('logical_key', 'main')
+                        ->whereNotNull('verified_at')
+                        ->exists();
+
+                    if ($hasVerifiedPrimary || ! empty($lockedItem->file_scan_pdf)) {
+                        abort(409, 'Berkas digital utama sudah diunggah oleh petugas lain. Gunakan halaman detail untuk menambah versi baru secara sengaja.');
+                    }
+                }
 
                 $nextVersion = (int) ArchiveAttachment::where('archive_item_id', $lockedItem->id)
                     ->where('logical_key', $logicalKey)

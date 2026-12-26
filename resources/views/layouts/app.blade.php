@@ -50,6 +50,10 @@
             <main class="animate-on-scroll">
                 @include('layouts.partials.alerts')
 
+                @if(request()->routeIs('elabel.dynamic.*') && !request()->routeIs('elabel.dynamic.dashboard') && auth()->check())
+                    @include('elabel.dynamic.partials.unit-header-bar')
+                @endif
+
                 @auth
                     @if(auth()->user()->role === \App\Enums\UserRole::OPD && is_null(auth()->user()->opd_id))
                         <div class="container-fluid">

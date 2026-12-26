@@ -354,4 +354,17 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 @endcan
+@can('edit', $item)
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.location.hash === '#uploadNewVersionFile') {
+        const uploadInput = document.getElementById('uploadNewVersionFile');
+        if (uploadInput) {
+            uploadInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            uploadInput.focus({ preventScroll: true });
+        }
+    }
+});
+</script>
+@endcan
 @endsection
