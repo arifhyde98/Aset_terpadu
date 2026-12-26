@@ -32,7 +32,7 @@
 <div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
         <div>
-            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-sliders2-vertical me-2 text-primary"></i>Form Builder Berversi</h4>
+            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-sliders2-vertical me-2 text-primary"></i>Kelola Jenis Arsip</h4>
             <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>. Menerbitkan versi baru tidak mengubah data dokumen pada versi lama.</p>
         </div>
         <button type="button" class="btn btn-outline-info btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#formBuilderGuideModal">
@@ -332,7 +332,7 @@
         <div class="modal-content border-0 shadow rounded-4">
             <div class="modal-header border-bottom">
                 <h5 class="modal-title fw-bold text-navy" id="formBuilderGuideModalLabel">
-                    <i class="bi bi-book me-2 text-primary"></i>Panduan Pengisian Form Builder Arsip
+                    <i class="bi bi-book me-2 text-primary"></i>Panduan Pengisian Formulir Jenis Arsip
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>

@@ -5,7 +5,7 @@
     <div class="mb-3">
         <h4 class="fw-bold text-navy mb-1">
             <i class="bi bi-box-arrow-up-right me-2 text-primary" aria-hidden="true"></i>
-            {{ $state === 'open' ? 'Pemulihan Arsip Keluar' : 'Dokumen Keluar' }}
+            {{ $state === 'open' ? 'Arsip Keluar' : 'Riwayat Pengeluaran' }}
         </h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> (Berkas dan riwayat tetap tersimpan).</p>
     </div>

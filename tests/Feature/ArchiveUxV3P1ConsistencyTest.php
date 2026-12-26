@@ -137,14 +137,14 @@ class ArchiveUxV3P1ConsistencyTest extends TestCase
             ->assertOk()
             ->assertSee(route('elabel.dynamic.exits.index', ['state' => 'open']), false);
 
-        // Halaman exits menyediakan tautan lokal "Masih keluar" dan "Semua riwayat" di kedua keadaan
+        // Halaman exits menyediakan tautan lokal "Arsip Keluar" dan "Riwayat Pengeluaran" di kedua keadaan
         foreach ([['state' => 'open'], []] as $q) {
             $this->actingAs($petugasA)
                 ->withHeader('X-Archive-Unit-Id', (string) $unitA->id)
                 ->get(route('elabel.dynamic.exits.index', $q))
                 ->assertOk()
-                ->assertSee('Masih keluar')
-                ->assertSee('Semua riwayat');
+                ->assertSee('Arsip Keluar')
+                ->assertSee('Riwayat Pengeluaran');
         }
 
         // Pulihkan dokumen ke box2 -> [1, 1, 1, 0, 1, 0]

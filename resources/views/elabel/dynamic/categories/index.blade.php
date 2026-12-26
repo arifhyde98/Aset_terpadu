@@ -4,7 +4,7 @@
 <div class="container-fluid py-3">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
-            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-tags-fill me-2 text-primary"></i>Kategori Dinamis</h4>
+            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-tags-fill me-2 text-primary"></i>Jenis Arsip</h4>
             <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
         </div>
     </div>
@@ -35,7 +35,7 @@
             <div class="col-12">
                 <div class="card border-0 shadow-sm rounded-4">
                     <div class="card-body p-4 text-center text-secondary">
-                        Belum ada kategori dinamis aktif pada unit ini.
+                        Belum ada jenis arsip aktif pada unit ini.
                     </div>
                 </div>
             </div>

@@ -118,7 +118,7 @@ class ArchiveBaselineNavigationTest extends TestCase
         $response->assertSee('Katalog Sertifikat');
         $response->assertSee('Surat Penyerahan');
         $response->assertSee('Katalog Arsip');
-        $response->assertSee('Jenis &amp; Form Builder', false);
+        $response->assertSee('Kelola Jenis Arsip', false);
         $response->assertSee('Smart Folder Scanner');
         $response->assertSee('Verifikasi OCR BPKB');
         $response->assertDontSee('Katalog '.$type->nama);

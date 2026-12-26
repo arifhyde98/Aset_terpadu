@@ -84,19 +84,19 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             ->get(route('elabel.dynamic.categories.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($categoriesHtml, 'catalog', 'Kategori Dinamis');
+        $this->assertSingleActiveLocalNav($categoriesHtml, 'catalog', 'Jenis Arsip');
 
         $exitsOpenHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.exits.index', ['state' => 'open']))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($exitsOpenHtml, 'catalog', 'Masih keluar');
+        $this->assertSingleActiveLocalNav($exitsOpenHtml, 'catalog', 'Arsip Keluar');
 
         $exitsAllHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.exits.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($exitsAllHtml, 'catalog', 'Semua riwayat');
+        $this->assertSingleActiveLocalNav($exitsAllHtml, 'catalog', 'Riwayat Pengeluaran');
 
         // 2. Berkas & Templat
         $dossiersHtml = $this->actingAs($petugas)->withHeaders($headers)
@@ -218,7 +218,7 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             ->get(route('elabel.dynamic.forms.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($formsPetugasHtml, 'settings', 'Jenis & Form Builder');
+        $this->assertSingleActiveLocalNav($formsPetugasHtml, 'settings', 'Kelola Jenis Arsip');
         $this->assertStringNotContainsString(route('elabel.dynamic.units.index'), $formsPetugasHtml);
         $this->assertStringNotContainsString(route('elabel.dynamic.sensitive-grants.index'), $formsPetugasHtml);
 

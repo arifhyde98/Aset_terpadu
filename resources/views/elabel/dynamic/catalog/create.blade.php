@@ -27,8 +27,8 @@
 
     @if($types->isEmpty())
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center">
-            <p class="text-secondary mb-2">Belum ada jenis arsip aktif pada unit ini. Buat jenis arsip terlebih dahulu di Form Builder sebelum mendaftarkan dokumen.</p>
-            <a href="{{ route('elabel.dynamic.forms.index') }}" class="btn btn-primary btn-sm">Buka Form Builder</a>
+            <p class="text-secondary mb-2">Belum ada jenis arsip aktif pada unit ini. Tambahkan jenis arsip sebelum mendaftarkan dokumen.</p>
+            <a href="{{ route('elabel.dynamic.forms.index') }}" class="btn btn-primary btn-sm">Kelola Jenis Arsip</a>
         </div>
     @else
         <form id="archiveRegisterForm" method="POST" action="{{ route('elabel.dynamic.register.store') }}" enctype="multipart/form-data" class="card border-0 shadow-sm rounded-4 p-4 w-100" style="max-width: 960px;" novalidate>

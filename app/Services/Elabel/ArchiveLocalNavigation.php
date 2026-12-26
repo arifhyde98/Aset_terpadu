@@ -75,19 +75,19 @@ class ArchiveLocalNavigation
                 $isMissing
             ),
             $this->tab(
-                'Kategori Dinamis',
+                'Jenis Arsip',
                 'bi-tags',
                 route('elabel.dynamic.categories.index'),
                 $isCategories
             ),
             $this->tab(
-                'Masih keluar',
+                'Arsip Keluar',
                 'bi-arrow-counterclockwise',
                 route('elabel.dynamic.exits.index', ['state' => 'open']),
                 $isExitsOpen
             ),
             $this->tab(
-                'Semua riwayat',
+                'Riwayat Pengeluaran',
                 'bi-box-arrow-up-right',
                 route('elabel.dynamic.exits.index'),
                 $isExits && ! $isExitsOpen
@@ -406,7 +406,7 @@ class ArchiveLocalNavigation
     {
         $tabs = [
             $this->tab(
-                'Jenis & Form Builder',
+                'Kelola Jenis Arsip',
                 'bi-sliders2-vertical',
                 route('elabel.dynamic.forms.index'),
                 $request->routeIs('elabel.dynamic.forms.*')

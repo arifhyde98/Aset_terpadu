@@ -355,7 +355,7 @@ class ArchiveFormBuilderValidationTest extends TestCase
         $this->assertStringContainsString('data-bs-toggle="modal" data-bs-target="#formBuilderGuideModal"', $html);
         $this->assertStringContainsString('id="formBuilderGuideModal"', $html);
         $this->assertStringContainsString('modal-dialog modal-lg modal-dialog-scrollable', $html);
-        $this->assertStringContainsString('Panduan Pengisian Form Builder Arsip', $html);
+        $this->assertStringContainsString('Panduan Pengisian Formulir Jenis Arsip', $html);
         $this->assertStringContainsString('SK Penghapusan BMD', $html);
 
         // Kotak info permanen 8 kolom standar tidak memakai kelas .alert agar tidak hilang otomatis

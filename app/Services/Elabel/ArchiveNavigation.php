@@ -268,7 +268,7 @@ class ArchiveNavigation
     {
         $links = [
             $this->link(
-                'Jenis & Form Builder',
+                'Kelola Jenis Arsip',
                 'bi-sliders2-vertical',
                 'dynamic.forms.index',
                 $request->routeIs('elabel.dynamic.forms.*')

@@ -35,7 +35,7 @@ class ArchiveNavigationTest extends TestCase
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Katalog Sertifikat'));
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Surat Penyerahan'));
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Katalog Arsip'));
-        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Form Builder'));
+        $this->assertGreaterThanOrEqual(3, substr_count($html, 'Kelola Jenis Arsip'));
         $this->assertStringNotContainsString('Semua Berkas Dinamis', $html);
         $this->assertStringNotContainsString('Master Kategori &amp; Form', $html);
     }

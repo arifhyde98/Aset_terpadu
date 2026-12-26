@@ -220,7 +220,7 @@
                 <a href="{{ route('elabel.dynamic.exits.index', ['state' => 'open']) }}" class="card border-0 shadow-sm rounded-4 hover-elevate h-100 text-decoration-none text-reset">
                     <div class="card-body p-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="text-secondary small fw-semibold">Dokumen Keluar</span>
+                            <span class="text-secondary small fw-semibold">Arsip Keluar</span>
                             <i class="bi bi-arrow-right text-secondary" aria-hidden="true"></i>
                         </div>
                         <div class="fs-4 fw-bold text-secondary">{{ number_format($summary['exited_documents_count'] ?? 0) }}</div>
