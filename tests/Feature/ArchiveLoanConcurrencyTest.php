@@ -134,4 +134,68 @@ class ArchiveLoanConcurrencyTest extends TestCase
             ->assertSessionHas('error');
         $this->assertDatabaseHas('archive_loans', ['id' => $loan1->id]);
     }
+
+    public function test_decision_validates_admin_note_saves_note_and_handles_web_conflict_gracefully(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $opd = Opd::create(['nama' => 'BPKAD Note', 'singkatan' => 'BNT']);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-NT', 'nama' => 'Bidang Note', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id]);
+        app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
+
+        $type = app(ArchiveTypeVersionService::class)->createType($unitA, [
+            'kode' => 'LN-NT',
+            'nama' => 'Surat Catatan',
+            'schema_fields' => [],
+        ], $petugasA);
+        $box = ArchiveBox::create([
+            'unit_id' => $unitA->id,
+            'archive_type_id' => $type->id,
+            'nomor_box' => 'BOX-NT-1',
+            'kapasitas_maksimal' => 10,
+            'active' => true,
+        ]);
+
+        $unitHeader = ['X-Archive-Unit-Id' => (string) $unitA->id];
+        $item = ArchiveItem::findOrFail((int) $this->actingAs($petugasA)->withHeaders($unitHeader)->postJson(route('elabel.dynamic.register.store'), [
+            'archive_type_id' => $type->id,
+            'medium' => 'fisik',
+            'archive_box_id' => $box->id,
+            'nomor_dokumen' => 'NT-001',
+            'nama_dokumen' => 'Dokumen Catatan Keputusan',
+        ])->assertCreated()->json('data.id'));
+
+        $loan = ArchiveLoan::findOrFail((int) $this->actingAs($petugasA)->withHeaders($unitHeader)->postJson(route('elabel.dynamic.services.store'), [
+            'archive_item_id' => $item->id,
+            'jenis_layanan' => 'pinjam_fisik',
+            'keperluan' => 'Pemeriksaan fisik berkala',
+        ])->assertCreated()->json('data.id'));
+
+        // Catatan admin > 1000 karakter ditolak (422)
+        $this->actingAs($petugasA)->withHeaders($unitHeader)->postJson(route('elabel.dynamic.services.approve', $loan), [
+            'catatan_admin' => str_repeat('A', 1001),
+        ])->assertStatus(422);
+
+        // Persetujuan sah menyimpan catatan_admin
+        $this->actingAs($petugasA)->withHeaders($unitHeader)->post(route('elabel.dynamic.services.approve', $loan), [
+            '_archive_unit_id' => $unitA->id,
+            'catatan_admin' => 'Disetujui untuk audit internal',
+        ])->assertRedirect()->assertSessionHas('success');
+
+        $this->assertSame('approved', $loan->fresh()->status_persetujuan);
+        $this->assertSame('Disetujui untuk audit internal', $loan->fresh()->catatan_admin);
+
+        // Percobaan keputusan kedua via web form tidak crash 500, melainkan redirect dengan pesan error + instruksi muat ulang
+        $this->actingAs($petugasA)->withHeaders($unitHeader)->post(route('elabel.dynamic.services.reject', $loan), [
+            '_archive_unit_id' => $unitA->id,
+            'catatan_admin' => 'Tolak terlambat',
+        ])->assertRedirect()->assertSessionHas('error');
+
+        // Setelah penugasan dicabut, keputusan ditolak (403 pada API & redirect pada web)
+        app(ArchiveUnitService::class)->syncMembers($unitA, [], $superadmin);
+        $this->actingAs($petugasA)->withHeaders($unitHeader)->postJson(route('elabel.dynamic.services.approve', $loan), [
+            '_archive_unit_id' => $unitA->id,
+        ])->assertForbidden();
+    }
 }

@@ -19,7 +19,7 @@
 
     @vite(['resources/css/app.scss', 'resources/js/app.js'])
 </head>
-<body class="bg-light" id="theme-root" data-admin-template="{{ $adminTemplate }}">
+<body class="bg-light" id="theme-root" data-admin-template="{{ $adminTemplate }}" data-archive-bidang="{{ request()->routeIs('elabel.dynamic.*') ? '1' : '0' }}">
     <script>
         // Pre-initialization theme & template check to avoid flicker
         (function() {
@@ -241,13 +241,30 @@
             handleResize(); // Initial check
 
             // 4. Auto-close for Global Alerts
-            const alerts = document.querySelectorAll('.alert');
+            // Di Arsip Bidang, hanya pesan sukses sementara yang ditutup otomatis 5 detik;
+            // pesan kesalahan, peringatan, dan petunjuk tetap tidak ditutup otomatis.
+            const isArchiveBidang = document.body.dataset.archiveBidang === '1';
+            const alerts = isArchiveBidang
+                ? document.querySelectorAll('.alert[data-auto-dismiss="true"]')
+                : document.querySelectorAll('.alert');
             alerts.forEach(function(alert) {
                 setTimeout(function() {
-                    const bsAlert = new bootstrap.Alert(alert);
+                    const bsAlert = bootstrap.Alert.getOrCreateInstance(alert);
                     bsAlert.close();
                 }, 5000);
             });
+
+            if (isArchiveBidang) {
+                const firstInvalid = document.querySelector('main .is-invalid');
+                if (firstInvalid && typeof firstInvalid.focus === 'function') {
+                    firstInvalid.focus({ preventScroll: false });
+                } else {
+                    const errSummary = document.getElementById('validationErrorSummary');
+                    if (errSummary && typeof errSummary.focus === 'function') {
+                        errSummary.focus({ preventScroll: false });
+                    }
+                }
+            }
 
             // 5. Global Delete Confirmation (SweetAlert2)
             document.body.addEventListener('submit', function(e) {

@@ -27,29 +27,6 @@
         <strong>Upload Massal Non-Overwrite:</strong> Beri nama berkas sesuai nomor register (contoh: <code>REG-UNIT-20261225-XXXXXX.pdf</code>). Setiap unggahan selalu menambah versi baru tanpa menimpa berkas lama.
     </div>
 
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show rounded-3 small" role="alert">
-            <i class="bi bi-check-circle me-1"></i>{{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 small" role="alert">
-            <i class="bi bi-exclamation-triangle me-1"></i>{{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-    @if($errors->any())
-        <div class="bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-3 p-3 mb-3 small" role="status">
-            <div class="fw-semibold mb-1"><i class="bi bi-exclamation-octagon me-1"></i>Validasi gagal:</div>
-            <ul class="mb-0 ps-3">
-                @foreach($errors->all() as $err)
-                    <li>{{ $err }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
-
     <div class="row g-3 mb-4">
         {{-- Kartu 1: Upload Massal Non-Overwrite --}}
         <div class="col-12 col-lg-7">

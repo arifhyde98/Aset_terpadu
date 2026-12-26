@@ -259,12 +259,18 @@ class ArchiveNavigation
             $svc = $request->routeIs('elabel.dynamic.services.index');
             $svcPhysical = $request->query('jenis_layanan') === 'pinjam_fisik';
             $svcApproved = $request->query('status') === 'approved';
+            $svcReturned = $request->query('status') === 'returned';
 
-            $links[] = $this->link('Permintaan Dokumen', 'bi-inbox', 'dynamic.services.index', $svc && ! $svcPhysical && ! $svcApproved);
-            $links[] = $this->link('Peminjaman Fisik', 'bi-box-arrow-right', 'dynamic.services.index', $svc && $svcPhysical && ! $svcApproved, ['jenis_layanan' => 'pinjam_fisik']);
-            $links[] = $this->link('Sedang Dipinjam', 'bi-hourglass-split', 'dynamic.services.index', $svc && $svcPhysical && $svcApproved, ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved']);
+            $isHistory = $svc && $svcReturned;
+            $isActiveLoans = $svc && ! $isHistory && $svcPhysical && $svcApproved;
+            $isPhysicalLoans = $svc && ! $isHistory && $svcPhysical && ! $svcApproved;
+            $isRequests = $svc && ! $isHistory && ! $isActiveLoans && ! $isPhysicalLoans;
+
+            $links[] = $this->link('Permintaan Dokumen', 'bi-inbox', 'dynamic.services.index', $isRequests);
+            $links[] = $this->link('Peminjaman Fisik', 'bi-box-arrow-right', 'dynamic.services.index', $isPhysicalLoans, ['jenis_layanan' => 'pinjam_fisik']);
+            $links[] = $this->link('Sedang Dipinjam', 'bi-hourglass-split', 'dynamic.services.index', $isActiveLoans, ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved']);
             $links[] = $this->link('Pengembalian', 'bi-box-arrow-in-left', 'dynamic.returns.index', $request->routeIs('elabel.dynamic.returns.*'));
-            $links[] = $this->link('Riwayat Layanan', 'bi-clock-history', 'dynamic.services.index', false, ['status' => 'returned']);
+            $links[] = $this->link('Riwayat Layanan', 'bi-clock-history', 'dynamic.services.index', $isHistory, ['status' => 'returned']);
         }
 
         return $this->group('Layanan Arsip', 'bi-arrow-left-right', $links);

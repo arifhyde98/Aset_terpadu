@@ -46,28 +46,6 @@
         Daftar ini hanya menampilkan dokumen yang berhak Anda lihat. Penahanan (<em>Hold</em>) memblokir pencatatan keputusan hingga penahanan dilepas secara eksplisit. Tidak ada penghapusan otomatis.
     </div>
 
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show rounded-3 small" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 small" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-    @if($errors->any())
-        <div class="bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-3 p-3 mb-3 small" role="status">
-            <ul class="mb-0 ps-3">
-                @foreach($errors->all() as $err)
-                    <li>{{ $err }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
-
     {{-- 5 Kartu Ringkasan Status --}}
     <div class="row g-2 mb-3">
         <div class="col-6 col-md">

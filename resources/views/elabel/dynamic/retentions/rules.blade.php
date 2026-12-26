@@ -42,28 +42,6 @@
         <strong>Simulasi Kebijakan JRA:</strong> Menambah versi aturan baru tidak mengubah versi lama. Hanya aturan yang sudah disahkan oleh Superadmin/Admin yang berlaku saat evaluasi daftar tinjau.
     </div>
 
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show rounded-3 small" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 small" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-    @if($errors->any())
-        <div class="bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-3 p-3 mb-3 small" role="status">
-            <ul class="mb-0 ps-3">
-                @foreach($errors->all() as $err)
-                    <li>{{ $err }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
-
     <div class="row g-3">
         <div class="col-12 col-xl-4">
             <form method="POST" action="{{ route('elabel.dynamic.retention-rules.store') }}" class="card border-0 shadow-sm rounded-4 bg-body p-3">

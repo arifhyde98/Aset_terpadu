@@ -25,6 +25,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Controller Operasional Arsip Bidang:
@@ -189,7 +190,21 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
         }
         Gate::authorize('loan', $loan->item);
 
-        $approved = $this->loans->approve($unit, $loan, $request->user(), $request->input('catatan_admin'));
+        $validated = $request->validate([
+            'catatan_admin' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'catatan_admin.max' => 'Catatan admin maksimal 1.000 karakter.',
+        ]);
+
+        try {
+            $approved = $this->loans->approve($unit, $loan, $request->user(), $validated['catatan_admin'] ?? null);
+        } catch (HttpException $e) {
+            if ($request->expectsJson() || $e->getStatusCode() !== 409) {
+                throw $e;
+            }
+
+            return redirect()->back()->with('error', $e->getMessage().' Muat ulang halaman untuk melihat status terbaru.');
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['data' => $approved]);
@@ -207,7 +222,21 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
         }
         Gate::authorize('loan', $loan->item);
 
-        $rejected = $this->loans->reject($unit, $loan, $request->user(), $request->input('catatan_admin'));
+        $validated = $request->validate([
+            'catatan_admin' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'catatan_admin.max' => 'Catatan admin maksimal 1.000 karakter.',
+        ]);
+
+        try {
+            $rejected = $this->loans->reject($unit, $loan, $request->user(), $validated['catatan_admin'] ?? null);
+        } catch (HttpException $e) {
+            if ($request->expectsJson() || $e->getStatusCode() !== 409) {
+                throw $e;
+            }
+
+            return redirect()->back()->with('error', $e->getMessage().' Muat ulang halaman untuk melihat status terbaru.');
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['data' => $rejected]);

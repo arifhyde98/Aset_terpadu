@@ -32,19 +32,6 @@
         Jumlah dokumen per box dan hasil Stock Opname hanya menghitung dokumen yang berhak Anda lihat sesuai kebijakan privasi dokumen sensitif.
     </div>
 
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show rounded-3 small" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 small" role="alert">
-            {{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-
     <form method="GET" action="{{ route('elabel.dynamic.reports.storage') }}" class="card border-0 shadow-sm rounded-4 bg-body p-3 mb-3">
         <div class="row g-2 align-items-end">
             <div class="col-12 col-md-3">

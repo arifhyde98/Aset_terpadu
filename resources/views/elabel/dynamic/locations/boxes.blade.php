@@ -32,22 +32,6 @@
         Kolom <strong>Dokumen dalam Izin Anda</strong> hanya menampilkan jumlah dokumen yang berhak Anda lihat sesuai kewenangan metadata. Validasi batas penyimpanan fisik saat registrasi atau pemindahan tetap memperhitungkan seluruh isi aktual box di server.
     </div>
 
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show rounded-3 small" role="alert">
-            <i class="bi bi-check-circle me-1"></i>{{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-    @if($errors->any())
-        <div class="bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-3 p-3 mb-3 small">
-            <ul class="mb-0 ps-3">
-                @foreach($errors->all() as $err)
-                    <li>{{ $err }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
-
     <div class="row g-3">
         <div class="col-12 col-lg-4">
             <form method="POST" action="{{ route('elabel.dynamic.unit-boxes.store') }}" class="card border-0 shadow-sm rounded-4 p-3 bg-body">

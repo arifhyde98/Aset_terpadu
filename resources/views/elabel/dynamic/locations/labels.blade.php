@@ -34,13 +34,6 @@
         </div>
     </div>
 
-    @if(session('error'))
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 small" role="alert">
-            <i class="bi bi-exclamation-triangle me-1"></i>{{ session('error') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
-        </div>
-    @endif
-
     {{-- Pencarian Box --}}
     <div class="card border-0 shadow-sm rounded-4 mb-3 bg-body">
         <div class="card-body py-3">

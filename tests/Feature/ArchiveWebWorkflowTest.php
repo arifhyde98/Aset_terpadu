@@ -418,4 +418,59 @@ class ArchiveWebWorkflowTest extends TestCase
         $savedItem = ArchiveItem::where('unit_id', $unit->id)->where('nomor_dokumen', 'ZR-001')->firstOrFail();
         $this->assertSame('0', $savedItem->metadata['status_kode'] ?? null);
     }
+
+    public function test_services_page_displays_request_summary_decision_modal_and_success_auto_dismiss_only(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $petugas = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $opd = Opd::create(['nama' => 'BPKAD Svc', 'singkatan' => 'BSV']);
+        $unit = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'SV-ASET', 'nama' => 'Unit Svc', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unit->id]);
+        app(ArchiveUnitService::class)->syncMembers($unit, [$petugas->id], $superadmin);
+
+        $type = app(\App\Services\Elabel\Dynamic\ArchiveTypeVersionService::class)->createType($unit, [
+            'kode' => 'SV-DOC',
+            'nama' => 'Surat Layanan',
+            'schema_fields' => [],
+        ], $petugas);
+        $box = ArchiveBox::create([
+            'unit_id' => $unit->id,
+            'archive_type_id' => $type->id,
+            'nomor_box' => 'BOX-SV-1',
+            'kapasitas_maksimal' => 10,
+            'active' => true,
+        ]);
+
+        $item = ArchiveItem::findOrFail((int) $this->actingAs($petugas)
+            ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
+            ->postJson(route('elabel.dynamic.register.store'), [
+                'archive_type_id' => $type->id,
+                'medium' => 'fisik',
+                'archive_box_id' => $box->id,
+                'nomor_dokumen' => 'SV-001',
+                'nama_dokumen' => 'Dokumen Uji Layanan',
+            ])->assertCreated()->json('data.id'));
+
+        $response = $this->actingAs($petugas)
+            ->followingRedirects()
+            ->post(route('elabel.dynamic.services.store'), [
+                '_archive_unit_id' => $unit->id,
+                'archive_item_id' => $item->id,
+                'jenis_layanan' => 'pinjam_fisik',
+                'requester_name' => 'Budi Pemohon',
+                'due_on' => now('Asia/Makassar')->addDays(5)->toDateString(),
+                'keperluan' => 'Audit dokumen <script>alert(1)</script>',
+            ]);
+
+        $response->assertOk()
+            ->assertSee('data-auto-dismiss="true"', false)
+            ->assertSee('Permintaan Dokumen')
+            ->assertSee($item->register_no)
+            ->assertSee('Dokumen Uji Layanan')
+            ->assertSee('Budi Pemohon')
+            ->assertSee('Audit dokumen &lt;script&gt;alert(1)&lt;/script&gt;', false)
+            ->assertDontSee('Audit dokumen <script>alert(1)</script>', false)
+            ->assertSee('id="modalLoanDecision"', false)
+            ->assertSee('js-loan-decision-btn', false);
+    }
 }

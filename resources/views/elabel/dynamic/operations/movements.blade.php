@@ -1,9 +1,13 @@
 @extends('layouts.app')
 
 @section('content')
+@php
+    $oldItemId = (string) old('archive_item_id', '');
+    $oldToBoxId = (string) old('to_box_id', '');
+@endphp
 <div class="container-fluid py-3">
     <div class="mb-4">
-        <h4 class="fw-bold text-navy mb-1"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Pemindahan Arsip</h4>
+        <h4 class="fw-bold text-navy mb-1"><i class="bi bi-arrow-left-right me-2 text-primary" aria-hidden="true"></i>Pemindahan Arsip</h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
     </div>
 
@@ -14,26 +18,35 @@
                 <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                 <h6 class="fw-bold text-navy mb-3">Catat Pemindahan</h6>
                 <div class="mb-2">
-                    <label class="form-label small fw-semibold">Dokumen Fisik</label>
-                    <select name="archive_item_id" class="form-select form-select-sm" required>
+                    <label for="movementArchiveItem" class="form-label small fw-semibold">Dokumen Fisik <span class="text-danger">*</span></label>
+                    <select id="movementArchiveItem" name="archive_item_id" class="form-select form-select-sm @error('archive_item_id') is-invalid @enderror" required @error('archive_item_id') aria-invalid="true" aria-describedby="err-movement-item" @enderror>
                         <option value="">-- Pilih Dokumen --</option>
                         @foreach($items as $it)
-                            <option value="{{ $it->id }}">{{ $it->register_no }} — {{ $it->nama_dokumen }}</option>
+                            <option value="{{ $it->id }}" @selected($oldItemId === (string) $it->id)>{{ $it->register_no }} — {{ $it->nama_dokumen }}</option>
                         @endforeach
                     </select>
+                    @error('archive_item_id')
+                        <div id="err-movement-item" class="invalid-feedback">{{ $message }}</div>
+                    @enderror
                 </div>
                 <div class="mb-2">
-                    <label class="form-label small fw-semibold">Box Tujuan</label>
-                    <select name="to_box_id" class="form-select form-select-sm" required>
+                    <label for="movementToBox" class="form-label small fw-semibold">Box Tujuan <span class="text-danger">*</span></label>
+                    <select id="movementToBox" name="to_box_id" class="form-select form-select-sm @error('to_box_id') is-invalid @enderror" required @error('to_box_id') aria-invalid="true" aria-describedby="err-movement-box" @enderror>
                         <option value="">-- Pilih Box Tujuan --</option>
                         @foreach($boxes as $box)
-                            <option value="{{ $box->id }}">{{ $box->nomor_box }}</option>
+                            <option value="{{ $box->id }}" @selected($oldToBoxId === (string) $box->id)>{{ $box->nomor_box }}</option>
                         @endforeach
                     </select>
+                    @error('to_box_id')
+                        <div id="err-movement-box" class="invalid-feedback">{{ $message }}</div>
+                    @enderror
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Alasan Pemindahan</label>
-                    <textarea name="reason" rows="2" class="form-control form-control-sm" required></textarea>
+                    <label for="movementReason" class="form-label small fw-semibold">Alasan Pemindahan <span class="text-danger">*</span></label>
+                    <textarea id="movementReason" name="reason" rows="2" class="form-control form-control-sm @error('reason') is-invalid @enderror" required maxlength="1000" @error('reason') aria-invalid="true" aria-describedby="err-movement-reason" @enderror>{{ old('reason') }}</textarea>
+                    @error('reason')
+                        <div id="err-movement-reason" class="invalid-feedback">{{ $message }}</div>
+                    @enderror
                 </div>
                 <button type="submit" class="btn btn-primary btn-sm">Simpan Pemindahan</button>
             </form>
@@ -47,7 +60,7 @@
                                 <th class="ps-3">Waktu (WITA)</th>
                                 <th>Dokumen</th>
                                 <th>Asal → Tujuan</th>
-                                <th>Petugas & Alasan</th>
+                                <th>Petugas &amp; Alasan</th>
                             </tr>
                         </thead>
                         <tbody>

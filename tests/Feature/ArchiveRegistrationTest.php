@@ -217,4 +217,52 @@ class ArchiveRegistrationTest extends TestCase
             'metadata' => ['tujuan' => 'Donggala'],
         ])->assertStatus(422);
     }
+
+    public function test_web_registration_validation_errors_preserve_input_and_render_non_auto_dismiss_summary(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $petugasA = User::factory()->create(['role' => UserRole::ADMIN_ARSIP]);
+        $opd = Opd::create(['nama' => 'BPKAD P1', 'singkatan' => 'BP1']);
+        $unitA = ArchiveUnit::create(['opd_id' => $opd->id, 'kode' => 'UNIT-P1', 'nama' => 'Bidang P1', 'active' => true, 'activated_at' => now()->utc()]);
+        config()->set('archives.pilot_unit_ids', [$unitA->id]);
+        app(ArchiveUnitService::class)->syncMembers($unitA, [$petugasA->id], $superadmin);
+
+        $type = app(ArchiveTypeVersionService::class)->createType($unitA, [
+            'kode' => 'P1-DOC',
+            'nama' => 'Dokumen P1',
+            'schema_fields' => [
+                ['name' => 'asal_surat', 'label' => 'Asal Surat', 'type' => 'text', 'required' => true],
+            ],
+        ], $petugasA);
+
+        $box = ArchiveBox::create([
+            'unit_id' => $unitA->id,
+            'archive_type_id' => $type->id,
+            'nomor_box' => 'BOX-P1-01',
+            'kapasitas_maksimal' => 20,
+            'active' => true,
+        ]);
+
+        // Kirim form web dengan medium elektronik tanpa berkas -> redirect back dengan error & old input
+        $response = $this->actingAs($petugasA)
+            ->from(route('elabel.dynamic.register.create'))
+            ->followingRedirects()
+            ->post(route('elabel.dynamic.register.store'), [
+                '_archive_unit_id' => $unitA->id,
+                'archive_type_id' => $type->id,
+                'medium' => 'elektronik',
+                'nomor_dokumen' => 'P1-ELEK-01',
+                'nama_dokumen' => 'Dokumen Uji P1',
+                'metadata' => ['asal_surat' => 'Bagian Umum'],
+            ]);
+
+        $response->assertOk()
+            ->assertSee('data-archive-bidang="1"', false)
+            ->assertSee('id="validationErrorSummary"', false)
+            ->assertSee('data-auto-dismiss="false"', false)
+            ->assertSee('aria-describedby="help-archive-file err-file"', false)
+            ->assertSee('P1-ELEK-01')
+            ->assertSee('Bagian Umum')
+            ->assertSee('pilih ulang berkas');
+    }
 }

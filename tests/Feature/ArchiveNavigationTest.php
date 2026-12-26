@@ -191,4 +191,41 @@ class ArchiveNavigationTest extends TestCase
         $this->assertSame($first, $second);
         $this->assertArrayHasKey('catalog', $first);
     }
+
+    public function test_services_navigation_highlights_exactly_one_menu_per_filter_including_history(): void
+    {
+        $superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN]);
+        $opd = \App\Models\Opd::create(['nama' => 'OPD Svc Nav', 'singkatan' => 'SVCN']);
+        $unit = \App\Models\Elabel\Dynamic\ArchiveUnit::create([
+            'opd_id' => $opd->id,
+            'kode' => 'UNIT-SVCN',
+            'nama' => 'Unit Svc Nav',
+            'active' => true,
+            'activated_at' => now()->utc(),
+        ]);
+        config(['archives.enabled' => true, 'archives.pilot_unit_ids' => [$unit->id]]);
+
+        $cases = [
+            ['query' => [], 'expected' => 'Permintaan Dokumen'],
+            ['query' => ['jenis_layanan' => 'pinjam_fisik'], 'expected' => 'Peminjaman Fisik'],
+            ['query' => ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved'], 'expected' => 'Sedang Dipinjam'],
+            ['query' => ['status' => 'returned'], 'expected' => 'Riwayat Layanan'],
+        ];
+
+        foreach ($cases as $case) {
+            $res = $this->actingAs($superadmin)
+                ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
+                ->get(route('elabel.dynamic.services.index', $case['query']));
+            $res->assertOk()->assertSee($case['expected']);
+
+            $groups = app(ArchiveNavigation::class)->groups(request(), [], $unit->id);
+            $activeLinks = array_values(array_filter(
+                $groups['services']['links'],
+                static fn (array $link): bool => $link['active'] === true
+            ));
+
+            $this->assertCount(1, $activeLinks, 'Expected exactly 1 active service link for '.json_encode($case['query']));
+            $this->assertSame($case['expected'], $activeLinks[0]['label']);
+        }
+    }
 }
