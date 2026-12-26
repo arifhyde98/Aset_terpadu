@@ -52,9 +52,45 @@
             <i class="bi bi-exclamation-triangle-fill me-1"></i>
             Sebagian atau seluruh berkas gagal dipasangkan. Anda dapat langsung memilih dokumen tujuan (tanpa perlu rename file) atau menyalin Nomor Register pada halaman Upload Massal, lalu unggah ulang berkas yang gagal.
         </div>
+    @elseif($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_EXPORT_CATALOG && in_array($batch->state, [\App\Models\Elabel\Dynamic\ArchiveBatch::STATE_QUEUED, \App\Models\Elabel\Dynamic\ArchiveBatch::STATE_PROCESSING], true))
+        <div id="exportStatusPanel"
+             class="bg-info-subtle text-info-emphasis border border-info-subtle rounded-4 p-3 mb-3 small"
+             data-poll-url="{{ route('elabel.dynamic.batches.show', $batch) }}"
+             data-unit-id="{{ $unit->id }}"
+             data-initial-state="{{ $batch->state }}"
+             role="status"
+             aria-live="polite">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="spinner-border spinner-border-sm me-2" id="exportStatusSpinner" aria-hidden="true"></span>
+                    <strong id="exportStatusText">{{ $batch->state === \App\Models\Elabel\Dynamic\ArchiveBatch::STATE_QUEUED ? 'Ekspor masuk antrean pemrosesan...' : 'Ekspor sedang diproses oleh server...' }}</strong>
+                    <div class="mt-1 text-body-secondary">
+                        Pembaruan terakhir: <span id="exportLastCheckedAt">baru saja</span>
+                    </div>
+                </div>
+                <button type="button" id="btnCheckExportStatus" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Periksa kembali
+                </button>
+            </div>
+        </div>
+    @elseif($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_EXPORT_CATALOG && $batch->state === \App\Models\Elabel\Dynamic\ArchiveBatch::STATE_COMPLETED && $batch->expires_at && $batch->expires_at->isPast())
+        <div class="bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-4 p-3 mb-3 small">
+            <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+            <strong>Hasil Ekspor Kedaluwarsa:</strong> Berkas ekspor privat hanya berlaku 24 jam dan sudah melewati masa berlaku. Buat ekspor baru dari halaman Upload &amp; Ekspor bila masih diperlukan.
+        </div>
+    @elseif($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_EXPORT_CATALOG && $batch->state === \App\Models\Elabel\Dynamic\ArchiveBatch::STATE_COMPLETED)
+        <div class="bg-success-subtle text-success-emphasis border border-success-subtle rounded-4 p-3 mb-3 small">
+            <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+            <strong>Ekspor Selesai:</strong> Berkas siap diunduh oleh pemohon ekspor sebelum masa berlaku berakhir.
+        </div>
+    @elseif($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_EXPORT_CATALOG && $batch->state === \App\Models\Elabel\Dynamic\ArchiveBatch::STATE_COMPLETED_WITH_ERRORS)
+        <div class="bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-4 p-3 mb-3 small">
+            <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+            <strong>Ekspor Selesai Sebagian:</strong> Beberapa baris tidak dapat disertakan. Periksa rincian baris atau laporan error.
+        </div>
     @elseif($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_EXPORT_CATALOG && $batch->state === \App\Models\Elabel\Dynamic\ArchiveBatch::STATE_FAILED)
         <div class="bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-4 p-3 mb-3 small">
-            <i class="bi bi-exclamation-octagon-fill me-1"></i>
+            <i class="bi bi-exclamation-octagon-fill me-1" aria-hidden="true"></i>
             {{ $batch->payload_meta['failure_reason'] ?? 'Ekspor katalog gagal diproses.' }}
         </div>
     @endif
@@ -258,6 +294,154 @@
         @endif
     </div>
 </div>
+
+@if($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_EXPORT_CATALOG && in_array($batch->state, [\App\Models\Elabel\Dynamic\ArchiveBatch::STATE_QUEUED, \App\Models\Elabel\Dynamic\ArchiveBatch::STATE_PROCESSING], true))
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const panel = document.getElementById('exportStatusPanel');
+    if (!panel) return;
+
+    const pollUrl = panel.dataset.pollUrl;
+    const unitId = panel.dataset.unitId || '';
+    const statusTextEl = document.getElementById('exportStatusText');
+    const lastCheckedEl = document.getElementById('exportLastCheckedAt');
+    const spinnerEl = document.getElementById('exportStatusSpinner');
+    const checkBtn = document.getElementById('btnCheckExportStatus');
+
+    const POLL_INTERVAL_MS = 5000;
+    const MAX_AUTO_MS = 120000;
+    const startedAt = Date.now();
+    let timerId = null;
+    let inFlight = false;
+    let stopped = false;
+    let lastAnnouncedState = panel.dataset.initialState || '';
+
+    const formatTimeNow = function () {
+        try {
+            return new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        } catch (e) {
+            return 'baru saja';
+        }
+    };
+
+    const stopAutoPolling = function (reasonMsg, keepManual = true) {
+        stopped = true;
+        if (timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+        }
+        if (spinnerEl) spinnerEl.classList.add('d-none');
+        if (reasonMsg && statusTextEl) statusTextEl.textContent = reasonMsg;
+        if (checkBtn) checkBtn.disabled = !keepManual;
+    };
+
+    const scheduleNext = function () {
+        if (stopped) return;
+        if (Date.now() - startedAt >= MAX_AUTO_MS) {
+            stopAutoPolling('Pemantauan otomatis dihentikan setelah 2 menit. Pekerjaan mungkin masih berjalan di antrean—klik Periksa kembali untuk melihat status terbaru.', true);
+            return;
+        }
+        if (document.hidden) return;
+        timerId = setTimeout(function () {
+            checkStatus(false);
+        }, POLL_INTERVAL_MS);
+    };
+
+    const checkStatus = function (isManual) {
+        if (inFlight) return;
+        if (!isManual && (stopped || document.hidden)) return;
+
+        inFlight = true;
+        if (checkBtn) checkBtn.disabled = true;
+
+        fetch(pollUrl, {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(unitId ? { 'X-Archive-Unit-Id': unitId } : {}),
+            },
+        })
+            .then(function (res) {
+                if (res.status === 401 || res.status === 403 || res.redirected) {
+                    stopAutoPolling('Sesi atau hak akses berubah. Silakan muat ulang halaman atau masuk kembali.', false);
+                    return null;
+                }
+                const ct = res.headers.get('content-type') || '';
+                if (!ct.includes('application/json')) {
+                    stopAutoPolling('Respons tidak terduga dari server. Silakan muat ulang halaman.', true);
+                    return null;
+                }
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+            })
+            .then(function (payload) {
+                if (!payload || !payload.data) return;
+                if (lastCheckedEl) lastCheckedEl.textContent = formatTimeNow();
+
+                const state = String(payload.data.state || '');
+                if (state === 'queued' || state === 'processing') {
+                    if (state !== lastAnnouncedState && statusTextEl) {
+                        statusTextEl.textContent = state === 'queued'
+                            ? 'Ekspor masuk antrean pemrosesan...'
+                            : 'Ekspor sedang diproses oleh server...';
+                        lastAnnouncedState = state;
+                    }
+                    if (!stopped) scheduleNext();
+                    return;
+                }
+
+                // Status akhir (completed, failed, completed_with_errors, expired) -> muat ulang 1 kali
+                stopAutoPolling('Status akhir diterima. Memuat ulang tampilan...', false);
+                window.location.reload();
+            })
+            .catch(function () {
+                if (lastCheckedEl) lastCheckedEl.textContent = formatTimeNow() + ' (gangguan koneksi)';
+                if (statusTextEl) {
+                    statusTextEl.textContent = 'Gangguan jaringan saat memeriksa status. Klik Periksa kembali untuk mencoba lagi.';
+                }
+                if (!stopped) scheduleNext();
+            })
+            .finally(function () {
+                inFlight = false;
+                if (checkBtn && !stopped) {
+                    checkBtn.disabled = false;
+                } else if (checkBtn && stopped && (!spinnerEl || spinnerEl.classList.contains('d-none'))) {
+                    checkBtn.disabled = false;
+                }
+            });
+    };
+
+    if (checkBtn) {
+        checkBtn.addEventListener('click', function () {
+            checkStatus(true);
+        });
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && !stopped) {
+            if (Date.now() - startedAt >= MAX_AUTO_MS) {
+                stopAutoPolling('Pemantauan otomatis dihentikan setelah 2 menit. Klik Periksa kembali untuk melihat status terbaru.', true);
+            } else {
+                checkStatus(false);
+            }
+        } else if (document.hidden && timerId) {
+            clearTimeout(timerId);
+            timerId = null;
+        }
+    });
+
+    window.addEventListener('pagehide', function () {
+        stopped = true;
+        if (timerId) clearTimeout(timerId);
+    });
+
+    scheduleNext();
+});
+</script>
+@endpush
+@endif
 
 @if($batch->kind === 'import_items')
     @include('elabel.dynamic.imports._guide-modal')

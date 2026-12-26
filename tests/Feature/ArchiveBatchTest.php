@@ -915,4 +915,58 @@ class ArchiveBatchTest extends TestCase
         Storage::disk('local')->assertExists($batch->result_path);
         $this->assertDatabaseMissing('jobs', ['queue' => ProcessArchiveExportJob::QUEUE]);
     }
+
+    public function test_p5a_export_detail_renders_polling_panel_when_queued_then_completed_and_expired_states(): void
+    {
+        $ctx = $this->seedBatchContext();
+        config(['queue.default' => 'database']);
+
+        $id = (int) $this->actingAs($ctx['officerA'])->withHeaders($ctx['headersA'])
+            ->postJson(route('elabel.dynamic.exports.store'), [
+                'format' => 'csv',
+                'idempotency_key' => 'p5a-export-poll-01',
+            ])->assertCreated()->json('data.id');
+
+        // Saat queued: halaman detail menampilkan panel polling & tombol Periksa kembali
+        $this->flushHeaders();
+        $this->actingAs($ctx['officerA'])
+            ->get(route('elabel.dynamic.batches.show', $id))
+            ->assertOk()
+            ->assertSee('id="exportStatusPanel"', false)
+            ->assertSee('id="btnCheckExportStatus"', false)
+            ->assertSee('Periksa kembali');
+
+        // Jalankan worker antrean arsip-exports sekali
+        $this->artisan('queue:work', [
+            'connection' => 'database',
+            '--once' => true,
+            '--queue' => ProcessArchiveExportJob::QUEUE,
+            '--sleep' => 0,
+        ])->assertSuccessful();
+
+        // Status JSON kini completed tanpa membuat ekspor kedua
+        $this->actingAs($ctx['officerA'])->withHeaders($ctx['headersA'])
+            ->getJson(route('elabel.dynamic.batches.show', $id))
+            ->assertOk()
+            ->assertJsonPath('data.state', ArchiveBatch::STATE_COMPLETED);
+
+        $this->assertSame(1, ArchiveBatch::where('unit_id', $ctx['unitA']->id)->where('kind', ArchiveBatch::KIND_EXPORT_CATALOG)->count());
+
+        // Halaman HTML kini menampilkan status selesai + tombol unduh, tanpa panel polling
+        $this->flushHeaders();
+        $this->actingAs($ctx['officerA'])
+            ->get(route('elabel.dynamic.batches.show', $id))
+            ->assertOk()
+            ->assertDontSee('id="exportStatusPanel"', false)
+            ->assertSee('Ekspor Selesai')
+            ->assertSee(route('elabel.dynamic.exports.download', $id), false);
+
+        // Jika kedaluwarsa, tombol unduh tidak muncul dan tampil pesan kedaluwarsa
+        ArchiveBatch::whereKey($id)->update(['expires_at' => now()->utc()->subMinute()]);
+        $this->actingAs($ctx['officerA'])
+            ->get(route('elabel.dynamic.batches.show', $id))
+            ->assertOk()
+            ->assertSee('Hasil Ekspor Kedaluwarsa')
+            ->assertDontSee(route('elabel.dynamic.exports.download', $id), false);
+    }
 }

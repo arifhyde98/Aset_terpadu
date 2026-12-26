@@ -36,7 +36,7 @@
                     <p class="text-body-secondary small mb-3">
                         Pilih 1 hingga 50 berkas (PDF/JPG/PNG). Nama berkas tanpa ekstensi digunakan sebagai <code>register_no</code> tujuan.
                     </p>
-                    <form method="POST" action="{{ route('elabel.dynamic.uploads.store') }}" enctype="multipart/form-data" class="d-flex flex-column gap-2">
+                    <form id="bulkUploadForm" method="POST" action="{{ route('elabel.dynamic.uploads.store') }}" enctype="multipart/form-data" class="d-flex flex-column gap-2" data-unit-id="{{ $unit->id }}" data-batch-base-url="{{ url('elabel/dynamic/batches') }}">
                         @csrf
                         <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                         <input type="hidden" name="idempotency_key" id="uploadIdempotencyKey" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
@@ -44,15 +44,23 @@
                             <label for="bulkUploadFiles" class="form-label small fw-semibold mb-1">Berkas Lampiran (PDF / JPG / PNG)</label>
                             <input type="file" id="bulkUploadFiles" name="files[]" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" multiple required>
                         </div>
+                        <div id="bulkUploadSummary" class="d-none border rounded-3 p-2 bg-body-tertiary small" aria-live="polite"></div>
                         <div id="bulkFileMappingContainer" class="d-none border rounded-3 p-2 bg-body-tertiary">
                             <div class="small fw-semibold mb-2">
-                                <i class="bi bi-link-45deg me-1 text-primary"></i>Pasangkan Berkas dengan Dokumen Tujuan (Opsional jika nama file sudah memakai Nomor Register)
+                                <i class="bi bi-link-45deg me-1 text-primary" aria-hidden="true"></i>Pasangkan Berkas dengan Dokumen Tujuan (Opsional jika nama file sudah memakai Nomor Register)
                             </div>
                             <div id="bulkFileMappingList" class="d-flex flex-column gap-2"></div>
                         </div>
+                        <div id="bulkUploadProgressBox" class="d-none border rounded-3 p-2 bg-info-subtle text-info-emphasis small" role="status" aria-live="polite">
+                            <div id="bulkUploadPhaseText" class="fw-semibold mb-1">Mengirim berkas...</div>
+                            <div id="bulkUploadProgressBarWrap" class="progress d-none" style="height: 8px;">
+                                <div id="bulkUploadProgressBar" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                        </div>
+                        <div id="bulkUploadErrorBox" class="d-none border border-danger-subtle rounded-3 p-2 bg-danger-subtle text-danger-emphasis small" role="alert"></div>
                         <div class="pt-1">
-                            <button type="submit" class="btn btn-primary btn-sm">
-                                <i class="bi bi-cloud-arrow-up me-1"></i>Proses Unggah Massal
+                            <button id="bulkUploadSubmitBtn" type="submit" class="btn btn-primary btn-sm">
+                                <i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>Proses Unggah Massal
                             </button>
                         </div>
                     </form>
@@ -227,10 +235,49 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const uploadForm = document.getElementById('bulkUploadForm');
     const fileInput = document.getElementById('bulkUploadFiles');
     const idemInput = document.getElementById('uploadIdempotencyKey');
     const mappingContainer = document.getElementById('bulkFileMappingContainer');
     const mappingList = document.getElementById('bulkFileMappingList');
+    const summaryEl = document.getElementById('bulkUploadSummary');
+    const progressBox = document.getElementById('bulkUploadProgressBox');
+    const phaseText = document.getElementById('bulkUploadPhaseText');
+    const progressBarWrap = document.getElementById('bulkUploadProgressBarWrap');
+    const progressBar = document.getElementById('bulkUploadProgressBar');
+    const errorBox = document.getElementById('bulkUploadErrorBox');
+    const submitBtn = document.getElementById('bulkUploadSubmitBtn');
+
+    const updateUploadSummary = function () {
+        if (!summaryEl || !mappingList) return;
+        const selects = Array.from(mappingList.querySelectorAll('select[name="register_nos[]"]'));
+        if (selects.length === 0) {
+            summaryEl.classList.add('d-none');
+            return;
+        }
+        let unconfirmed = 0;
+        const seen = new Map();
+        const conflicts = [];
+        selects.forEach(function (sel) {
+            const val = (sel.value || '').trim();
+            if (!val) {
+                unconfirmed++;
+            } else {
+                const key = val.toLowerCase();
+                seen.set(key, (seen.get(key) || 0) + 1);
+                if (seen.get(key) === 2) conflicts.push(val);
+            }
+        });
+        summaryEl.classList.remove('d-none');
+        const parts = [
+            `<strong>${selects.length}</strong> berkas dipilih`,
+            unconfirmed > 0 ? `<span class="text-warning-emphasis"><strong>${unconfirmed}</strong> belum dipasangkan manual (akan dicocokkan dari nama file)</span>` : '<span class="text-success-emphasis">Semua berkas telah dipasangkan</span>',
+        ];
+        if (conflicts.length > 0) {
+            parts.push(`<span class="text-danger-emphasis fw-semibold">Konflik register ganda: ${conflicts.map((c) => c.replace(/</g, '&lt;')).join(', ')}</span>`);
+        }
+        summaryEl.innerHTML = parts.join(' · ');
+    };
 
     @php
         $candidateItemsPayload = $candidateItems->map(static fn ($c): array => [
@@ -306,6 +353,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 row.appendChild(fileLabel);
                 row.appendChild(selWrap);
                 mappingList.appendChild(row);
+                sel.addEventListener('change', updateUploadSummary);
 
                 if (typeof window.initArchiveRemoteSelect === 'function') {
                     const ts = window.initArchiveRemoteSelect(sel, {
@@ -338,12 +386,97 @@ document.addEventListener('DOMContentLoaded', function () {
                                     };
                                     ts.addOption(enriched);
                                     ts.setValue(exact.register_no, true);
+                                    updateUploadSummary();
                                 }
                             })
                             .catch(() => {});
                     }
                 }
             });
+            updateUploadSummary();
+        });
+    }
+
+    if (uploadForm && typeof window.XMLHttpRequest !== 'undefined' && typeof window.FormData !== 'undefined') {
+        uploadForm.addEventListener('submit', function (e) {
+            if (!fileInput || !fileInput.files || fileInput.files.length === 0) return;
+            e.preventDefault();
+
+            if (errorBox) {
+                errorBox.classList.add('d-none');
+                errorBox.textContent = '';
+            }
+            if (progressBox) progressBox.classList.remove('d-none');
+            if (phaseText) phaseText.textContent = 'Mengirim berkas ke server...';
+            if (progressBarWrap) progressBarWrap.classList.add('d-none');
+            if (progressBar) {
+                progressBar.style.width = '0%';
+                progressBar.setAttribute('aria-valuenow', '0');
+            }
+            if (submitBtn) submitBtn.disabled = true;
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', uploadForm.getAttribute('action'), true);
+            xhr.setRequestHeader('Accept', 'application/json');
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            if (uploadForm.dataset.unitId) {
+                xhr.setRequestHeader('X-Archive-Unit-Id', uploadForm.dataset.unitId);
+            }
+
+            xhr.upload.addEventListener('progress', function (ev) {
+                if (ev.lengthComputable && ev.total > 0) {
+                    const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+                    if (progressBarWrap) progressBarWrap.classList.remove('d-none');
+                    if (progressBar) {
+                        progressBar.style.width = pct + '%';
+                        progressBar.setAttribute('aria-valuenow', String(pct));
+                    }
+                    if (phaseText) {
+                        phaseText.textContent = pct < 100
+                            ? `Mengirim berkas (${pct}%)...`
+                            : 'Berkas terkirim. Memproses dan memverifikasi di server...';
+                    }
+                } else if (phaseText) {
+                    phaseText.textContent = 'Mengirim berkas ke server...';
+                }
+            });
+
+            xhr.upload.addEventListener('load', function () {
+                if (phaseText) phaseText.textContent = 'Berkas terkirim. Memproses dan memverifikasi di server...';
+            });
+
+            const restoreOnFailure = function (msg) {
+                if (progressBox) progressBox.classList.add('d-none');
+                if (errorBox) {
+                    errorBox.textContent = msg;
+                    errorBox.classList.remove('d-none');
+                }
+                if (submitBtn) submitBtn.disabled = false;
+            };
+
+            xhr.addEventListener('load', function () {
+                let payload = null;
+                try {
+                    payload = JSON.parse(xhr.responseText || '{}');
+                } catch (_) {}
+
+                if (xhr.status >= 200 && xhr.status < 300 && payload && payload.data && payload.data.id) {
+                    if (phaseText) phaseText.textContent = 'Selesai diproses. Membuka detail batch...';
+                    window.location.href = (uploadForm.dataset.batchBaseUrl || '/elabel/dynamic/batches') + '/' + payload.data.id;
+                    return;
+                }
+
+                const firstErr = payload && payload.errors
+                    ? Object.values(payload.errors).flat()[0]
+                    : (payload && payload.message ? payload.message : 'Unggah massal gagal diproses. Silakan periksa berkas lalu coba lagi.');
+                restoreOnFailure(String(firstErr));
+            });
+
+            xhr.addEventListener('error', function () {
+                restoreOnFailure('Gangguan jaringan saat mengunggah berkas. Kunci idempotensi dipertahankan—Anda dapat mencoba lagi tanpa duplikasi.');
+            });
+
+            xhr.send(new FormData(uploadForm));
         });
     }
 
