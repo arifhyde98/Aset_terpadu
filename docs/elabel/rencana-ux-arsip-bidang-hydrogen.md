@@ -1,6 +1,6 @@
 # Rencana kerja Hydrogen · UX Arsip Bidang
 
-**Selesai diimplementasikan pada cabang staging `dev/hydrogen-ux-arsip-bidang` · 26 Desember 2026 · Menunggu peninjauan pemilik & UAT browser A9**
+**Revisi V2 (tindak lanjut audit Codex F01–F05) selesai pada cabang terisolasi `dev/hydrogen-ux-arsip-bidang-v2` · 26 Desember 2026 · Lihat [Laporan Revisi V2](audit/2026-12-26-revisi-ux-arsip-bidang-v2.md)**
 
 Mulai dari persiapan dan P1. Kerjakan P1–P6 berurutan dalam satu cabang pengembangan. Setiap paket menghasilkan perubahan kode, tes yang dapat diulang dan bukti tampilan. Akhiri dengan kandidat untuk UAT A9. Serahkan hasil dan sisa kendala kepada pemilik. Integrasi ke main, rilis production dan perluasan pilot berada di luar pekerjaan ini.
 
