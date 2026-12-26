@@ -4,10 +4,14 @@
 @php
     $jenisFilter = (string) ($filters['jenis_layanan'] ?? '');
     $statusFilter = (string) ($filters['status'] ?? '');
+    $overdueFilter = ! empty($filters['overdue']) && (string) $filters['overdue'] !== '0';
 
     if ($statusFilter === 'returned') {
         $pageTitle = 'Riwayat Layanan';
         $pageSubtitle = 'Daftar layanan peminjaman fisik dan permintaan scan yang telah selesai atau dikembalikan.';
+    } elseif ($overdueFilter) {
+        $pageTitle = 'Pinjaman Fisik Terlambat (WITA)';
+        $pageSubtitle = 'Daftar pinjaman fisik aktif yang melewati tanggal jatuh tempo hari ini (WITA) dan belum dikembalikan.';
     } elseif ($jenisFilter === 'pinjam_fisik' && $statusFilter === 'approved') {
         $pageTitle = 'Sedang Dipinjam';
         $pageSubtitle = 'Daftar arsip fisik yang saat ini sedang dipinjam dan belum dikembalikan.';
@@ -32,7 +36,7 @@
 
     $oldItemId = (string) old('archive_item_id', '');
     $oldJenis = (string) old('jenis_layanan', $jenisFilter === 'pinjam_fisik' ? 'pinjam_fisik' : 'pinjam_fisik');
-    $hasActiveFilters = $jenisFilter !== '' || $statusFilter !== '';
+    $hasActiveFilters = $jenisFilter !== '' || $statusFilter !== '' || $overdueFilter;
 @endphp
 <div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -147,6 +151,17 @@
                         @endif
                     </div>
                 </div>
+                @if($overdueFilter)
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top small">
+                        <span>
+                            <span class="badge bg-danger me-1">Filter Aktif</span>
+                            Hanya menampilkan pinjaman fisik aktif yang melewati jatuh tempo (WITA).
+                        </span>
+                        <a href="{{ route('elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved']) }}" class="text-decoration-none fw-semibold">
+                            Hapus filter terlambat
+                        </a>
+                    </div>
+                @endif
             </form>
 
             <div class="card border-0 shadow-sm rounded-4">

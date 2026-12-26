@@ -60,6 +60,7 @@ class ArchiveSummaryQuery
             ->whereNotNull('file_scan_pdf')
             ->where('file_scan_pdf', '!=', '')
             ->count();
+        $digitalMissingCount = $this->catalog->applyMissingDigitalScope(clone $itemsQuery)->count();
 
         $loanItemFilter = $user
             ? fn ($query) => $this->catalog->applyVisibilityScope($query, $user, $unit)
@@ -106,7 +107,7 @@ class ArchiveSummaryQuery
             'has_unit' => true,
             'documents_count' => $documentsCount,
             'digital_complete_count' => $digitalCompleteCount,
-            'digital_missing_count' => max(0, $documentsCount - $digitalCompleteCount),
+            'digital_missing_count' => $digitalMissingCount,
             'active_loans_count' => $activePhysicalLoansCount,
             'active_physical_loans_count' => $activePhysicalLoansCount,
             'pending_scan_requests_count' => $pendingScanRequestsCount,

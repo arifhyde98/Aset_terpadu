@@ -339,4 +339,106 @@ class ArchiveReportTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+    public function test_p4_dashboard_counts_match_target_destinations_including_missing_digital_and_wita_overdue(): void
+    {
+        config(['app.timezone' => 'Asia/Makassar']);
+        Carbon::setTestNow(Carbon::create(2026, 12, 26, 0, 30, 0, 'Asia/Makassar')); // 25 Des 16:30 UTC
+
+        try {
+            $ctx = $this->seedReportContext();
+            $officer = $ctx['officerA'];
+            $unit = $ctx['unitA'];
+            $headers = $ctx['headersA'];
+
+            // 1. Dokumen fisik dengan file_scan_pdf terisi TETAPI tanpa primaryVersions -> tetap dihitung belum digitalisasi
+            $orphanPathItem = ArchiveItem::create([
+                'unit_id' => $unit->id,
+                'register_no' => 'REG-P4-ORPHAN',
+                'archive_type_id' => $ctx['typeA']->id,
+                'archive_box_id' => $ctx['boxA']->id,
+                'nomor_dokumen' => 'P4-ORPHAN',
+                'nama_dokumen' => 'Dokumen Path Tanpa Versi Utama',
+                'tahun_dokumen' => 2026,
+                'medium' => 'fisik',
+                'access_level' => 'internal',
+                'lifecycle' => 'aktif',
+                'file_scan_pdf' => 'dynamic/orphan.pdf',
+                'lock_version' => 1,
+                'status' => 'Tersedia',
+            ]);
+
+            // 2. Pinjaman fisik jatuh tempo HARI INI WITA (26 Des) -> BUKAN overdue
+            ArchiveLoan::create([
+                'archive_item_id' => $orphanPathItem->id,
+                'user_id' => $officer->id,
+                'requester_name' => 'Pemohon Hari Ini',
+                'jenis_layanan' => 'pinjam_fisik',
+                'tanggal_pinjam' => '2026-12-20',
+                'due_on' => '2026-12-26',
+                'status_persetujuan' => 'approved',
+                'keperluan' => 'Jatuh tempo hari ini WITA',
+            ]);
+
+            // 3. Pinjaman fisik jatuh tempo KEMARIN WITA (25 Des) -> OVERDUE
+            ArchiveLoan::create([
+                'archive_item_id' => $orphanPathItem->id,
+                'user_id' => $officer->id,
+                'requester_name' => 'Pemohon Terlambat',
+                'jenis_layanan' => 'pinjam_fisik',
+                'tanggal_pinjam' => '2026-12-10',
+                'due_on' => '2026-12-25',
+                'status_persetujuan' => 'approved',
+                'keperluan' => 'Terlambat 1 hari WITA',
+            ]);
+
+            // 4. Permintaan scan menunggu
+            ArchiveLoan::create([
+                'archive_item_id' => $orphanPathItem->id,
+                'user_id' => $officer->id,
+                'requester_name' => 'Pemohon Scan',
+                'jenis_layanan' => 'scan_digital',
+                'tanggal_pinjam' => '2026-12-26',
+                'status_persetujuan' => 'pending',
+                'keperluan' => 'Minta scan',
+            ]);
+
+            $summary = app(ArchiveSummaryQuery::class)->forUnit($unit, $officer);
+
+            // Cocokkan angka dashboard dengan total hasil di setiap daftar tujuan
+            $catalogTotal = $this->actingAs($officer)->withHeaders($headers)
+                ->getJson(route('elabel.dynamic.catalog.index'))->assertOk()->json('total');
+            $missingTotal = $this->actingAs($officer)->withHeaders($headers)
+                ->getJson(route('elabel.dynamic.catalog.index', ['digital' => 'missing']))->assertOk()->json('total');
+            $pendingScanTotal = $this->actingAs($officer)->withHeaders($headers)
+                ->getJson(route('elabel.dynamic.services.index', ['jenis_layanan' => 'scan_digital', 'status' => 'pending']))->assertOk()->json('total');
+            $activePhysicalTotal = $this->actingAs($officer)->withHeaders($headers)
+                ->getJson(route('elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved']))->assertOk()->json('total');
+            $overdueTotal = $this->actingAs($officer)->withHeaders($headers)
+                ->getJson(route('elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved', 'overdue' => 1]))->assertOk()->json('total');
+
+            $this->assertSame($catalogTotal, $summary['documents_count']);
+            $this->assertSame($missingTotal, $summary['digital_missing_count']);
+            $this->assertGreaterThanOrEqual(1, $missingTotal);
+            $this->assertSame($pendingScanTotal, $summary['pending_scan_requests_count']);
+            $this->assertSame($activePhysicalTotal, $summary['active_physical_loans_count']);
+            $this->assertSame($overdueTotal, $summary['overdue_loans_count']);
+            $this->assertSame(1, $overdueTotal);
+
+            // Dashboard menyembunyikan tombol batch/inventory saat sakelar sub-fitur dimatikan
+            config()->set('archives.features.batch', false);
+            config()->set('archives.features.inventory', false);
+
+            $this->flushHeaders();
+            $this->actingAs($officer)
+                ->get(route('elabel.dashboard'))
+                ->assertOk()
+                ->assertSee(route('elabel.dynamic.catalog.index', ['digital' => 'missing']), false)
+                ->assertSee('overdue=1', false)
+                ->assertDontSee(route('elabel.dynamic.imports.index'), false)
+                ->assertDontSee(route('elabel.dynamic.inventories.index', ['state' => 'open']), false);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }
