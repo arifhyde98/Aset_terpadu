@@ -92,9 +92,9 @@
                             $cond = $catalogQuery->digitalCondition($item);
                             $lifecycleMeta = $catalogQuery->lifecycleMeta($item);
                             $locationLabel = $catalogQuery->locationLabel($item);
+                            $quickScanState = $catalogQuery->quickScanState($item);
                             $canQuickScan = ($filters['digital'] ?? null) === 'missing'
-                                && ($item->lifecycle ?? 'aktif') !== 'keluar'
-                                && in_array($item->medium, ['fisik', 'keduanya'], true)
+                                && $quickScanState === 'eligible'
                                 && auth()->user()?->can('edit', $item);
                             $detailParams = array_filter(array_merge($filters, [
                                 'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
@@ -120,6 +120,9 @@
                                     <span class="badge bg-danger-subtle text-danger-emphasis">Berkas Rusak</span>
                                 @else
                                     <span class="badge bg-warning-subtle text-warning-emphasis">Belum Dipindai</span>
+                                @endif
+                                @if(($filters['digital'] ?? null) === 'missing' && $quickScanState === 'needs_review')
+                                    <span class="badge bg-info-subtle text-info-emphasis ms-1">Perlu Tinjau</span>
                                 @endif
                             </td>
                             <td class="small {{ ($item->lifecycle ?? 'aktif') === 'keluar' ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : 'text-secondary') }}">
@@ -150,24 +153,33 @@
 
         <div class="d-lg-none p-3 d-flex flex-column gap-2" data-mobile-list="catalog">
             @forelse($items as $item)
-                @php
-                    $cond = $catalogQuery->digitalCondition($item);
-                    $lifecycleMeta = $catalogQuery->lifecycleMeta($item);
-                    $locationLabel = $catalogQuery->locationLabel($item);
-                    $detailParams = array_filter(array_merge($filters, [
-                        'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
-                    ]), static fn ($v) => $v !== null && $v !== '');
-                @endphp
+                    @php
+                        $cond = $catalogQuery->digitalCondition($item);
+                        $lifecycleMeta = $catalogQuery->lifecycleMeta($item);
+                        $locationLabel = $catalogQuery->locationLabel($item);
+                        $quickScanState = $catalogQuery->quickScanState($item);
+                        $canQuickScanMobile = ($filters['digital'] ?? null) === 'missing'
+                            && $quickScanState === 'eligible'
+                            && auth()->user()?->can('edit', $item);
+                        $detailParams = array_filter(array_merge($filters, [
+                            'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
+                        ]), static fn ($v) => $v !== null && $v !== '');
+                    @endphp
                 <div class="arsip-card-item small" data-catalog-row="{{ $item->id }}" tabindex="-1">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                         <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $item->register_no ?: '-' }}</span>
-                        @if($cond === 'lengkap')
-                            <span class="badge bg-success-subtle text-success-emphasis flex-shrink-0">Lengkap</span>
-                        @elseif($cond === 'berkas_rusak')
-                            <span class="badge bg-danger-subtle text-danger-emphasis flex-shrink-0">Berkas Rusak</span>
-                        @else
-                            <span class="badge bg-warning-subtle text-warning-emphasis flex-shrink-0">Belum Dipindai</span>
-                        @endif
+                        <div class="d-flex flex-wrap gap-1 justify-content-end flex-shrink-0">
+                            @if($cond === 'lengkap')
+                                <span class="badge bg-success-subtle text-success-emphasis">Lengkap</span>
+                            @elseif($cond === 'berkas_rusak')
+                                <span class="badge bg-danger-subtle text-danger-emphasis">Berkas Rusak</span>
+                            @else
+                                <span class="badge bg-warning-subtle text-warning-emphasis">Belum Dipindai</span>
+                            @endif
+                            @if(($filters['digital'] ?? null) === 'missing' && $quickScanState === 'needs_review')
+                                <span class="badge bg-info-subtle text-info-emphasis">Perlu Tinjau</span>
+                            @endif
+                        </div>
                     </div>
                     <div class="fw-semibold text-navy arsip-break-anywhere mb-1">{{ $item->nama_dokumen }}</div>
                     <div class="text-secondary arsip-break-anywhere mb-2">
@@ -181,7 +193,7 @@
                         </span>
                     </div>
                     <div class="d-grid gap-2">
-                        @if(($filters['digital'] ?? null) === 'missing' && ($item->lifecycle ?? 'aktif') !== 'keluar' && in_array($item->medium, ['fisik', 'keduanya'], true) && auth()->user()?->can('edit', $item))
+                        @if($canQuickScanMobile)
                             <button type="button"
                                     class="btn btn-primary btn-sm arsip-touch-btn js-quick-scan-btn"
                                     data-upload-url="{{ route('elabel.dynamic.items.versions.store', $item) }}"

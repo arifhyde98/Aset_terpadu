@@ -185,6 +185,34 @@ class ArchiveCatalogQuery
     }
 
     /**
+     * Tentukan kelayakan unggah scan cepat pertama pada antrean Belum Digitalisasi.
+     *
+     * - 'eligible': dokumen fisik/keduanya aktif/inaktif tanpa versi utama & tanpa path lama (sah untuk unggah cepat pertama).
+     * - 'needs_review': hanya salah satu dari versi utama atau path lama yang terisi (perlu ditinjau di detail, bukan konflik serentak).
+     * - 'complete': versi utama dan path sama-sama terisi.
+     * - 'ineligible': dokumen keluar atau elektronik.
+     */
+    public function quickScanState(ArchiveItem $item): string
+    {
+        if (($item->lifecycle ?? 'aktif') === 'keluar' || ! in_array($item->medium, ['fisik', 'keduanya'], true)) {
+            return 'ineligible';
+        }
+
+        $hasPrimaryVersion = $item->primaryVersions->isNotEmpty();
+        $hasLegacyPath = ! empty($item->file_scan_pdf);
+
+        if (! $hasPrimaryVersion && ! $hasLegacyPath) {
+            return 'eligible';
+        }
+
+        if ($hasPrimaryVersion && $hasLegacyPath) {
+            return 'complete';
+        }
+
+        return 'needs_review';
+    }
+
+    /**
      * Bedakan kondisi digital dokumen: 'lengkap', 'belum_dipindai', atau 'berkas_rusak'.
      */
     public function digitalCondition(ArchiveItem $item): string

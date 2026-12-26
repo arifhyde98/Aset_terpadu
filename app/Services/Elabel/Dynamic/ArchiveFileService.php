@@ -171,9 +171,18 @@ class ArchiveFileService
                         ->where('logical_key', 'main')
                         ->whereNotNull('verified_at')
                         ->exists();
+                    $hasLegacyPath = ! empty($lockedItem->file_scan_pdf);
 
-                    if ($hasVerifiedPrimary || ! empty($lockedItem->file_scan_pdf)) {
+                    if ($hasVerifiedPrimary && $hasLegacyPath) {
                         abort(409, 'Berkas digital utama sudah diunggah oleh petugas lain. Gunakan halaman detail untuk menambah versi baru secara sengaja.');
+                    }
+
+                    if ($hasLegacyPath && ! $hasVerifiedPrimary) {
+                        abort(409, 'Dokumen sudah memiliki referensi berkas lama tanpa catatan versi. Tinjau dokumen di halaman detail sebelum mengunggah versi baru.');
+                    }
+
+                    if ($hasVerifiedPrimary && ! $hasLegacyPath) {
+                        abort(409, 'Dokumen sudah memiliki versi berkas utama yang perlu diselaraskan. Tinjau dokumen di halaman detail sebelum mengunggah versi baru.');
                     }
                 }
 
