@@ -11,11 +11,11 @@
 @if($headerAccessibleUnits->isNotEmpty())
 <div class="container-fluid pt-2 pb-0 arsip-bidang-scope" data-arsip-unit-header="1">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-body border rounded-3 px-3 py-2 shadow-sm small">
-        <div class="d-flex align-items-center gap-2 min-w-0">
+        <div class="d-flex flex-wrap align-items-center gap-2 min-w-0 flex-grow-1">
             <i class="bi bi-diagram-3-fill text-primary flex-shrink-0" aria-hidden="true"></i>
             <span class="text-secondary text-nowrap">Unit Arsip Aktif:</span>
             @if($headerActiveUnit)
-                <strong class="text-navy text-truncate">{{ $headerActiveUnit->kode }} — {{ $headerActiveUnit->nama }}</strong>
+                <strong class="text-navy text-break">{{ $headerActiveUnit->kode }} — {{ $headerActiveUnit->nama }}</strong>
             @else
                 <span class="text-warning-emphasis fw-semibold">Belum dipilih</span>
             @endif
@@ -24,11 +24,12 @@
         @if($headerAccessibleUnits->count() > 1)
             <form method="POST"
                   action="{{ route('elabel.dynamic.active-unit') }}"
-                  class="d-flex flex-wrap align-items-center gap-2 js-arsip-unit-switcher-form"
+                  class="d-flex flex-wrap align-items-center gap-2 js-arsip-unit-switcher-form w-100 w-md-auto"
+                  style="max-width: 380px;"
                   data-current-unit-id="{{ $headerActiveUnit?->id ?? '' }}">
                 @csrf
                 <label for="headerArchiveUnitSelect" class="visually-hidden">Pilih Unit Pengelola Arsip Aktif</label>
-                <select id="headerArchiveUnitSelect" name="unit_id" class="form-select form-select-sm" style="min-width: 210px; max-width: 300px;">
+                <select id="headerArchiveUnitSelect" name="unit_id" class="form-select form-select-sm flex-grow-1" style="min-width: 0;">
                     @if(! $headerActiveUnit)
                         <option value="">-- Pilih Unit Pengelola --</option>
                     @endif
