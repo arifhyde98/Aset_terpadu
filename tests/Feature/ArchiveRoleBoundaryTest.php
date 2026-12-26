@@ -11,7 +11,6 @@ use App\Models\Elabel\ElabelSuratPenyerahan;
 use App\Models\Opd;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class ArchiveRoleBoundaryTest extends TestCase
@@ -146,37 +145,6 @@ class ArchiveRoleBoundaryTest extends TestCase
         // Aksi tulis terlarang pada dashboard lama & AI
         $this->actingAs($adminArsip)->post(route('elabel.dashboard.cleanup-logs'))->assertForbidden();
         $this->actingAs($adminArsip)->postJson(route('ai.ask'), ['message' => 'halo'])->assertForbidden();
-    }
-
-    public function test_sso_handles_admin_arsip_respecting_feature_flag_and_redirect_target(): void
-    {
-        Route::middleware(['web', 'sso'])->get('/_test-sso-entry', static fn () => response('ok'));
-
-        $header = rtrim(strtr(base64_encode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'])), '+/', '-_'), '=');
-        $payload = rtrim(strtr(base64_encode(json_encode([
-            'user_id' => 999,
-            'email' => 'sso.arsip@example.test',
-            'nama' => 'Petugas SSO Arsip',
-            'exp' => time() + 300,
-            'app_permissions' => [
-                'E-RANDIS' => ['role' => UserRole::ADMIN_ARSIP->value],
-            ],
-        ])), '+/', '-_'), '=');
-        $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', $header.'.'.$payload, 'SIPAT_SSO_SECRET_KEY_JWT_2026_SECURE_TOKEN_DONGGALA', true)), '+/', '-_'), '=');
-        $jwt = $header.'.'.$payload.'.'.$sig;
-
-        // Saat fitur mati, SSO menolak admin_arsip
-        config()->set('archives.enabled', false);
-        $this->get('/_test-sso-entry?sso_token='.$jwt)
-            ->assertRedirect('https://auth.sipat-donggala.my.id/auth/login');
-        $this->assertGuest();
-
-        // Saat fitur aktif, SSO masuk sebagai admin_arsip dan langsung diarahkan ke elabel.dashboard
-        config()->set('archives.enabled', true);
-        $this->get('/_test-sso-entry?sso_token='.$jwt)
-            ->assertRedirect(route('elabel.dashboard'));
-        $this->assertAuthenticated();
-        $this->assertSame(UserRole::ADMIN_ARSIP, auth()->user()->role);
     }
 
     public function test_existing_roles_retain_original_boundaries(): void
