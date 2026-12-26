@@ -1,7 +1,9 @@
 /**
  * Pencarian server berpaginasi untuk Arsip Bidang (Layanan, Pemindahan, Unggah Massal).
- * Memakai TomSelect yang sudah ada tanpa inisialisasi ganda, debounce 300ms,
- * AbortController untuk mencegah respons stale/lintas unit, serta status cari/gagal/coba lagi.
+ * Mendukung paginasi penuh (page=1..N via Muat Lebih Banyak & infinite scroll),
+ * filter dinamis (tahun, box_id via getExtraParams), debounce 300ms,
+ * AbortController anti-race/lintas unit, pencegahan duplikasi, coba lagi saat gagal,
+ * serta nama aksesibel untuk kontrol hasil transformasi Tom Select.
  */
 window.initArchiveRemoteSelect = function (selectEl, options = {}) {
     if (!selectEl || !window.TomSelect) return null;
@@ -13,15 +15,23 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
     const context = options.context || selectEl.dataset.remoteArchiveSelect || 'service';
     const unitId = String(options.unitId || selectEl.dataset.unitId || '');
     const valueField = options.valueField || selectEl.dataset.valueField || 'id';
+    const perPage = Number(options.perPage || 20);
     const statusEl = options.statusEl || (selectEl.dataset.statusTarget ? document.getElementById(selectEl.dataset.statusTarget) : null);
 
     if (!searchUrl) return null;
 
     let activeController = null;
     let requestSeq = 0;
-    let lastQuery = '';
+    let currentQuery = '';
+    let currentPage = 1;
+    let lastPage = 1;
+    let hasMore = false;
+    let totalCount = 0;
+    let isLoadingMore = false;
     let lastError = false;
+    let loadMoreError = false;
     const itemStore = new Map();
+    const loadedKeys = new Set();
 
     // Seed initial pre-selected option if present
     Array.from(selectEl.options).forEach((opt) => {
@@ -52,92 +62,178 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
+    let footerEl = null;
+
+    const renderFooter = (instance) => {
+        if (!footerEl) return;
+        if (isLoadingMore) {
+            footerEl.className = 'p-2 border-top bg-body-tertiary text-center small text-secondary';
+            footerEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Memuat halaman berikutnya...';
+            footerEl.classList.remove('d-none');
+            return;
+        }
+        if (loadMoreError) {
+            footerEl.className = 'p-2 border-top bg-body-tertiary d-flex justify-content-between align-items-center small text-danger';
+            footerEl.innerHTML = '<span>Gagal memuat halaman berikutnya.</span><button type="button" class="btn btn-link btn-sm p-0 js-ts-load-more">Coba lagi</button>';
+            footerEl.classList.remove('d-none');
+            return;
+        }
+        if (hasMore) {
+            footerEl.className = 'p-2 border-top bg-body-tertiary d-flex justify-content-between align-items-center gap-2 small';
+            footerEl.innerHTML = `<span class="text-secondary">Menampilkan ${loadedKeys.size} dari ${totalCount}</span><button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 js-ts-load-more">Muat Lebih Banyak</button>`;
+            footerEl.classList.remove('d-none');
+            return;
+        }
+        footerEl.classList.add('d-none');
+        footerEl.innerHTML = '';
+    };
+
+    const buildSearchUrl = (query, page) => {
+        const url = new URL(searchUrl, window.location.origin);
+        url.searchParams.set('context', context);
+        url.searchParams.set('per_page', String(perPage));
+        url.searchParams.set('page', String(page));
+        if (query && query.trim() !== '') {
+            url.searchParams.set('q', query.trim());
+        }
+        if (typeof options.getExtraParams === 'function') {
+            const extra = options.getExtraParams() || {};
+            Object.keys(extra).forEach((k) => {
+                if (extra[k] !== null && extra[k] !== undefined && String(extra[k]).trim() !== '') {
+                    url.searchParams.set(k, String(extra[k]).trim());
+                }
+            });
+        }
+        return url.toString();
+    };
+
+    const fetchPage = (query, page, append, callback, instance) => {
+        const currentSeq = ++requestSeq;
+        if (activeController) {
+            activeController.abort();
+        }
+        activeController = new AbortController();
+
+        if (!append) {
+            currentQuery = query;
+            currentPage = 1;
+            lastPage = 1;
+            hasMore = false;
+            totalCount = 0;
+            lastError = false;
+            loadMoreError = false;
+            loadedKeys.clear();
+            setStatus('Mencari dokumen...');
+        } else {
+            isLoadingMore = true;
+            loadMoreError = false;
+            setStatus('Memuat halaman berikutnya...');
+            renderFooter(instance);
+        }
+
+        fetch(buildSearchUrl(query, page), {
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(unitId ? { 'X-Archive-Unit-Id': unitId } : {}),
+            },
+            signal: activeController.signal,
+        })
+            .then((res) => {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+            })
+            .then((payload) => {
+                if (currentSeq !== requestSeq) {
+                    if (callback) callback();
+                    return;
+                }
+                if (unitId && payload.unit_id && String(payload.unit_id) !== unitId) {
+                    if (callback) callback();
+                    return;
+                }
+
+                const newRows = [];
+                (payload.data || []).forEach((row) => {
+                    const valKey = valueField === 'register_no' ? String(row.register_no) : String(row.id);
+                    const label = `${row.register_no || '-'} — ${row.nama_dokumen || '-'}${row.tahun_dokumen ? ' (' + row.tahun_dokumen + ')' : ''}`;
+                    const enriched = { ...row, id: String(row.id), _label: label };
+                    itemStore.set(valKey, enriched);
+                    if (!loadedKeys.has(valKey)) {
+                        loadedKeys.add(valKey);
+                        newRows.push(enriched);
+                    }
+                });
+
+                currentPage = Number(payload.meta?.current_page ?? page);
+                lastPage = Number(payload.meta?.last_page ?? currentPage);
+                hasMore = Boolean(payload.meta?.has_more ?? (currentPage < lastPage));
+                totalCount = Number(payload.meta?.total ?? loadedKeys.size);
+                isLoadingMore = false;
+                loadMoreError = false;
+
+                setStatus(
+                    totalCount > 0
+                        ? `Menampilkan ${loadedKeys.size} dari ${totalCount} dokumen yang cocok.`
+                        : 'Tidak ada dokumen yang cocok.'
+                );
+
+                if (append && instance) {
+                    newRows.forEach((r) => instance.addOption(r));
+                    instance.refreshOptions(false);
+                    renderFooter(instance);
+                } else {
+                    if (instance) {
+                        const selectedVal = instance.getValue();
+                        Object.keys(instance.options).forEach((k) => {
+                            if (String(k) !== String(selectedVal)) {
+                                instance.removeOption(k);
+                            }
+                        });
+                    }
+                    if (callback) callback(newRows);
+                    renderFooter(instance);
+                }
+            })
+            .catch((err) => {
+                if (err && err.name === 'AbortError') {
+                    if (callback) callback();
+                    return;
+                }
+                if (currentSeq !== requestSeq) {
+                    if (callback) callback();
+                    return;
+                }
+                isLoadingMore = false;
+                if (append) {
+                    loadMoreError = true;
+                    setStatus('Gagal memuat halaman berikutnya. Klik Coba lagi.', true);
+                    renderFooter(instance);
+                } else {
+                    lastError = true;
+                    setStatus('Gagal memuat hasil pencarian. Periksa koneksi lalu coba lagi.', true);
+                    if (callback) callback();
+                    renderFooter(instance);
+                }
+            });
+    };
+
     const instance = new window.TomSelect(selectEl, {
         valueField: valueField === 'register_no' ? 'register_no' : 'id',
         labelField: '_label',
         searchField: ['register_no', 'nomor_dokumen', 'nama_dokumen'],
         create: false,
-        maxOptions: 25,
+        maxOptions: null,
         loadThrottle: 300,
         preload: 'focus',
         allowEmptyOption: true,
         dropdownParent: 'body',
         placeholder: options.placeholder || selectEl.getAttribute('placeholder') || 'Ketik nomor register, nomor, atau nama dokumen...',
         shouldLoad: () => true,
+        // Jangan menyaring ulang sisi klien sehingga hasil server page 2..N selalu tampil utuh
+        score: () => () => 1,
         load: function (query, callback) {
-            lastQuery = query;
-            lastError = false;
-            const currentSeq = ++requestSeq;
-
-            if (activeController) {
-                activeController.abort();
-            }
-            activeController = new AbortController();
-
-            setStatus('Mencari dokumen...');
-
-            const url = new URL(searchUrl, window.location.origin);
-            url.searchParams.set('context', context);
-            url.searchParams.set('per_page', '20');
-            if (query && query.trim() !== '') {
-                url.searchParams.set('q', query.trim());
-            }
-            if (options.getExtraParams) {
-                const extra = options.getExtraParams() || {};
-                Object.keys(extra).forEach((k) => {
-                    if (extra[k] !== null && extra[k] !== undefined && String(extra[k]).trim() !== '') {
-                        url.searchParams.set(k, String(extra[k]).trim());
-                    }
-                });
-            }
-
-            fetch(url.toString(), {
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    ...(unitId ? { 'X-Archive-Unit-Id': unitId } : {}),
-                },
-                signal: activeController.signal,
-            })
-                .then((res) => {
-                    if (!res.ok) throw new Error('HTTP ' + res.status);
-                    return res.json();
-                })
-                .then((payload) => {
-                    if (currentSeq !== requestSeq) {
-                        callback();
-                        return;
-                    }
-                    if (unitId && payload.unit_id && String(payload.unit_id) !== unitId) {
-                        callback();
-                        return;
-                    }
-
-                    const rows = (payload.data || []).map((row) => {
-                        const valKey = valueField === 'register_no' ? String(row.register_no) : String(row.id);
-                        const label = `${row.register_no || '-'} — ${row.nama_dokumen || '-'}${row.tahun_dokumen ? ' (' + row.tahun_dokumen + ')' : ''}`;
-                        const enriched = { ...row, id: String(row.id), _label: label };
-                        itemStore.set(valKey, enriched);
-                        return enriched;
-                    });
-
-                    const total = payload.meta?.total ?? rows.length;
-                    setStatus(total > 0 ? `Menampilkan ${rows.length} dari ${total} dokumen yang cocok.` : 'Tidak ada dokumen yang cocok.');
-                    callback(rows);
-                })
-                .catch((err) => {
-                    if (err && err.name === 'AbortError') {
-                        callback();
-                        return;
-                    }
-                    if (currentSeq !== requestSeq) {
-                        callback();
-                        return;
-                    }
-                    lastError = true;
-                    setStatus('Gagal memuat hasil pencarian. Periksa koneksi lalu coba lagi.', true);
-                    callback();
-                });
+            fetchPage(query, 1, false, callback, this);
         },
         render: {
             option: function (item) {
@@ -164,12 +260,61 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
             if (selectEl.classList.contains('form-select-sm')) {
                 this.wrapper.classList.add('ts-sm');
             }
+
+            // F05: Pastikan input hasil transformasi Tom Select memiliki nama aksesibel
+            if (this.control_input) {
+                let accessibleName = selectEl.getAttribute('aria-label') || '';
+                if (!accessibleName && selectEl.id) {
+                    const linkedLabel = document.querySelector(`label[for="${CSS.escape(selectEl.id)}"]`);
+                    if (linkedLabel) {
+                        accessibleName = linkedLabel.textContent.replace(/\*/g, '').trim();
+                    }
+                }
+                if (!accessibleName) {
+                    accessibleName = options.placeholder || selectEl.getAttribute('placeholder') || 'Cari dokumen arsip';
+                }
+                this.control_input.setAttribute('aria-label', accessibleName);
+                const describedBy = selectEl.getAttribute('aria-describedby');
+                if (describedBy) {
+                    this.control_input.setAttribute('aria-describedby', describedBy);
+                }
+            }
+
+            // Footer Muat Lebih Banyak di dalam dropdown
+            footerEl = document.createElement('div');
+            footerEl.className = 'd-none';
+            this.dropdown.appendChild(footerEl);
+
+            this.dropdown.addEventListener('mousedown', (e) => {
+                if (e.target && (e.target.classList.contains('js-ts-load-more') || e.target.classList.contains('js-ts-retry'))) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            });
+
             this.dropdown.addEventListener('click', (e) => {
                 if (e.target && e.target.classList.contains('js-ts-retry')) {
                     e.preventDefault();
-                    this.load(lastQuery);
+                    this.loadedSearches = {};
+                    this.load(currentQuery);
+                } else if (e.target && e.target.classList.contains('js-ts-load-more')) {
+                    e.preventDefault();
+                    if (!isLoadingMore && hasMore) {
+                        fetchPage(currentQuery, currentPage + 1, true, null, this);
+                    }
                 }
             });
+
+            // Infinite scroll ketika mendekati bawah daftar dropdown
+            if (this.dropdown_content) {
+                this.dropdown_content.addEventListener('scroll', () => {
+                    if (isLoadingMore || !hasMore || loadMoreError) return;
+                    const el = this.dropdown_content;
+                    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 28) {
+                        fetchPage(currentQuery, currentPage + 1, true, null, this);
+                    }
+                });
+            }
         },
         onChange: function (value) {
             const selected = itemStore.get(String(value)) || null;
@@ -180,6 +325,15 @@ window.initArchiveRemoteSelect = function (selectEl, options = {}) {
             }
         },
     });
+
+    instance.reloadArchiveSearch = function () {
+        this.loadedSearches = {};
+        const q = this.control_input ? this.control_input.value : currentQuery;
+        fetchPage(q || '', 1, false, (rows) => {
+            (rows || []).forEach((r) => this.addOption(r));
+            this.refreshOptions(false);
+        }, this);
+    };
 
     instance._archiveItemStore = itemStore;
     if (window.tsInstances) {

@@ -56,7 +56,35 @@
                 <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                 <h6 class="fw-bold text-navy mb-3">Ajukan Permohonan Layanan</h6>
                 <div class="mb-2">
-                    <label for="serviceArchiveItem" class="form-label small fw-semibold">Dokumen Arsip <span class="text-danger">*</span></label>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label for="serviceArchiveItem" class="form-label small fw-semibold mb-0">Dokumen Arsip <span class="text-danger">*</span></label>
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small" data-bs-toggle="collapse" data-bs-target="#serviceSearchFilters" aria-expanded="false" aria-controls="serviceSearchFilters">
+                            <i class="bi bi-funnel me-1" aria-hidden="true"></i>Filter Pencarian
+                            <span id="serviceSearchFilterBadge" class="badge bg-primary ms-1 d-none">0 aktif</span>
+                        </button>
+                    </div>
+                    <div class="collapse mb-2" id="serviceSearchFilters">
+                        <div class="border rounded-3 p-2 bg-body-tertiary">
+                            <div class="row g-2">
+                                <div class="col-5">
+                                    <label for="serviceSearchTahun" class="form-label small mb-1">Tahun</label>
+                                    <input id="serviceSearchTahun" type="number" min="1900" max="2100" class="form-control form-control-sm" placeholder="2026">
+                                </div>
+                                <div class="col-7">
+                                    <label for="serviceSearchBox" class="form-label small mb-1">Box Arsip</label>
+                                    <select id="serviceSearchBox" class="form-select form-select-sm">
+                                        <option value="">Semua Box</option>
+                                        @foreach(($boxes ?? []) as $bx)
+                                            <option value="{{ $bx->id }}">{{ $bx->nomor_box }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mt-2 text-end">
+                                <button type="button" id="serviceSearchFilterReset" class="btn btn-outline-secondary btn-sm py-0 px-2">Reset Filter</button>
+                            </div>
+                        </div>
+                    </div>
                     <select id="serviceArchiveItem"
                             name="archive_item_id"
                             class="form-select form-select-sm @error('archive_item_id') is-invalid @enderror"
@@ -384,14 +412,51 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
+    const svcTahunFilter = document.getElementById('serviceSearchTahun');
+    const svcBoxFilter = document.getElementById('serviceSearchBox');
+    const svcFilterBadge = document.getElementById('serviceSearchFilterBadge');
+    const svcFilterReset = document.getElementById('serviceSearchFilterReset');
+
+    const syncSvcFilterBadge = function () {
+        if (!svcFilterBadge) return;
+        const count = (svcTahunFilter && svcTahunFilter.value.trim() !== '' ? 1 : 0)
+            + (svcBoxFilter && svcBoxFilter.value !== '' ? 1 : 0);
+        svcFilterBadge.textContent = count + ' aktif';
+        svcFilterBadge.classList.toggle('d-none', count === 0);
+    };
+
+    let svcRemoteTs = null;
     if (itemSelect && typeof window.initArchiveRemoteSelect === 'function') {
-        window.initArchiveRemoteSelect(itemSelect, {
+        svcRemoteTs = window.initArchiveRemoteSelect(itemSelect, {
+            getExtraParams: function () {
+                return {
+                    tahun: svcTahunFilter ? svcTahunFilter.value.trim() : '',
+                    box_id: svcBoxFilter ? svcBoxFilter.value : '',
+                };
+            },
             onSelect: function (item) {
                 selectedMedium = item ? (item.medium || '') : '';
                 syncServiceForm();
             },
         });
     }
+
+    const onSvcFilterChanged = function () {
+        syncSvcFilterBadge();
+        if (svcRemoteTs && typeof svcRemoteTs.reloadArchiveSearch === 'function') {
+            svcRemoteTs.reloadArchiveSearch();
+        }
+    };
+    if (svcTahunFilter) svcTahunFilter.addEventListener('change', onSvcFilterChanged);
+    if (svcBoxFilter) svcBoxFilter.addEventListener('change', onSvcFilterChanged);
+    if (svcFilterReset) {
+        svcFilterReset.addEventListener('click', function () {
+            if (svcTahunFilter) svcTahunFilter.value = '';
+            if (svcBoxFilter) svcBoxFilter.value = '';
+            onSvcFilterChanged();
+        });
+    }
+    syncSvcFilterBadge();
     if (itemSelect) itemSelect.addEventListener('change', syncServiceForm);
     if (jenisSelect) jenisSelect.addEventListener('change', syncServiceForm);
     syncServiceForm();

@@ -46,8 +46,36 @@
                         </div>
                         <div id="bulkUploadSummary" class="d-none border rounded-3 p-2 bg-body-tertiary small" aria-live="polite"></div>
                         <div id="bulkFileMappingContainer" class="d-none border rounded-3 p-2 bg-body-tertiary">
-                            <div class="small fw-semibold mb-2">
-                                <i class="bi bi-link-45deg me-1 text-primary" aria-hidden="true"></i>Pasangkan Berkas dengan Dokumen Tujuan (Opsional jika nama file sudah memakai Nomor Register)
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="small fw-semibold">
+                                    <i class="bi bi-link-45deg me-1 text-primary" aria-hidden="true"></i>Pasangkan Berkas dengan Dokumen Tujuan (Opsional jika nama file sudah memakai Nomor Register)
+                                </div>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small" data-bs-toggle="collapse" data-bs-target="#uploadSearchFilters" aria-expanded="false" aria-controls="uploadSearchFilters">
+                                    <i class="bi bi-funnel me-1" aria-hidden="true"></i>Filter Pencarian
+                                    <span id="uploadSearchFilterBadge" class="badge bg-primary ms-1 d-none">0 aktif</span>
+                                </button>
+                            </div>
+                            <div class="collapse mb-2" id="uploadSearchFilters">
+                                <div class="border rounded-3 p-2 bg-body">
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-5 col-sm-4">
+                                            <label for="uploadSearchTahun" class="form-label small mb-1">Tahun</label>
+                                            <input id="uploadSearchTahun" type="number" min="1900" max="2100" class="form-control form-control-sm" placeholder="2026">
+                                        </div>
+                                        <div class="col-7 col-sm-5">
+                                            <label for="uploadSearchBox" class="form-label small mb-1">Box Arsip</label>
+                                            <select id="uploadSearchBox" class="form-select form-select-sm">
+                                                <option value="">Semua Box</option>
+                                                @foreach(($boxes ?? []) as $bx)
+                                                    <option value="{{ $bx->id }}">{{ $bx->nomor_box }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="col-12 col-sm-3 text-sm-end">
+                                            <button type="button" id="uploadSearchFilterReset" class="btn btn-outline-secondary btn-sm w-100">Reset Filter</button>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                             <div id="bulkFileMappingList" class="d-flex flex-column gap-2"></div>
                         </div>
@@ -287,6 +315,40 @@ document.addEventListener('DOMContentLoaded', function () {
     @endphp
     const candidateItems = @json($candidateItemsPayload);
 
+    const uploadTahunFilter = document.getElementById('uploadSearchTahun');
+    const uploadBoxFilter = document.getElementById('uploadSearchBox');
+    const uploadFilterBadge = document.getElementById('uploadSearchFilterBadge');
+    const uploadFilterReset = document.getElementById('uploadSearchFilterReset');
+    const uploadRemoteInstances = [];
+
+    const syncUploadFilterBadge = function () {
+        if (!uploadFilterBadge) return;
+        const count = (uploadTahunFilter && uploadTahunFilter.value.trim() !== '' ? 1 : 0)
+            + (uploadBoxFilter && uploadBoxFilter.value !== '' ? 1 : 0);
+        uploadFilterBadge.textContent = count + ' aktif';
+        uploadFilterBadge.classList.toggle('d-none', count === 0);
+    };
+
+    const onUploadFilterChanged = function () {
+        syncUploadFilterBadge();
+        uploadRemoteInstances.forEach(function (inst) {
+            if (inst && typeof inst.reloadArchiveSearch === 'function') {
+                inst.reloadArchiveSearch();
+            }
+        });
+    };
+
+    if (uploadTahunFilter) uploadTahunFilter.addEventListener('change', onUploadFilterChanged);
+    if (uploadBoxFilter) uploadBoxFilter.addEventListener('change', onUploadFilterChanged);
+    if (uploadFilterReset) {
+        uploadFilterReset.addEventListener('click', function () {
+            if (uploadTahunFilter) uploadTahunFilter.value = '';
+            if (uploadBoxFilter) uploadBoxFilter.value = '';
+            onUploadFilterChanged();
+        });
+    }
+    syncUploadFilterBadge();
+
     if (fileInput && idemInput) {
         fileInput.addEventListener('change', function () {
             if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -296,6 +358,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             if (!mappingContainer || !mappingList) return;
+            uploadRemoteInstances.length = 0;
             mappingList.innerHTML = '';
 
             const files = Array.from(fileInput.files || []);
@@ -362,7 +425,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         unitId: activeUnitId,
                         valueField: 'register_no',
                         placeholder: 'Cari nomor register atau nama dokumen...',
+                        getExtraParams: function () {
+                            return {
+                                tahun: uploadTahunFilter ? uploadTahunFilter.value.trim() : '',
+                                box_id: uploadBoxFilter ? uploadBoxFilter.value : '',
+                            };
+                        },
                     });
+                    if (ts) uploadRemoteInstances.push(ts);
                     // Jika nama file belum cocok di 100 pertama, coba cocokkan persis ke server
                     if (!autoMatchedReg && baseName.length >= 4 && ts) {
                         const lookupUrl = new URL(searchUrl, window.location.origin);

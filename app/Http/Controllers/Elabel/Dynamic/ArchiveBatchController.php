@@ -373,10 +373,16 @@ class ArchiveBatchController extends Controller
             ]);
         }
 
+        $boxes = \App\Models\Elabel\Dynamic\ArchiveBox::forUnit($unit->id)
+            ->where('active', true)
+            ->orderBy('nomor_box')
+            ->get(['id', 'nomor_box']);
+
         return view('elabel.dynamic.uploads.index', [
             'unit' => $unit,
             'batches' => $batches,
             'types' => $types,
+            'boxes' => $boxes,
             'filters' => $filters,
             'candidateItems' => $candidateItems,
         ]);

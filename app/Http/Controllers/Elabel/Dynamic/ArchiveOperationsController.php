@@ -169,10 +169,16 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
                 ->first(['id', 'register_no', 'nomor_dokumen', 'nama_dokumen', 'medium']);
         }
 
+        $boxes = ArchiveBox::forUnit($unit->id)
+            ->where('active', true)
+            ->orderBy('nomor_box')
+            ->get(['id', 'nomor_box']);
+
         return view('elabel.dynamic.operations.services', [
             'unit' => $unit,
             'loans' => $loans,
             'selectedItem' => $selectedItem,
+            'boxes' => $boxes,
             'filters' => $request->only(['jenis_layanan', 'status', 'overdue', 'date_from', 'date_to']),
         ]);
     }
