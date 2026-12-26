@@ -88,6 +88,7 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
         Route::get('items/{item}/versions', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'versions'])->whereNumber('item')->name('items.versions.index');
         Route::post('items/{item}/versions', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'uploadVersion'])->whereNumber('item')->name('items.versions.store');
         Route::get('items/{item}/versions/{version}/download', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'downloadVersion'])->whereNumber(['item', 'version'])->name('items.versions.download');
+        Route::get('items/{item}/versions/{version}/preview', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'previewVersion'])->whereNumber(['item', 'version'])->name('items.versions.preview');
         Route::put('items/{item}/grants', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'syncGrants'])->whereNumber('item')->name('items.grants.sync');
         Route::get('sensitive-grants', [\App\Http\Controllers\Elabel\Dynamic\ArchiveCatalogController::class, 'sensitiveGrantsIndex'])
             ->middleware('role:superadmin')

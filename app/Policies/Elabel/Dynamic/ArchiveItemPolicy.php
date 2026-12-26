@@ -30,6 +30,17 @@ class ArchiveItemPolicy
         return $this->allowsAbility($user, $item, 'download');
     }
 
+    /**
+     * Pratinjau berkas asli di browser mensyaratkan ketiga izin:
+     * viewMetadata, readFile, dan download (batas konservatif P5b).
+     */
+    public function preview(User $user, ArchiveItem $item): bool
+    {
+        return $this->viewMetadata($user, $item)
+            && $this->readFile($user, $item)
+            && $this->download($user, $item);
+    }
+
     public function edit(User $user, ArchiveItem $item): bool
     {
         return $this->allowsAbility($user, $item, 'edit');

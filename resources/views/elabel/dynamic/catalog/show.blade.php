@@ -126,14 +126,34 @@
             <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
                 <h6 class="fw-bold text-navy mb-3">Riwayat Versi Berkas Privat</h6>
                 @forelse($item->primaryVersions as $ver)
-                    <div class="d-flex justify-content-between align-items-center border-bottom py-2 small">
-                        <div>
+                    @php
+                        $verExt = strtolower((string) $ver->file_type);
+                        $verMime = strtolower((string) $ver->mime);
+                        $canPreviewFormat = in_array($verExt, ['pdf', 'jpg', 'jpeg', 'png'], true)
+                            || in_array($verMime, ['application/pdf', 'image/jpeg', 'image/png'], true);
+                    @endphp
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2 small">
+                        <div class="min-w-0">
                             <span class="badge bg-primary-subtle text-primary me-1">v{{ $ver->version }}</span>
-                            <span>{{ $ver->file_title }}</span>
+                            <span class="text-break">{{ $ver->file_title }}</span>
                         </div>
-                        @can('download', $item)
-                            <a href="{{ route('elabel.dynamic.items.versions.download', [$item, $ver]) }}" class="btn btn-sm btn-outline-primary">Unduh</a>
-                        @endcan
+                        <div class="d-inline-flex gap-1 flex-shrink-0">
+                            @if($canPreviewFormat)
+                                @can('preview', $item)
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary js-archive-preview-btn"
+                                            data-preview-url="{{ route('elabel.dynamic.items.versions.preview', [$item, $ver]) }}"
+                                            data-download-url="{{ route('elabel.dynamic.items.versions.download', [$item, $ver]) }}"
+                                            data-title="v{{ $ver->version }} — {{ $ver->file_title }}"
+                                            data-mime="{{ $verMime ?: ($verExt === 'pdf' ? 'application/pdf' : 'image/jpeg') }}">
+                                        <i class="bi bi-eye me-1" aria-hidden="true"></i>Pratinjau
+                                    </button>
+                                @endcan
+                            @endif
+                            @can('download', $item)
+                                <a href="{{ route('elabel.dynamic.items.versions.download', [$item, $ver]) }}" class="btn btn-sm btn-outline-primary">Unduh</a>
+                            @endcan
+                        </div>
                     </div>
                 @empty
                     <p class="small text-secondary mb-0">Belum ada berkas digital terverifikasi.</p>
@@ -198,6 +218,87 @@
         </div>
     </div>
 </div>
+
+@can('preview', $item)
+<div class="modal fade" id="modalArchivePreview" tabindex="-1" aria-labelledby="modalArchivePreviewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow rounded-4">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold small text-truncate" id="modalArchivePreviewTitle">Pratinjau Berkas Privat</h5>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    @can('download', $item)
+                        <a id="archivePreviewDownloadLink" href="#" class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-download me-1" aria-hidden="true"></i>Unduh
+                        </a>
+                    @endcan
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+            </div>
+            <div class="modal-body p-2 bg-body-tertiary">
+                <div id="archivePreviewViewport" class="d-flex align-items-center justify-content-center" style="min-height: 65vh;">
+                    <span class="text-secondary small">Memuat pratinjau berkas...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modalEl = document.getElementById('modalArchivePreview');
+    const titleEl = document.getElementById('modalArchivePreviewTitle');
+    const viewport = document.getElementById('archivePreviewViewport');
+    const dlLink = document.getElementById('archivePreviewDownloadLink');
+    let lastPreviewTrigger = null;
+
+    if (!modalEl || !viewport) return;
+
+    const clearViewport = function () {
+        viewport.querySelectorAll('iframe').forEach(function (f) {
+            f.setAttribute('src', 'about:blank');
+        });
+        viewport.innerHTML = '';
+    };
+
+    document.querySelectorAll('.js-archive-preview-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            lastPreviewTrigger = btn;
+            const url = btn.dataset.previewUrl || '';
+            const dlUrl = btn.dataset.downloadUrl || '';
+            const mime = (btn.dataset.mime || '').toLowerCase();
+            if (titleEl) titleEl.textContent = btn.dataset.title || 'Pratinjau Berkas Privat';
+            if (dlLink && dlUrl) dlLink.setAttribute('href', dlUrl);
+
+            clearViewport();
+
+            if (mime.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = url;
+                img.alt = btn.dataset.title || 'Pratinjau gambar berkas arsip';
+                img.className = 'img-fluid rounded shadow-sm';
+                img.style.maxHeight = '75vh';
+                viewport.appendChild(img);
+            } else {
+                const iframe = document.createElement('iframe');
+                iframe.src = url;
+                iframe.title = btn.dataset.title || 'Pratinjau PDF berkas arsip';
+                iframe.className = 'w-100 border-0 rounded';
+                iframe.style.height = '75vh';
+                viewport.appendChild(iframe);
+            }
+
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        });
+    });
+
+    modalEl.addEventListener('hidden.bs.modal', function () {
+        clearViewport();
+        if (lastPreviewTrigger && typeof lastPreviewTrigger.focus === 'function') {
+            lastPreviewTrigger.focus();
+        }
+    });
+});
+</script>
+@endcan
 
 @can('manageGrants', $item)
 <script>

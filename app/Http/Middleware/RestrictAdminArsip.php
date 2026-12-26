@@ -71,6 +71,7 @@ class RestrictAdminArsip
         'elabel.dynamic.items.versions.index',
         'elabel.dynamic.items.versions.store',
         'elabel.dynamic.items.versions.download',
+        'elabel.dynamic.items.versions.preview',
         'elabel.dynamic.items.grants.sync',
         'elabel.dynamic.movements.index',
         'elabel.dynamic.movements.store',

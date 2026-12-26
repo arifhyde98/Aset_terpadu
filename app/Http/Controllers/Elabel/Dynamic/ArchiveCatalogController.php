@@ -455,6 +455,48 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         ]);
     }
 
+    public function previewVersion(Request $request, ArchiveItem $item, ArchiveAttachment $version): BinaryFileResponse
+    {
+        $unit = $this->activeUnit($request);
+        if ((int) $item->unit_id !== (int) $unit->id) {
+            abort(403, 'Dokumen berada di luar unit pengelola aktif Anda.');
+        }
+
+        Gate::authorize('preview', $item);
+
+        $target = $this->files->resolveDownloadTarget($item, $version);
+        $allowedPreviewMimes = ['application/pdf', 'image/jpeg', 'image/png'];
+        $mime = strtolower((string) $target['mime']);
+        if (! in_array($mime, $allowedPreviewMimes, true)) {
+            abort(415, 'Format berkas ini tidak didukung untuk pratinjau langsung.');
+        }
+
+        $this->events->log(
+            action: 'file_version_previewed',
+            subjectType: ArchiveAttachment::class,
+            subjectId: $version->id,
+            unitId: $unit->id,
+            oldData: null,
+            newData: [
+                'archive_item_id' => $item->id,
+                'logical_key' => $version->logical_key,
+                'version' => $version->version,
+                'mime' => $mime,
+            ],
+            actor: $request->user()
+        );
+
+        $safeFilename = str_replace(['"', "\r", "\n"], '', $target['filename']);
+
+        return response()->file($target['full_path'], [
+            'Content-Type' => $mime,
+            'Content-Disposition' => 'inline; filename="'.$safeFilename.'"',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function syncGrants(SyncArchiveItemGrantsRequest $request, ArchiveItem $item): RedirectResponse|JsonResponse
     {
         $unit = $this->activeUnit($request);
