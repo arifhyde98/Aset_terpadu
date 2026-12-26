@@ -1,11 +1,14 @@
 @php
     $headerUser = auth()->user();
     $headerUnitContext = app(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
-    $headerAccessibleUnits = $headerUser ? $headerUnitContext->accessibleUnits($headerUser) : collect();
+    $headerAccessibleUnits = $headerUser ? $headerUnitContext->accessibleUnits($headerUser, operationalOnly: true) : collect();
     $headerActiveUnit = request()->attributes->get('archive_unit');
-    if (! $headerActiveUnit && $headerAccessibleUnits->count() === 1) {
-        $headerActiveUnit = $headerAccessibleUnits->first();
+    if (! $headerActiveUnit && $headerUser) {
+        $headerActiveUnit = $headerUnitContext->resolveActiveUnit(request(), $headerUser, operationalOnly: true);
     }
+    $headerReselectRequired = $headerUser ? $headerUnitContext->isReselectRequired(request(), $headerUser) : false;
+    $showUnitSwitcher = $headerAccessibleUnits->count() > 1
+        || ($headerAccessibleUnits->count() === 1 && ($headerReselectRequired || ! $headerActiveUnit));
 @endphp
 
 @if($headerAccessibleUnits->isNotEmpty())
@@ -21,7 +24,7 @@
             @endif
         </div>
 
-        @if($headerAccessibleUnits->count() > 1)
+        @if($showUnitSwitcher)
             <form method="POST"
                   action="{{ route('elabel.dynamic.active-unit') }}"
                   class="d-flex flex-wrap align-items-center gap-2 js-arsip-unit-switcher-form w-100 w-md-auto"
@@ -50,7 +53,7 @@
     </div>
 </div>
 
-@if($headerAccessibleUnits->count() > 1)
+@if($showUnitSwitcher)
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const switcherForm = document.querySelector('.js-arsip-unit-switcher-form');
