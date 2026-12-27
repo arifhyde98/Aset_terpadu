@@ -1,6 +1,6 @@
 # Handover Pengembangan Manajemen Arsip Terpadu: Penutupan A0–A5 Menuju Paket A6
 
-**[Rilis production 26 Desember 2026](audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. UAT petugas masih terbuka.
+**[Rilis production 26 Desember 2026](audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. [UAT A9 selesai pada 27 Desember 2026](audit/2026-12-27-implementasi-ux-arsip-bidang-v4.md#penutupan-uat-a9) atas keputusan pemilik.
 
 **Riwayat 24 Desember** — [Eksekusi A6.3 V3 dan transisi A7](audit/2026-12-24-eksekusi-a6.3-v3-menuju-a7.md) pada 24 Desember 2026.
 

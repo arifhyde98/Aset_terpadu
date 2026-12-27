@@ -3,7 +3,13 @@
 **Tanggal:** 27 Desember 2026  
 **Basis:** `main` (`55a655a`)  
 **Cakupan:** Khusus modul Arsip Bidang (`app/Http/Controllers/Elabel/Dynamic/`, `app/Http/Requests/Elabel/Dynamic/`, `app/Services/Elabel/Dynamic/`, `resources/views/elabel/dynamic/`, `tests/Feature/`)  
-**Status:** Lulus audit teknis independen Codex V4.3 · Siap integrasi ke `origin/main` · Pilot Unit 1 dipertahankan · **UAT petugas A9 tetap terbuka**
+**V4.3 telah terintegrasi di `origin/main` dan lulus audit teknis. UAT A9 selesai untuk Unit 1 (Bidang Aset).**
+
+## Penutupan UAT A9
+
+Pada 27 Desember 2026, pemilik proyek menyatakan UAT A9 selesai untuk pilot Unit 1. Implementasi V4.3 tercatat pada commit `7ed25d0` dan dokumentasi awal pada `4e1c44a`. Perluasan ke unit lain memerlukan persetujuan tersendiri.
+
+Dasar penutupan UAT adalah keputusan pemilik. Hasil audit teknis di bawah dicatat terpisah. Status tiap skenario lapangan pada [catatan rilis 26 Desember](2026-12-26-rilis-production-arsip-bidang.md#tindak-lanjut-a9) tetap mengikuti bukti yang tersedia saat itu.
 
 ---
 
