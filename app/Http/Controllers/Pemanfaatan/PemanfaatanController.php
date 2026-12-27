@@ -22,6 +22,7 @@ use App\Models\SubOpd;
 use App\Models\Vehicle;
 use App\Services\Pemanfaatan\PemanfaatanService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -42,7 +43,7 @@ class PemanfaatanController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('auth'),
-            new Middleware('role:superadmin,admin', only: ['destroy', 'extend', 'terminate', 'destroyTahapan', 'destroyDokumen']),
+            new Middleware('role:superadmin,admin', only: ['destroy', 'cancel', 'extend', 'terminate', 'destroyTahapan', 'destroyDokumen']),
         ];
     }
 
@@ -66,7 +67,7 @@ class PemanfaatanController extends Controller implements HasMiddleware
         $summary = [
             'total' => (clone $summaryQuery)->count(),
             'aktif' => (clone $summaryQuery)->where('status', StatusPemanfaatan::AKTIF)->count(),
-            'nilai_kontrak' => (float) (clone $summaryQuery)->sum('nilai_sewa_atau_kontribusi'),
+            'nilai_kontrak' => (float) (clone $summaryQuery)->whereNull('cancelled_at')->sum('nilai_sewa_atau_kontribusi'),
         ];
 
         return view('pemanfaatan.index', compact(
@@ -160,21 +161,21 @@ class PemanfaatanController extends Controller implements HasMiddleware
             'objek.vehicle',
             'tahapan.user',
             'pembayaran.verifier',
+            'pembayaran.canceller',
             'dokumen.uploader',
             'creator',
+            'canceller',
         ]);
 
         $tahapList = PemanfaatanTahapan::TAHAP_LIST;
         $jenisDokumenList = PemanfaatanDokumen::JENIS_DOKUMEN;
         $jenisSetoranList = PemanfaatanPembayaran::JENIS_SETORAN;
-        $statusBayarList = PemanfaatanPembayaran::STATUS_BAYAR;
 
         return view('pemanfaatan.show', compact(
             'pemanfaatan',
             'tahapList',
             'jenisDokumenList',
-            'jenisSetoranList',
-            'statusBayarList'
+            'jenisSetoranList'
         ));
     }
 
@@ -193,9 +194,15 @@ class PemanfaatanController extends Controller implements HasMiddleware
     public function edit(PemanfaatanBmd $pemanfaatan): View
     {
         $this->service->checkOwnership($pemanfaatan, auth()->user());
+
+        // P1-02: Kunci edit untuk OPD/KPB setelah usulan diproses/disetujui/aktif
+        if (in_array(auth()->user()->role, [UserRole::OPD, UserRole::KPB], true) && !$pemanfaatan->isEditableByTenant()) {
+            abort(403, 'Usulan yang sudah diproses, disetujui, atau aktif tidak dapat diubah oleh operator OPD/KPB.');
+        }
+
         $pemanfaatan->load(['objek', 'mitra', 'opd', 'subOpd']);
 
-        return view('pemanfaatan.edit', array_merge($this->formOptions(), [
+        return view('pemanfaatan.edit', array_merge($this->formOptions($pemanfaatan), [
             'pemanfaatan' => $pemanfaatan,
         ]));
     }
@@ -208,11 +215,6 @@ class PemanfaatanController extends Controller implements HasMiddleware
         $objekItems = array_key_exists('objek', $validated) ? $validated['objek'] : null;
         unset($validated['objek']);
 
-        // Operator OPD/KPB tidak boleh mengubah status ke disetujui/aktif secara sepihak
-        if (in_array(auth()->user()->role, [UserRole::OPD, UserRole::KPB], true)) {
-            $validated['status'] = $pemanfaatan->status->value;
-        }
-
         $this->service->updatePemanfaatan($pemanfaatan, $validated, $objekItems, auth()->user());
 
         return redirect()
@@ -220,14 +222,40 @@ class PemanfaatanController extends Controller implements HasMiddleware
             ->with('success', "Data Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] berhasil diperbarui.");
     }
 
+    /**
+     * P1-05: Kontrak aktif/berakhir atau yang memiliki setoran terverifikasi tidak boleh dihapus;
+     * gunakan mekanisme pembatalan (cancel) agar histori & rekonsiliasi tetap terjaga.
+     */
     public function destroy(PemanfaatanBmd $pemanfaatan): RedirectResponse
     {
+        $hasVerifiedPayment = $pemanfaatan->pembayaran()->whereNotNull('verified_at')->exists();
+
+        if ($hasVerifiedPayment || in_array($pemanfaatan->status, [StatusPemanfaatan::AKTIF, StatusPemanfaatan::BERAKHIR, StatusPemanfaatan::DIPERPANJANG], true)) {
+            return back()->with('error', 'Kontrak yang aktif, berakhir, atau memiliki setoran terverifikasi tidak dapat dihapus. Gunakan fitur Pembatalan Kontrak dengan alasan agar histori rekonsiliasi tetap utuh.');
+        }
+
         $kode = $pemanfaatan->kode_pemanfaatan;
         $pemanfaatan->delete();
 
         return redirect()
             ->route('pemanfaatan.index')
-            ->with('success', "Data Pemanfaatan BMD [{$kode}] berhasil dihapus.");
+            ->with('success', "Draf/usulan Pemanfaatan BMD [{$kode}] berhasil dihapus.");
+    }
+
+    /**
+     * P1-05: Pembatalan kontrak ber-alasan dengan pencatatan pelaku & waktu.
+     */
+    public function cancel(Request $request, PemanfaatanBmd $pemanfaatan): RedirectResponse
+    {
+        $validated = $request->validate([
+            'cancel_reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $this->service->cancelPemanfaatan($pemanfaatan, $validated['cancel_reason'], auth()->user());
+
+        return redirect()
+            ->route('pemanfaatan.show', $pemanfaatan)
+            ->with('success', "Kontrak [{$pemanfaatan->kode_pemanfaatan}] telah dibatalkan dengan jejak audit.");
     }
 
     /**
@@ -330,11 +358,13 @@ class PemanfaatanController extends Controller implements HasMiddleware
     }
 
     /**
-     * Perpanjang kontrak Pemanfaatan BMD sesuai batasan Permendagri.
+     * P1-06 & P1-07: Perpanjang kontrak Pemanfaatan BMD sesuai Pasal 155 Permendagri 7/2024.
      */
     public function extend(Request $request, PemanfaatanBmd $pemanfaatan): RedirectResponse
     {
         $validated = $request->validate([
+            'tanggal_permohonan_perpanjangan' => ['required', 'date'],
+            'alasan_perpanjangan' => ['required', 'string', 'min:5', 'max:1000'],
             'nomor_sk_persetujuan' => ['nullable', 'string', 'max:150'],
             'tanggal_sk_persetujuan' => ['nullable', 'date'],
             'nomor_perjanjian' => ['required', 'string', 'max:150'],
@@ -371,26 +401,103 @@ class PemanfaatanController extends Controller implements HasMiddleware
     }
 
     /**
-     * Daftar opsi dropdown formulir tambah/edit.
+     * P2-02 & P1-01: Endpoint pencarian master aset terpaginasi dengan isolasi OPD & KPB.
      */
-    private function formOptions(): array
+    public function lookupAset(Request $request): JsonResponse
+    {
+        $jenis = $request->string('jenis', 'tanah')->toString();
+        $q = trim($request->string('q', '')->toString());
+        $perPage = min(50, max(5, $request->integer('per_page', 20)));
+        $user = auth()->user();
+
+        if ($jenis === 'tanah' && Schema::hasTable('aset_tanah')) {
+            $query = AsetTanah::select('id_aset as id', 'kode_aset as kode', 'nama_aset as nama', 'luas')
+                ->when($q !== '', fn ($qb) => $qb->where(fn ($sub) => $sub->where('nama_aset', 'like', "%{$q}%")->orWhere('kode_aset', 'like', "%{$q}%")))
+                ->orderBy('nama_aset');
+
+            return response()->json($query->paginate($perPage));
+        }
+
+        if ($jenis === 'bangunan' && Schema::hasTable('aset_bangunan')) {
+            $hasSubOpdCol = Schema::hasColumn('aset_bangunan', 'sub_opd_id');
+            $query = Bangunan::select('id', 'kode_bangunan as kode', 'nama_bangunan as nama', 'luas_lantai as luas')
+                ->when($user->role === UserRole::OPD, fn ($qb) => $user->opd_id ? $qb->where('opd_id', $user->opd_id) : $qb->whereRaw('1 = 0'))
+                ->when($user->role === UserRole::KPB, fn ($qb) => ($hasSubOpdCol && $user->sub_opd_id) ? $qb->where('sub_opd_id', $user->sub_opd_id) : $qb->whereRaw('1 = 0'))
+                ->when($q !== '', fn ($qb) => $qb->where(fn ($sub) => $sub->where('nama_bangunan', 'like', "%{$q}%")->orWhere('kode_bangunan', 'like', "%{$q}%")))
+                ->orderBy('nama_bangunan');
+
+            return response()->json($query->paginate($perPage));
+        }
+
+        if ($jenis === 'kendaraan' && Schema::hasTable('vehicles')) {
+            $query = Vehicle::select('id', 'no_polisi as kode', 'merk', 'tipe')
+                ->when($q !== '', fn ($qb) => $qb->where(fn ($sub) => $sub->where('no_polisi', 'like', "%{$q}%")->orWhere('merk', 'like', "%{$q}%")->orWhere('tipe', 'like', "%{$q}%")))
+                ->orderBy('no_polisi');
+
+            return response()->json($query->paginate($perPage));
+        }
+
+        return response()->json(['data' => [], 'total' => 0]);
+    }
+
+    /**
+     * Daftar opsi dropdown formulir tambah/edit dengan isolasi penuh OPD/KPB (P1-01)
+     * dan pemuatan aset tersimpan saat edit walaupun berada di luar 500 baris (P2-02).
+     */
+    private function formOptions(?PemanfaatanBmd $editing = null): array
     {
         $user = auth()->user();
 
-        $asetTanahList = Schema::hasTable('aset_tanah')
-            ? AsetTanah::select('id_aset', 'kode_aset', 'nama_aset', 'luas', 'alamat', 'opd_id')->orderBy('nama_aset')->limit(500)->get()
-            : collect();
+        $savedTanahIds = $editing ? $editing->objek->pluck('aset_tanah_id')->filter()->all() : [];
+        $savedBangunanIds = $editing ? $editing->objek->pluck('aset_bangunan_id')->filter()->all() : [];
+        $savedVehicleIds = $editing ? $editing->objek->pluck('vehicle_id')->filter()->all() : [];
 
-        $asetBangunanList = Schema::hasTable('aset_bangunan')
-            ? Bangunan::select('id', 'kode_bangunan', 'nama_bangunan', 'luas_lantai', 'alamat', 'opd_id')->forUser($user)->orderBy('nama_bangunan')->limit(500)->get()
-            : collect();
+        $asetTanahList = collect();
+        if (Schema::hasTable('aset_tanah')) {
+            $asetTanahList = AsetTanah::select('id_aset', 'kode_aset', 'nama_aset', 'luas', 'alamat', 'opd_id')
+                ->orderBy('nama_aset')->limit(500)->get();
+            if (!empty($savedTanahIds)) {
+                $missing = AsetTanah::select('id_aset', 'kode_aset', 'nama_aset', 'luas', 'alamat', 'opd_id')
+                    ->whereIn('id_aset', $savedTanahIds)->get();
+                $asetTanahList = $asetTanahList->merge($missing)->unique('id_aset')->values();
+            }
+        }
 
-        $vehicleList = Schema::hasTable('vehicles')
-            ? Vehicle::select('id', 'no_polisi', 'merk', 'tipe', 'opd_id')->orderBy('no_polisi')->limit(500)->get()
-            : collect();
+        $asetBangunanList = collect();
+        if (Schema::hasTable('aset_bangunan')) {
+            // P1-01: Filter Bangunan untuk OPD DAN KPB (sub_opd_id) secara ketat & fail-safe
+            $hasSubOpdCol = Schema::hasColumn('aset_bangunan', 'sub_opd_id');
+            $cols = ['id', 'kode_bangunan', 'nama_bangunan', 'luas_lantai', 'alamat', 'opd_id'];
+            if ($hasSubOpdCol) {
+                $cols[] = 'sub_opd_id';
+            }
+            $bangunanBase = Bangunan::select($cols)
+                ->when($user->role === UserRole::OPD, fn ($qb) => $user->opd_id ? $qb->where('opd_id', $user->opd_id) : $qb->whereRaw('1 = 0'))
+                ->when($user->role === UserRole::KPB, fn ($qb) => ($hasSubOpdCol && $user->sub_opd_id) ? $qb->where('sub_opd_id', $user->sub_opd_id) : $qb->whereRaw('1 = 0'));
+
+            $asetBangunanList = (clone $bangunanBase)->orderBy('nama_bangunan')->limit(500)->get();
+            if (!empty($savedBangunanIds)) {
+                $missing = (clone $bangunanBase)->whereIn('id', $savedBangunanIds)->get();
+                $asetBangunanList = $asetBangunanList->merge($missing)->unique('id')->values();
+            }
+        }
+
+        $vehicleList = collect();
+        if (Schema::hasTable('vehicles')) {
+            $vehicleList = Vehicle::select('id', 'no_polisi', 'merk', 'tipe', 'opd_id')
+                ->orderBy('no_polisi')->limit(500)->get();
+            if (!empty($savedVehicleIds)) {
+                $missing = Vehicle::select('id', 'no_polisi', 'merk', 'tipe', 'opd_id')
+                    ->whereIn('id', $savedVehicleIds)->get();
+                $vehicleList = $vehicleList->merge($missing)->unique('id')->values();
+            }
+        }
 
         $subOpds = Schema::hasTable('sub_opds')
-            ? SubOpd::orderBy('nama')->get()
+            ? SubOpd::query()
+                ->when($user->role === UserRole::OPD && $user->opd_id, fn ($qb) => $qb->where('opd_id', $user->opd_id))
+                ->when($user->role === UserRole::KPB && $user->sub_opd_id, fn ($qb) => $qb->where('id', $user->sub_opd_id))
+                ->orderBy('nama')->get()
             : collect();
 
         return [

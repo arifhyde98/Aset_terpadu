@@ -12,8 +12,9 @@ Route::prefix('pemanfaatan')->name('pemanfaatan.')->group(function () {
     // Dashboard
     Route::get('/dashboard', [PemanfaatanDashboardController::class, 'index'])->name('dashboard');
 
-    // Monitoring Jatuh Tempo
+    // Monitoring Jatuh Tempo & Lookup Aset Terpaginasi (P2-02)
     Route::get('/jatuh-tempo', [PemanfaatanController::class, 'jatuhTempo'])->name('jatuh-tempo');
+    Route::get('/lookup-aset', [PemanfaatanController::class, 'lookupAset'])->name('lookup-aset');
 
     // Master Mitra Pemanfaatan (Superadmin & Admin)
     Route::prefix('mitra')->name('mitra.')->group(function () {
@@ -28,6 +29,7 @@ Route::prefix('pemanfaatan')->name('pemanfaatan.')->group(function () {
         Route::get('/', [PemanfaatanPembayaranController::class, 'index'])->name('index');
         Route::post('/', [PemanfaatanPembayaranController::class, 'store'])->name('store');
         Route::post('/{pembayaran}/verify', [PemanfaatanPembayaranController::class, 'verify'])->name('verify');
+        Route::post('/{pembayaran}/cancel', [PemanfaatanPembayaranController::class, 'cancel'])->name('cancel');
         Route::get('/{pembayaran}/bukti', [PemanfaatanPembayaranController::class, 'viewBukti'])->name('bukti');
         Route::delete('/{pembayaran}', [PemanfaatanPembayaranController::class, 'destroy'])->name('destroy');
     });
@@ -57,5 +59,6 @@ Route::prefix('pemanfaatan')->name('pemanfaatan.')->group(function () {
     Route::delete('/{pemanfaatan}/dokumen/{dokumen}', [PemanfaatanController::class, 'destroyDokumen'])->name('dokumen.destroy');
     Route::post('/{pemanfaatan}/extend', [PemanfaatanController::class, 'extend'])->name('extend');
     Route::post('/{pemanfaatan}/terminate', [PemanfaatanController::class, 'terminate'])->name('terminate');
+    Route::post('/{pemanfaatan}/cancel', [PemanfaatanController::class, 'cancel'])->name('cancel');
     Route::get('/{pemanfaatan}/bast-pdf', [PemanfaatanLaporanController::class, 'printBast'])->name('bast-pdf');
 });

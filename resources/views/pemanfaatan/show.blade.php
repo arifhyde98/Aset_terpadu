@@ -28,9 +28,11 @@
                 <i class="bi bi-printer me-1"></i> Cetak BAST Kembali
             </a>
             @endif
+            @if($isAdmin || $pemanfaatan->isEditableByTenant())
             <a href="{{ route('pemanfaatan.edit', $pemanfaatan) }}" class="btn btn-outline-warning btn-sm">
                 <i class="bi bi-pencil me-1"></i> Edit
             </a>
+            @endif
             @if($isAdmin && $pemanfaatan->dapatDiperpanjang())
             <button type="button" class="btn btn-outline-info btn-sm" data-bs-toggle="modal" data-bs-target="#modalExtend">
                 <i class="bi bi-arrow-repeat me-1"></i> Perpanjang
@@ -39,6 +41,11 @@
             @if($isAdmin && $pemanfaatan->status === \App\Enums\Pemanfaatan\StatusPemanfaatan::AKTIF)
             <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalTerminate">
                 <i class="bi bi-stop-circle me-1"></i> Akhiri (BAST Kembali)
+            </button>
+            @endif
+            @if($isAdmin && $pemanfaatan->status !== \App\Enums\Pemanfaatan\StatusPemanfaatan::DIBATALKAN)
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCancelKontrak">
+                <i class="bi bi-x-octagon me-1"></i> Batalkan
             </button>
             @endif
             <a href="{{ route('pemanfaatan.index') }}" class="btn btn-outline-primary btn-sm">
@@ -122,9 +129,9 @@
                                 <tr><th class="text-muted">Bagi Hasil</th><td>{{ $pemanfaatan->persentase_bagi_hasil }}%</td></tr>
                                 @endif
                                 <tr>
-                                    <th class="text-muted">Realisasi Masuk RKUD</th>
+                                    <th class="text-muted">Realisasi Masuk RKUD (Terverifikasi)</th>
                                     <td class="fw-bold text-primary font-monospace">
-                                        Rp {{ number_format((float) $pemanfaatan->pembayaran->sum('nominal_terbayar'), 0, ',', '.') }}
+                                        Rp {{ number_format((float) $pemanfaatan->pembayaran->filter(fn ($b) => $b->isVerified())->sum('nominal_terbayar'), 0, ',', '.') }}
                                     </td>
                                 </tr>
                                 <tr>
@@ -419,17 +426,10 @@
                         <label class="form-label fw-semibold">Tanggal Bayar</label>
                         <input type="date" name="tanggal_bayar" class="form-control form-control-sm">
                     </div>
-                    <div class="col-md-6">
+                    <div class="col-12">
                         <label class="form-label fw-semibold">Nomor STS / NTPD</label>
                         <input type="text" name="nomor_sts_ntpd" class="form-control form-control-sm">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">Status Bayar</label>
-                        <select name="status_bayar" class="form-select form-select-sm" required>
-                            @foreach($statusBayarList as $k => $lbl)
-                                <option value="{{ $k }}">{{ $lbl }}</option>
-                            @endforeach
-                        </select>
+                        <div class="form-text">Status lunas &amp; realisasi RKUD ditetapkan otomatis setelah diverifikasi oleh Admin BPKAD.</div>
                     </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Bukti Setor (PDF/JPG/PNG, maks 5MB)</label>
@@ -456,7 +456,20 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body small">
-                <div class="alert alert-info py-2 mb-3">{{ $pemanfaatan->bentuk_pemanfaatan->aturanSingkat() }}</div>
+                <div class="alert alert-info py-2 mb-3">
+                    {{ $pemanfaatan->bentuk_pemanfaatan->aturanSingkat() }}
+                    @if($pemanfaatan->batasPengajuanPerpanjangan())
+                        <div class="fw-bold mt-1">Batas akhir pengajuan perpanjangan (2 bulan sebelum berakhir): {{ $pemanfaatan->batasPengajuanPerpanjangan()->format('d/m/Y') }}</div>
+                    @endif
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fw-semibold">Tanggal Permohonan Perpanjangan <span class="text-danger">*</span></label>
+                    <input type="date" name="tanggal_permohonan_perpanjangan" class="form-control form-control-sm" value="{{ now()->format('Y-m-d') }}" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label fw-semibold">Pertimbangan / Alasan Perpanjangan <span class="text-danger">*</span></label>
+                    <textarea name="alasan_perpanjangan" rows="2" class="form-control form-control-sm" required placeholder="Dasar pertimbangan perpanjangan sesuai Permendagri 7/2024..."></textarea>
+                </div>
                 <div class="mb-2">
                     <label class="form-label fw-semibold">Nomor Perjanjian Baru <span class="text-danger">*</span></label>
                     <input type="text" name="nomor_perjanjian" class="form-control form-control-sm" required>
@@ -518,6 +531,31 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button>
                 <button type="submit" class="btn btn-sm btn-danger">Akhiri Pemanfaatan</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+@if($isAdmin && $pemanfaatan->status !== \App\Enums\Pemanfaatan\StatusPemanfaatan::DIBATALKAN)
+<!-- Modal Batalkan Kontrak (P1-05) -->
+<div class="modal fade" id="modalCancelKontrak" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="POST" action="{{ route('pemanfaatan.cancel', $pemanfaatan) }}" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold text-danger">Batalkan Kontrak Pemanfaatan BMD</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <p class="text-muted">Pembatalan akan mengubah status menjadi <strong>Dibatalkan</strong> sambil tetap menjaga histori audit dan bukti setoran RKUD.</p>
+                <div class="mb-2">
+                    <label class="form-label fw-semibold">Alasan Pembatalan <span class="text-danger">*</span></label>
+                    <textarea name="cancel_reason" rows="3" class="form-control form-control-sm" required placeholder="Jelaskan alasan pembatalan kontrak..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                <button type="submit" class="btn btn-sm btn-danger">Konfirmasi Pembatalan</button>
             </div>
         </form>
     </div>

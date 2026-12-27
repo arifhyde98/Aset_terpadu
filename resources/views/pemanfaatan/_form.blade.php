@@ -311,6 +311,18 @@
     </div>
 </div>
 
+@if($isEdit && $pemanfaatan->status === \App\Enums\Pemanfaatan\StatusPemanfaatan::AKTIF)
+<div class="card border-warning shadow-sm mb-3">
+    <div class="card-body">
+        <label class="form-label small fw-bold text-warning-emphasis">
+            <i class="bi bi-shield-exclamation me-1"></i> Alasan Koreksi Kontrak Aktif <span class="text-danger">*</span>
+        </label>
+        <textarea name="alasan_koreksi" rows="2" class="form-control form-control-sm" required
+                  placeholder="Jelaskan alasan koreksi administratif pada kontrak aktif ini (tercatat di riwayat audit)...">{{ old('alasan_koreksi') }}</textarea>
+    </div>
+</div>
+@endif
+
 <div class="d-flex justify-content-end gap-2">
     <a href="{{ route('pemanfaatan.index') }}" class="btn btn-outline-secondary">Batal</a>
     <button type="submit" class="btn btn-primary btn-premium-glow">

@@ -373,3 +373,16 @@ Gunakan BpkbFileService untuk pratinjau dan penyalinan terverifikasi. Jalankan a
 Gunakan BpkbArchiveService untuk keluar, pulih dan hapus permanen. Pertahankan induk berstatus Dihapus dan gunakan active() pada katalog. Riwayat peminjaman fisik dipertahankan. Lihat [siklus BPKB](docs/elabel/bpkb-lifecycle.md).
 
 Jika ID katalog dipakai kembali, periksa identitas dan kronologi arsip Penjualan sesuai aturan di BpkbArchiveService. Pemulihan penjualan lama yang memenuhi syarat memakai ID baru. Uji kedua urutan pemulihan dengan ElabelBpkbReusedIdTest.
+
+## Modul Pemanfaatan BMD (Permendagri 19/2016 jo. 7/2024)
+
+- **Implementasi & Penguatan Audit (27 Desember 2026):** Modul terisolasi pada `routes/pemanfaatan.php`, `app/Http/Controllers/Pemanfaatan/`, `app/Models/Pemanfaatan/`, `app/Services/Pemanfaatan/`, dan `resources/views/pemanfaatan/` dengan 7 tabel aditif (`pemanfaatan_mitra`, `pemanfaatan_bmd`, `pemanfaatan_objek`, `pemanfaatan_tahapan`, `pemanfaatan_pembayaran`, `pemanfaatan_dokumen`, `pemanfaatan_sequences`) tanpa mengubah tabel modul lain.
+- **Penutupan Temuan Audit P1-01 s/d P1-07 & P2-01/02:**
+  - Isolasi penuh OPD & KPB (termasuk `sub_opd_id` pada `Bangunan` dan kepemilikan aset master saat simpan/edit/lookup).
+  - Kunci mutasi OPD/KPB setelah usulan diproses/disetujui/aktif; koreksi kontrak aktif oleh Admin/Superadmin wajib `alasan_koreksi` berjejak audit.
+  - Validasi ketat objek & bukti kontrak aktif serta syarat Tanah KIB A untuk BGS/BSG saat tambah maupun edit.
+  - Realisasi RKUD hanya menghitung setoran terverifikasi (`verified_at IS NOT NULL`) & tidak dibatalkan (`cancelled_at IS NULL`) berbasis tanggal penerimaan kas (`COALESCE(tanggal_bayar, verified_at)`).
+  - Larangan hapus permanen pembayaran terverifikasi maupun hapus lunak kontrak berhistori — digantikan mekanisme pembatalan ber-alasan (`cancel_reason`, `cancelled_by`, `cancelled_at`).
+  - Penyesuaian Pasal 155 Permendagri No. 7 Tahun 2024: Pinjam Pakai maks. 5 tahun kalender eksak, dapat diperpanjang lanjutan dengan pertimbangan, dan tenggat pengajuan maks. 2 bulan sebelum berakhir.
+  - Penguncian baris (`lockForUpdate`) untuk mencegah irisan periode objek aset (termasuk konflik `kendaraan_pinjam_pakai` E-RANDIS), mempertahankan kontrak induk `aktif` saat penerus efektif di masa depan (`disetujui`), alokasi nomor atomik (`pemanfaatan_sequences`), serta endpoint `/pemanfaatan/lookup-aset`.
+- **Verifikasi:** `PemanfaatanBmdTest` + `PriorityOneRbacTest` lulus `10/10` tes (`105` asersi).

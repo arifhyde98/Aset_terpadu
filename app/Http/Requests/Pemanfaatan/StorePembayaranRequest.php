@@ -25,7 +25,7 @@ class StorePembayaranRequest extends FormRequest
             'tanggal_bayar' => ['nullable', 'date'],
             'nominal_terbayar' => ['nullable', 'numeric', 'min:0'],
             'nomor_sts_ntpd' => ['nullable', 'string', 'max:150'],
-            'status_bayar' => ['required', 'string', Rule::in(array_keys(PemanfaatanPembayaran::STATUS_BAYAR))],
+            // P1-04: Status bayar tidak lagi dipercayakan ke input klien; dihitung otomatis & hanya lunas setelah verifikasi
             'file_bukti' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
             'keterangan' => ['nullable', 'string'],
         ];

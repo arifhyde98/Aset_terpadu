@@ -6,8 +6,10 @@ use App\Enums\Pemanfaatan\BentukPemanfaatan;
 use App\Enums\Pemanfaatan\StatusPemanfaatan;
 use App\Enums\Pemanfaatan\StatusPenguasaan;
 use App\Enums\UserRole;
+use App\Models\SubOpd;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -50,7 +52,7 @@ class StorePemanfaatanRequest extends FormRequest
     {
         return [
             'opd_id' => ['required', 'integer', 'exists:opds,id'],
-            'sub_opd_id' => ['nullable', 'integer', 'exists:sub_opds,id'],
+            'sub_opd_id' => ['nullable', 'integer'],
             'status_penguasaan' => ['required', Rule::enum(StatusPenguasaan::class)],
             'bentuk_pemanfaatan' => ['required', Rule::enum(BentukPemanfaatan::class)],
             'mitra_id' => ['required', 'integer', 'exists:pemanfaatan_mitra,id'],
@@ -100,36 +102,89 @@ class StorePemanfaatanRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $v) {
+            // P1-01: Pastikan sub_opd_id milik opd_id induk
+            if ($this->filled('sub_opd_id') && Schema::hasTable('sub_opds')) {
+                $validSub = SubOpd::where('id', $this->integer('sub_opd_id'))
+                    ->where('opd_id', $this->integer('opd_id'))
+                    ->exists();
+                if (!$validSub) {
+                    $v->errors()->add('sub_opd_id', 'Sub-OPD yang dipilih tidak termasuk dalam OPD induk yang dipilih.');
+                }
+            }
+
+            // P1-03: Pastikan setiap baris objek memiliki aset master atau nama objek yang tidak kosong
+            $objeks = collect($this->input('objek', []));
+            $validObjekCount = 0;
+            foreach ($objeks as $idx => $obj) {
+                $jenis = $obj['jenis_aset'] ?? 'lainnya';
+                $hasMasterId = ($jenis === 'tanah' && !empty($obj['aset_tanah_id']))
+                    || ($jenis === 'bangunan' && !empty($obj['aset_bangunan_id']))
+                    || ($jenis === 'kendaraan' && !empty($obj['vehicle_id']));
+                $hasManualName = trim((string) ($obj['nama_objek_snapshot'] ?? '')) !== '';
+
+                if (!$hasMasterId && !$hasManualName) {
+                    $v->errors()->add("objek.{$idx}.nama_objek_snapshot", 'Setiap baris objek wajib memilih aset master atau mengisi nama objek.');
+                } else {
+                    $validObjekCount++;
+                }
+            }
+
+            if ($validObjekCount === 0) {
+                $v->errors()->add('objek', 'Minimal satu objek aset BMD yang valid wajib diisi.');
+            }
+
             $bentukVal = $this->input('bentuk_pemanfaatan');
             if (!$bentukVal || !BentukPemanfaatan::tryFrom($bentukVal)) {
                 return;
             }
 
             $bentuk = BentukPemanfaatan::from($bentukVal);
+            $statusVal = $this->input('status');
 
-            // Validasi batas jangka waktu sesuai Permendagri 19/2016 jo. 7/2024
+            // P1-03: Syarat kelengkapan bukti untuk status disetujui / aktif
+            if (in_array($statusVal, [StatusPemanfaatan::DISETUJUI->value, StatusPemanfaatan::AKTIF->value], true)) {
+                if (!$this->filled('tanggal_mulai')) {
+                    $v->errors()->add('tanggal_mulai', 'Tanggal mulai wajib diisi untuk status Disetujui/Aktif.');
+                }
+                if (!$this->filled('tanggal_selesai')) {
+                    $v->errors()->add('tanggal_selesai', 'Tanggal selesai wajib diisi untuk status Disetujui/Aktif.');
+                }
+            }
+
+            if ($statusVal === StatusPemanfaatan::AKTIF->value) {
+                if (!$this->filled('nomor_perjanjian')) {
+                    $v->errors()->add('nomor_perjanjian', 'Nomor perjanjian wajib diisi untuk mengaktifkan kontrak Pemanfaatan BMD.');
+                }
+                if (!$this->filled('tanggal_perjanjian')) {
+                    $v->errors()->add('tanggal_perjanjian', 'Tanggal perjanjian wajib diisi untuk mengaktifkan kontrak Pemanfaatan BMD.');
+                }
+            }
+
+            // P1-06: Cek batas durasi kalender eksak (tanpa pembulatan bulan)
             if ($this->filled('tanggal_mulai') && $this->filled('tanggal_selesai')) {
                 $mulai = Carbon::parse($this->input('tanggal_mulai'));
                 $selesai = Carbon::parse($this->input('tanggal_selesai'));
-                $bulan = max(1, (int) round($mulai->diffInMonths($selesai, false)));
-                $maxBulan = $bentuk->maxTahunAbsolut() * 12;
+                $maxTahun = $bentuk->maxTahunAbsolut();
+                $batasMaks = $mulai->copy()->addYearsNoOverflow($maxTahun);
 
-                if ($bulan > $maxBulan) {
+                if ($selesai->gt($batasMaks)) {
                     $v->errors()->add(
                         'tanggal_selesai',
-                        "Jangka waktu untuk {$bentuk->label()} maksimal {$bentuk->maxTahunAbsolut()} tahun ({$maxBulan} bulan) sesuai Permendagri 19/2016 jo. 7/2024."
+                        "Jangka waktu untuk {$bentuk->label()} maksimal {$maxTahun} tahun kalender (maksimal {$batasMaks->format('d/m/Y')}) sesuai Permendagri 19/2016 jo. 7/2024."
                     );
                 }
             }
 
-            // Validasi BGS/BSG harus menyertakan objek Tanah (KIB A)
+            // P1-03: BGS/BSG wajib menyertakan minimal 1 objek Tanah (KIB A) yang valid
             if (in_array($bentuk, [BentukPemanfaatan::BGS, BentukPemanfaatan::BSG], true)) {
-                $objeks = collect($this->input('objek', []));
-                $hasTanah = $objeks->contains(fn ($o) => ($o['jenis_aset'] ?? null) === 'tanah');
-                if (!$hasTanah) {
+                $hasValidTanah = $objeks->contains(function ($o) {
+                    return ($o['jenis_aset'] ?? null) === 'tanah'
+                        && (!empty($o['aset_tanah_id']) || trim((string) ($o['nama_objek_snapshot'] ?? '')) !== '');
+                });
+                if (!$hasValidTanah) {
                     $v->errors()->add(
                         'objek',
-                        "Sesuai Permendagri 19/2016 jo. 7/2024, pemanfaatan bentuk {$bentuk->shortLabel()} wajib menyertakan objek Tanah (KIB A)."
+                        "Sesuai Permendagri 19/2016 jo. 7/2024, pemanfaatan bentuk {$bentuk->shortLabel()} wajib menyertakan objek Tanah (KIB A) yang valid."
                     );
                 }
             }

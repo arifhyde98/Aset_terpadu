@@ -63,6 +63,8 @@ class PemanfaatanBmd extends Model
         'jangka_waktu_bulan',
         'perpanjangan_ke',
         'parent_id',
+        'tanggal_permohonan_perpanjangan',
+        'alasan_perpanjangan',
         'nilai_sewa_atau_kontribusi',
         'pola_pembayaran',
         'persentase_bagi_hasil',
@@ -71,6 +73,10 @@ class PemanfaatanBmd extends Model
         'nomor_bast_kembali',
         'tanggal_bast_kembali',
         'catatan_pengakhiran',
+        'alasan_koreksi',
+        'cancelled_at',
+        'cancelled_by',
+        'cancel_reason',
         'keterangan',
         'created_by',
         'updated_by',
@@ -87,6 +93,8 @@ class PemanfaatanBmd extends Model
         'tanggal_mulai' => 'date',
         'tanggal_selesai' => 'date',
         'tanggal_bast_kembali' => 'date',
+        'tanggal_permohonan_perpanjangan' => 'date',
+        'cancelled_at' => 'datetime',
         'nilai_wajar_penilaian' => 'decimal:2',
         'nilai_sewa_atau_kontribusi' => 'decimal:2',
         'persentase_bagi_hasil' => 'decimal:2',
@@ -187,12 +195,42 @@ class PemanfaatanBmd extends Model
             && $this->sisa_hari <= $days;
     }
 
-    /**
-     * Cek apakah perjanjian boleh diperpanjang sesuai Permendagri 19/2016 jo. 7/2024.
-     */
-    public function dapatDiperpanjang(): bool
+    public function canceller(): BelongsTo
     {
-        if (!in_array($this->status, [StatusPemanfaatan::AKTIF, StatusPemanfaatan::BERAKHIR], true)) {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    /**
+     * Apakah usulan masih boleh diubah langsung oleh operator OPD/KPB (P1-02).
+     */
+    public function isEditableByTenant(): bool
+    {
+        return in_array($this->status, [StatusPemanfaatan::DRAFT, StatusPemanfaatan::DIUSULKAN], true);
+    }
+
+    /**
+     * Batas tanggal terakhir pengajuan perpanjangan (Pasal 155 Permendagri 7/2024).
+     */
+    public function batasPengajuanPerpanjangan(): ?Carbon
+    {
+        if (!$this->tanggal_selesai) {
+            return null;
+        }
+
+        $bulan = $this->bentuk_pemanfaatan?->tenggatPerpanjanganBulan() ?? 0;
+        if ($bulan <= 0) {
+            return null;
+        }
+
+        return $this->tanggal_selesai->copy()->subMonthsNoOverflow($bulan);
+    }
+
+    /**
+     * Cek apakah perjanjian boleh diperpanjang sesuai Permendagri 19/2016 jo. 7/2024 Pasal 155.
+     */
+    public function dapatDiperpanjang(?Carbon $tanggalPermohonan = null): bool
+    {
+        if (!in_array($this->status, [StatusPemanfaatan::AKTIF], true)) {
             return false;
         }
 
@@ -202,7 +240,14 @@ class PemanfaatanBmd extends Model
         }
 
         if ($maxExt !== null && $this->perpanjangan_ke >= $maxExt) {
-            return false; // Pinjam Pakai maksimal 1 kali perpanjangan
+            return false;
+        }
+
+        if ($tanggalPermohonan !== null) {
+            $batas = $this->batasPengajuanPerpanjangan();
+            if ($batas !== null && $tanggalPermohonan->gt($batas)) {
+                return false;
+            }
         }
 
         return true;

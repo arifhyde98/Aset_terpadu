@@ -24,9 +24,11 @@ class PemanfaatanPembayaran extends Model
 
     public const STATUS_BAYAR = [
         'belum_bayar' => 'Belum Disetor',
+        'menunggu_verifikasi' => 'Menunggu Verifikasi RKUD',
         'sebagian' => 'Disetor Sebagian',
-        'lunas' => 'Lunas (Masuk RKUD)',
+        'lunas' => 'Lunas (Terverifikasi RKUD)',
         'terlambat' => 'Menunggak / Terlambat',
+        'dibatalkan' => 'Dibatalkan',
     ];
 
     protected $fillable = [
@@ -43,6 +45,9 @@ class PemanfaatanPembayaran extends Model
         'file_bukti_path',
         'verified_by',
         'verified_at',
+        'cancelled_at',
+        'cancelled_by',
+        'cancel_reason',
         'keterangan',
         'created_by',
     ];
@@ -54,6 +59,7 @@ class PemanfaatanPembayaran extends Model
         'nominal_tagihan' => 'decimal:2',
         'nominal_terbayar' => 'decimal:2',
         'verified_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     public function pemanfaatan(): BelongsTo
@@ -81,12 +87,39 @@ class PemanfaatanPembayaran extends Model
         return self::STATUS_BAYAR[$this->status_bayar] ?? ucfirst((string) $this->status_bayar);
     }
 
+    public function canceller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->whereNull('cancelled_at');
+    }
+
+    public function scopeVerified($query)
+    {
+        return $query->whereNotNull('verified_at')->whereNull('cancelled_at');
+    }
+
+    public function isVerified(): bool
+    {
+        return $this->verified_at !== null && $this->cancelled_at === null;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null;
+    }
+
     public function getStatusBadgeColorAttribute(): string
     {
         return match ($this->status_bayar) {
             'lunas' => 'success',
+            'menunggu_verifikasi' => 'info',
             'sebagian' => 'warning',
             'terlambat' => 'danger',
+            'dibatalkan' => 'secondary',
             default => 'secondary',
         };
     }

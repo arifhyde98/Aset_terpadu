@@ -6,8 +6,11 @@ use App\Enums\Pemanfaatan\BentukPemanfaatan;
 use App\Enums\Pemanfaatan\StatusPemanfaatan;
 use App\Enums\Pemanfaatan\StatusPenguasaan;
 use App\Enums\UserRole;
+use App\Models\Pemanfaatan\PemanfaatanBmd;
+use App\Models\SubOpd;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -15,21 +18,40 @@ class UpdatePemanfaatanRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return auth()->check();
+        $user = auth()->user();
+        if (!$user) {
+            return false;
+        }
+
+        /** @var PemanfaatanBmd|null $pemanfaatan */
+        $pemanfaatan = $this->route('pemanfaatan');
+
+        // P1-02: OPD/KPB hanya boleh mengubah usulan pada tahap awal (draft / diusulkan)
+        if ($pemanfaatan && in_array($user->role, [UserRole::OPD, UserRole::KPB], true)) {
+            return $pemanfaatan->isEditableByTenant();
+        }
+
+        return true;
     }
 
     protected function prepareForValidation(): void
     {
         $user = auth()->user();
+        /** @var PemanfaatanBmd|null $pemanfaatan */
+        $pemanfaatan = $this->route('pemanfaatan');
 
         if ($user && $user->role === UserRole::OPD) {
             $this->merge([
                 'opd_id' => $user->opd_id,
+                'status' => $pemanfaatan?->status?->value ?? StatusPemanfaatan::DIUSULKAN->value,
+                'status_penguasaan' => StatusPenguasaan::PENGGUNA_BARANG->value,
             ]);
         } elseif ($user && $user->role === UserRole::KPB) {
             $this->merge([
                 'opd_id' => $user->opd_id,
                 'sub_opd_id' => $user->sub_opd_id,
+                'status' => $pemanfaatan?->status?->value ?? StatusPemanfaatan::DIUSULKAN->value,
+                'status_penguasaan' => StatusPenguasaan::PENGGUNA_BARANG->value,
             ]);
         }
 
@@ -46,7 +68,7 @@ class UpdatePemanfaatanRequest extends FormRequest
     {
         return [
             'opd_id' => ['required', 'integer', 'exists:opds,id'],
-            'sub_opd_id' => ['nullable', 'integer', 'exists:sub_opds,id'],
+            'sub_opd_id' => ['nullable', 'integer'],
             'status_penguasaan' => ['required', Rule::enum(StatusPenguasaan::class)],
             'bentuk_pemanfaatan' => ['required', Rule::enum(BentukPemanfaatan::class)],
             'mitra_id' => ['required', 'integer', 'exists:pemanfaatan_mitra,id'],
@@ -77,6 +99,7 @@ class UpdatePemanfaatanRequest extends FormRequest
             'porsi_hasil_bangunan' => ['nullable', 'string', 'max:150'],
 
             'status' => ['required', Rule::enum(StatusPemanfaatan::class)],
+            'alasan_koreksi' => ['nullable', 'string', 'min:5', 'max:500'],
             'keterangan' => ['nullable', 'string'],
 
             'objek' => ['sometimes', 'array', 'min:1'],
@@ -96,23 +119,99 @@ class UpdatePemanfaatanRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $v) {
+            /** @var PemanfaatanBmd|null $pemanfaatan */
+            $pemanfaatan = $this->route('pemanfaatan');
+
+            // P1-02: Koreksi kontrak aktif oleh Admin/Superadmin wajib menyertakan alasan koreksi
+            if ($pemanfaatan && $pemanfaatan->status === StatusPemanfaatan::AKTIF && !$this->filled('alasan_koreksi')) {
+                $v->errors()->add('alasan_koreksi', 'Koreksi pada kontrak berstatus Aktif wajib menyertakan alasan koreksi untuk jejak audit.');
+            }
+
+            // P1-01: Pastikan sub_opd_id milik opd_id induk
+            if ($this->filled('sub_opd_id') && Schema::hasTable('sub_opds')) {
+                $validSub = SubOpd::where('id', $this->integer('sub_opd_id'))
+                    ->where('opd_id', $this->integer('opd_id'))
+                    ->exists();
+                if (!$validSub) {
+                    $v->errors()->add('sub_opd_id', 'Sub-OPD yang dipilih tidak termasuk dalam OPD induk yang dipilih.');
+                }
+            }
+
+            // P1-03: Validasi objek sebelum mengganti daftar eksisting
+            if ($this->has('objek')) {
+                $objeks = collect($this->input('objek', []));
+                $validCount = 0;
+                foreach ($objeks as $idx => $obj) {
+                    $jenis = $obj['jenis_aset'] ?? 'lainnya';
+                    $hasMasterId = ($jenis === 'tanah' && !empty($obj['aset_tanah_id']))
+                        || ($jenis === 'bangunan' && !empty($obj['aset_bangunan_id']))
+                        || ($jenis === 'kendaraan' && !empty($obj['vehicle_id']));
+                    $hasManualName = trim((string) ($obj['nama_objek_snapshot'] ?? '')) !== '';
+                    if (!$hasMasterId && !$hasManualName) {
+                        $v->errors()->add("objek.{$idx}.nama_objek_snapshot", 'Setiap baris objek wajib memilih aset master atau mengisi nama objek.');
+                    } else {
+                        $validCount++;
+                    }
+                }
+                if ($validCount === 0) {
+                    $v->errors()->add('objek', 'Minimal satu objek aset BMD yang valid wajib disertakan.');
+                }
+            } else {
+                $objeks = $pemanfaatan ? $pemanfaatan->objek->map(fn ($o) => $o->toArray()) : collect();
+            }
+
             $bentukVal = $this->input('bentuk_pemanfaatan');
             if (!$bentukVal || !BentukPemanfaatan::tryFrom($bentukVal)) {
                 return;
             }
 
             $bentuk = BentukPemanfaatan::from($bentukVal);
+            $statusVal = $this->input('status');
 
+            // P1-03: Syarat kelengkapan bukti untuk status disetujui / aktif
+            if (in_array($statusVal, [StatusPemanfaatan::DISETUJUI->value, StatusPemanfaatan::AKTIF->value], true)) {
+                if (!$this->filled('tanggal_mulai')) {
+                    $v->errors()->add('tanggal_mulai', 'Tanggal mulai wajib diisi untuk status Disetujui/Aktif.');
+                }
+                if (!$this->filled('tanggal_selesai')) {
+                    $v->errors()->add('tanggal_selesai', 'Tanggal selesai wajib diisi untuk status Disetujui/Aktif.');
+                }
+            }
+
+            if ($statusVal === StatusPemanfaatan::AKTIF->value) {
+                if (!$this->filled('nomor_perjanjian')) {
+                    $v->errors()->add('nomor_perjanjian', 'Nomor perjanjian wajib diisi untuk status Aktif.');
+                }
+                if (!$this->filled('tanggal_perjanjian')) {
+                    $v->errors()->add('tanggal_perjanjian', 'Tanggal perjanjian wajib diisi untuk status Aktif.');
+                }
+            }
+
+            // P1-03: Validasi ulang BGS/BSG wajib Tanah saat edit
+            if (in_array($bentuk, [BentukPemanfaatan::BGS, BentukPemanfaatan::BSG], true)) {
+                $hasValidTanah = $objeks->contains(function ($o) {
+                    return ($o['jenis_aset'] ?? null) === 'tanah'
+                        && (!empty($o['aset_tanah_id']) || trim((string) ($o['nama_objek_snapshot'] ?? '')) !== '');
+                });
+                if (!$hasValidTanah) {
+                    $v->errors()->add(
+                        'objek',
+                        "Sesuai Permendagri 19/2016 jo. 7/2024, pemanfaatan bentuk {$bentuk->shortLabel()} wajib menyertakan objek Tanah (KIB A) yang valid."
+                    );
+                }
+            }
+
+            // P1-06: Cek batas durasi kalender eksak
             if ($this->filled('tanggal_mulai') && $this->filled('tanggal_selesai')) {
                 $mulai = Carbon::parse($this->input('tanggal_mulai'));
                 $selesai = Carbon::parse($this->input('tanggal_selesai'));
-                $bulan = max(1, (int) round($mulai->diffInMonths($selesai, false)));
-                $maxBulan = $bentuk->maxTahunAbsolut() * 12;
+                $maxTahun = $bentuk->maxTahunAbsolut();
+                $batasMaks = $mulai->copy()->addYearsNoOverflow($maxTahun);
 
-                if ($bulan > $maxBulan) {
+                if ($selesai->gt($batasMaks)) {
                     $v->errors()->add(
                         'tanggal_selesai',
-                        "Jangka waktu untuk {$bentuk->label()} maksimal {$bentuk->maxTahunAbsolut()} tahun ({$maxBulan} bulan) sesuai Permendagri 19/2016 jo. 7/2024."
+                        "Jangka waktu untuk {$bentuk->label()} maksimal {$maxTahun} tahun kalender (maksimal {$batasMaks->format('d/m/Y')}) sesuai Permendagri 19/2016 jo. 7/2024."
                     );
                 }
             }

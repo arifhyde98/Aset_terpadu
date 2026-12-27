@@ -81,16 +81,21 @@
                                     @if($b->file_bukti_path)
                                         <a href="{{ route('pemanfaatan.pembayaran.bukti', $b) }}" target="_blank" class="btn btn-sm btn-outline-info"><i class="bi bi-file-earmark-pdf"></i></a>
                                     @endif
-                                    @if($isAdmin && !$b->verified_at)
+                                    @if($isAdmin && !$b->verified_at && !$b->cancelled_at)
                                         <form method="POST" action="{{ route('pemanfaatan.pembayaran.verify', $b) }}" class="d-inline">
                                             @csrf
-                                            <button class="btn btn-sm btn-outline-success" title="Verifikasi"><i class="bi bi-check-lg"></i></button>
+                                            <button class="btn btn-sm btn-outline-success" title="Verifikasi Masuk RKUD"><i class="bi bi-check-lg"></i></button>
+                                        </form>
+                                        <form method="POST" action="{{ route('pemanfaatan.pembayaran.destroy', $b) }}" class="d-inline" onsubmit="return confirm('Hapus draf tagihan belum terverifikasi ini?')">
+                                            @csrf @method('DELETE')
+                                            <button class="btn btn-sm btn-outline-danger" title="Hapus Draf"><i class="bi bi-trash"></i></button>
                                         </form>
                                     @endif
-                                    @if($isAdmin)
-                                        <form method="POST" action="{{ route('pemanfaatan.pembayaran.destroy', $b) }}" class="d-inline" onsubmit="return confirm('Hapus catatan setoran ini?')">
-                                            @csrf @method('DELETE')
-                                            <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                    @if($isAdmin && $b->verified_at && !$b->cancelled_at)
+                                        <form method="POST" action="{{ route('pemanfaatan.pembayaran.cancel', $b) }}" class="d-inline" onsubmit="const r = prompt('Masukkan alasan pembatalan setoran terverifikasi (min. 5 karakter):'); if(!r || r.trim().length < 5) return false; this.querySelector('input[name=cancel_reason]').value = r.trim(); return true;">
+                                            @csrf
+                                            <input type="hidden" name="cancel_reason" value="">
+                                            <button class="btn btn-sm btn-outline-secondary" title="Batalkan Setoran (Audit)"><i class="bi bi-x-octagon"></i></button>
                                         </form>
                                     @endif
                                 </td>
@@ -148,17 +153,10 @@
                         <label class="form-label fw-semibold">Nominal Terbayar (Rp)</label>
                         <input type="number" step="0.01" min="0" name="nominal_terbayar" class="form-control form-control-sm" value="0">
                     </div>
-                    <div class="col-6">
+                    <div class="col-12">
                         <label class="form-label fw-semibold">Nomor STS / NTPD</label>
                         <input type="text" name="nomor_sts_ntpd" class="form-control form-control-sm">
-                    </div>
-                    <div class="col-6">
-                        <label class="form-label fw-semibold">Status Bayar</label>
-                        <select name="status_bayar" class="form-select form-select-sm" required>
-                            @foreach($statusBayarList as $k => $lbl)
-                                <option value="{{ $k }}">{{ $lbl }}</option>
-                            @endforeach
-                        </select>
+                        <div class="form-text">Setoran baru akan berstatus Menunggu Verifikasi hingga disahkan oleh Admin BPKAD.</div>
                     </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Bukti Setor (PDF/JPG/PNG)</label>

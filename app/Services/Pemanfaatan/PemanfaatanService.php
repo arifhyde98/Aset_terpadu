@@ -7,6 +7,7 @@ use App\Enums\Pemanfaatan\StatusPemanfaatan;
 use App\Enums\UserRole;
 use App\Models\AsetTanah;
 use App\Models\Bangunan;
+use App\Models\KendaraanPinjamPakai;
 use App\Models\Pemanfaatan\PemanfaatanBmd;
 use App\Models\Pemanfaatan\PemanfaatanObjek;
 use App\Models\Pemanfaatan\PemanfaatanPembayaran;
@@ -18,45 +19,95 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Service inti pengelolaan Modul Pemanfaatan BMD.
- * Mengadopsi pola kanonikal AsetTanahService & SipatService.
+ * Telah diperkuat sesuai hasil audit P1-01 s/d P1-07 & P2-01 serta Pasal 155 Permendagri 7/2024.
  */
 class PemanfaatanService
 {
     /**
-     * Membuat kode pemanfaatan unik format PMF-{BENTUK}-{TAHUN}-{URUT}.
+     * Alokasi kode pemanfaatan atomik format PMF-{BENTUK}-{TAHUN}-{URUT} (P2-01).
      */
     public function generateKode(BentukPemanfaatan $bentuk): string
     {
         $tahun = now()->format('Y');
         $prefix = 'PMF-' . strtoupper($bentuk->value) . '-' . $tahun . '-';
 
+        if (Schema::hasTable('pemanfaatan_sequences')) {
+            return DB::transaction(function () use ($prefix) {
+                $row = DB::table('pemanfaatan_sequences')
+                    ->where('prefix', $prefix)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$row) {
+                    $existingMax = $this->findMaxSequenceNumber($prefix);
+                    $next = $existingMax + 1;
+                    DB::table('pemanfaatan_sequences')->insert([
+                        'prefix' => $prefix,
+                        'last_number' => $next,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                } else {
+                    $next = ((int) $row->last_number) + 1;
+                    DB::table('pemanfaatan_sequences')
+                        ->where('prefix', $prefix)
+                        ->update([
+                            'last_number' => $next,
+                            'updated_at' => now(),
+                        ]);
+                }
+
+                return $prefix . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+            });
+        }
+
+        $nextNumber = $this->findMaxSequenceNumber($prefix) + 1;
+
+        return $prefix . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
+    }
+
+    private function findMaxSequenceNumber(string $prefix): int
+    {
         $latest = PemanfaatanBmd::withoutGlobalScopes()
             ->withTrashed()
             ->where('kode_pemanfaatan', 'like', $prefix . '%')
             ->orderByDesc('id')
             ->value('kode_pemanfaatan');
 
-        $nextNumber = 1;
         if (is_string($latest) && preg_match('/(\d+)$/', $latest, $matches)) {
-            $nextNumber = ((int) $matches[1]) + 1;
+            return (int) $matches[1];
         }
 
-        return $prefix . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
+        return 0;
     }
 
     /**
      * Kueri kanonikal untuk daftar, monitoring, dan pelaporan Pemanfaatan BMD.
+     * P1-04: total_terbayar HANYA menghitung setoran terverifikasi & tidak dibatalkan;
+     * filter tahun mendukung pemisahan tahun arus kas (tanggal_bayar/verified_at) vs periode kewajiban.
      */
     public function buildQuery(Request $request): Builder
     {
+        $tahunArusKas = $request->filled('tahun_kas') ? $request->integer('tahun_kas') : null;
+
         $query = PemanfaatanBmd::query()
             ->with(['opd', 'subOpd', 'mitra', 'objek'])
-            ->withSum('pembayaran as total_tagihan', 'nominal_tagihan')
-            ->withSum('pembayaran as total_terbayar', 'nominal_terbayar');
+            ->withSum([
+                'pembayaran as total_tagihan' => fn (Builder $q) => $q->whereNull('cancelled_at'),
+            ], 'nominal_tagihan')
+            ->withSum([
+                'pembayaran as total_terbayar' => function (Builder $q) use ($tahunArusKas) {
+                    $q->whereNotNull('verified_at')->whereNull('cancelled_at');
+                    if ($tahunArusKas) {
+                        $q->whereRaw('YEAR(COALESCE(tanggal_bayar, verified_at)) = ?', [$tahunArusKas]);
+                    }
+                },
+            ], 'nominal_terbayar');
 
         if ($request->filled('opd_id')) {
             $query->where('opd_id', $request->integer('opd_id'));
@@ -79,7 +130,13 @@ class PemanfaatanService
             $query->where(function (Builder $q) use ($tahun) {
                 $q->whereYear('tanggal_mulai', $tahun)
                     ->orWhereYear('tanggal_perjanjian', $tahun)
-                    ->orWhereYear('created_at', $tahun);
+                    ->orWhereHas('pembayaran', function (Builder $pq) use ($tahun) {
+                        $pq->whereNull('cancelled_at')
+                            ->where(function (Builder $inner) use ($tahun) {
+                                $inner->where('periode_tahun', $tahun)
+                                    ->orWhereRaw('YEAR(COALESCE(tanggal_bayar, verified_at)) = ?', [$tahun]);
+                            });
+                    });
             });
         }
 
@@ -134,12 +191,49 @@ class PemanfaatanService
     }
 
     /**
-     * Simpan data Pemanfaatan BMD baru beserta objek dan tahapan awal secara transaksional.
+     * Cek kalender eksak jangka waktu (P1-06): menghindari pembulatan bulan.
+     */
+    public function assertCalendarDurationWithinLimit(BentukPemanfaatan $bentuk, Carbon $mulai, Carbon $selesai): void
+    {
+        if ($selesai->lt($mulai)) {
+            throw ValidationException::withMessages([
+                'tanggal_selesai' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+            ]);
+        }
+
+        $maxTahun = $bentuk->maxTahunAbsolut();
+        $batasMaks = $mulai->copy()->addYearsNoOverflow($maxTahun);
+
+        if ($selesai->gt($batasMaks)) {
+            throw ValidationException::withMessages([
+                'tanggal_selesai' => "Jangka waktu untuk {$bentuk->label()} maksimal {$maxTahun} tahun kalender (paling lambat {$batasMaks->format('d/m/Y')}) sesuai Permendagri 19/2016 jo. 7/2024.",
+            ]);
+        }
+    }
+
+    /**
+     * Simpan data Pemanfaatan BMD baru secara transaksional dengan validasi objek & anti-bentrok (P1-01, P1-03, P1-07).
      */
     public function createPemanfaatan(array $data, array $objekItems, User $user): PemanfaatanBmd
     {
         return DB::transaction(function () use ($data, $objekItems, $user) {
             $bentuk = BentukPemanfaatan::from($data['bentuk_pemanfaatan']);
+            $status = StatusPemanfaatan::from($data['status']);
+
+            // P1-01 & P1-03: Resolusi & validasi penuh seluruh objek SEBELUM menyimpan ke DB
+            $resolvedObjek = $this->resolveAndValidateObjek($objekItems, (int) $data['opd_id'], $data['sub_opd_id'] ?? null, $user);
+
+            if (!empty($data['tanggal_mulai']) && !empty($data['tanggal_selesai'])) {
+                $mulai = Carbon::parse($data['tanggal_mulai']);
+                $selesai = Carbon::parse($data['tanggal_selesai']);
+                $this->assertCalendarDurationWithinLimit($bentuk, $mulai, $selesai);
+                $data['jangka_waktu_bulan'] = max(1, (int) floor($mulai->diffInMonths($selesai)));
+
+                // P1-07: Cek bentrok objek jika status disetujui/aktif
+                if (in_array($status, [StatusPemanfaatan::AKTIF, StatusPemanfaatan::DISETUJUI], true)) {
+                    $this->assertNoObjectOverlap($resolvedObjek, $mulai, $selesai, null, null);
+                }
+            }
 
             $data['kode_pemanfaatan'] = $this->generateKode($bentuk);
             $data['created_by'] = $user->id;
@@ -151,15 +245,8 @@ class PemanfaatanService
                 $data['persentase_bagi_hasil'] = null;
             }
 
-            if (!empty($data['tanggal_mulai']) && !empty($data['tanggal_selesai'])) {
-                $mulai = Carbon::parse($data['tanggal_mulai']);
-                $selesai = Carbon::parse($data['tanggal_selesai']);
-                $data['jangka_waktu_bulan'] = max(1, (int) round($mulai->diffInMonths($selesai, false)));
-            }
-
             $pemanfaatan = PemanfaatanBmd::create($data);
-
-            $this->syncObjek($pemanfaatan, $objekItems);
+            $this->persistResolvedObjek($pemanfaatan, $resolvedObjek);
 
             PemanfaatanTahapan::create([
                 'pemanfaatan_id' => $pemanfaatan->id,
@@ -175,30 +262,72 @@ class PemanfaatanService
     }
 
     /**
-     * Perbarui data Pemanfaatan BMD dan objek terkait secara transaksional.
+     * Perbarui data Pemanfaatan BMD dengan proteksi tahap, validasi objek & anti-bentrok (P1-01, P1-02, P1-03, P1-07).
      */
     public function updatePemanfaatan(PemanfaatanBmd $pemanfaatan, array $data, ?array $objekItems, User $user): PemanfaatanBmd
     {
         return DB::transaction(function () use ($pemanfaatan, $data, $objekItems, $user) {
             $bentuk = BentukPemanfaatan::from($data['bentuk_pemanfaatan'] ?? $pemanfaatan->bentuk_pemanfaatan->value);
-            $data['updated_by'] = $user->id;
+            $statusBaru = StatusPemanfaatan::from($data['status'] ?? $pemanfaatan->status->value);
+            $wasActive = $pemanfaatan->status === StatusPemanfaatan::AKTIF;
 
+            // P1-01 & P1-03: Validasi penuh objek BARU sebelum menghapus objek lama
+            $resolvedObjek = $objekItems !== null
+                ? $this->resolveAndValidateObjek($objekItems, (int) $data['opd_id'], $data['sub_opd_id'] ?? null, $user)
+                : $pemanfaatan->objek->map(fn ($o) => $o->toArray())->all();
+
+            if (empty($resolvedObjek)) {
+                throw ValidationException::withMessages([
+                    'objek' => 'Minimal satu objek aset BMD yang valid wajib terdaftar.',
+                ]);
+            }
+
+            if (in_array($bentuk, [BentukPemanfaatan::BGS, BentukPemanfaatan::BSG], true)) {
+                $hasTanah = collect($resolvedObjek)->contains(fn ($o) => ($o['jenis_aset'] ?? null) === 'tanah');
+                if (!$hasTanah) {
+                    throw ValidationException::withMessages([
+                        'objek' => "Sesuai Permendagri 19/2016 jo. 7/2024, pemanfaatan bentuk {$bentuk->shortLabel()} wajib menyertakan objek Tanah (KIB A).",
+                    ]);
+                }
+            }
+
+            $mulaiStr = $data['tanggal_mulai'] ?? $pemanfaatan->tanggal_mulai?->toDateString();
+            $selesaiStr = $data['tanggal_selesai'] ?? $pemanfaatan->tanggal_selesai?->toDateString();
+
+            if (!empty($mulaiStr) && !empty($selesaiStr)) {
+                $mulai = Carbon::parse($mulaiStr);
+                $selesai = Carbon::parse($selesaiStr);
+                $this->assertCalendarDurationWithinLimit($bentuk, $mulai, $selesai);
+                $data['jangka_waktu_bulan'] = max(1, (int) floor($mulai->diffInMonths($selesai)));
+
+                if (in_array($statusBaru, [StatusPemanfaatan::AKTIF, StatusPemanfaatan::DISETUJUI], true)) {
+                    $this->assertNoObjectOverlap($resolvedObjek, $mulai, $selesai, $pemanfaatan->id, $pemanfaatan->parent_id);
+                }
+            }
+
+            $data['updated_by'] = $user->id;
             if (!$bentuk->hasImbalan()) {
                 $data['nilai_sewa_atau_kontribusi'] = 0;
                 $data['pola_pembayaran'] = 'tanpa_imbalan';
                 $data['persentase_bagi_hasil'] = null;
             }
 
-            if (!empty($data['tanggal_mulai']) && !empty($data['tanggal_selesai'])) {
-                $mulai = Carbon::parse($data['tanggal_mulai']);
-                $selesai = Carbon::parse($data['tanggal_selesai']);
-                $data['jangka_waktu_bulan'] = max(1, (int) round($mulai->diffInMonths($selesai, false)));
-            }
-
             $pemanfaatan->update($data);
 
             if ($objekItems !== null) {
-                $this->syncObjek($pemanfaatan, $objekItems);
+                $this->persistResolvedObjek($pemanfaatan, $resolvedObjek);
+            }
+
+            // P1-02: Catat histori koreksi berotorisasi jika kontrak aktif dikoreksi Admin/Superadmin
+            if ($wasActive && !empty($data['alasan_koreksi'])) {
+                PemanfaatanTahapan::create([
+                    'pemanfaatan_id' => $pemanfaatan->id,
+                    'tahap' => 'monitoring',
+                    'tanggal_tahap' => now()->toDateString(),
+                    'nomor_surat' => $pemanfaatan->nomor_perjanjian,
+                    'keterangan' => 'Koreksi berotorisasi kontrak aktif: ' . $data['alasan_koreksi'],
+                    'user_id' => $user->id,
+                ]);
             }
 
             return $pemanfaatan->fresh(['opd', 'subOpd', 'mitra', 'objek']);
@@ -206,13 +335,16 @@ class PemanfaatanService
     }
 
     /**
-     * Sinkronisasi daftar objek aset BMD pada perjanjian.
+     * Resolusi dan validasi ketat seluruh objek aset BMD sesuai isolasi OPD/KPB (P1-01 & P1-03).
+     *
+     * @return array<int, array<string, mixed>>
      */
-    public function syncObjek(PemanfaatanBmd $pemanfaatan, array $objekItems): void
+    public function resolveAndValidateObjek(array $objekItems, int $opdId, ?int $subOpdId, User $user): array
     {
-        $pemanfaatan->objek()->delete();
+        $resolved = [];
+        $isTenantUser = in_array($user->role, [UserRole::OPD, UserRole::KPB], true);
 
-        foreach ($objekItems as $item) {
+        foreach ($objekItems as $idx => $item) {
             $jenis = $item['jenis_aset'] ?? 'lainnya';
             $kodeSnapshot = $item['kode_aset_snapshot'] ?? null;
             $namaSnapshot = trim((string) ($item['nama_objek_snapshot'] ?? ''));
@@ -224,38 +356,68 @@ class PemanfaatanService
             $vehicleId = null;
 
             if ($jenis === 'tanah' && !empty($item['aset_tanah_id'])) {
-                $tanah = AsetTanah::withoutGlobalScopes()->find($item['aset_tanah_id']);
-                if ($tanah) {
-                    $asetTanahId = $tanah->id_aset;
-                    $kodeSnapshot = $kodeSnapshot ?: $tanah->kode_aset;
-                    $namaSnapshot = $namaSnapshot !== '' ? $namaSnapshot : ($tanah->nama_aset ?? 'Aset Tanah');
-                    $lokasiSnapshot = $lokasiSnapshot ?: $tanah->alamat;
-                    $luas = $luas ?: $tanah->luas;
+                $tanahQuery = AsetTanah::query();
+                if (!$isTenantUser) {
+                    $tanahQuery->withoutGlobalScopes();
                 }
+                $tanah = $tanahQuery->find($item['aset_tanah_id']);
+
+                if (!$tanah) {
+                    throw ValidationException::withMessages([
+                        "objek.{$idx}.aset_tanah_id" => 'Aset tanah yang dipilih tidak ditemukan atau berada di luar wewenang unit Anda.',
+                    ]);
+                }
+
+                $this->assertAssetBelongsToScope($tanah->opd_id, $tanah->sub_opd_id, $opdId, $subOpdId, $user, "objek.{$idx}.aset_tanah_id", 'Aset tanah');
+
+                $asetTanahId = $tanah->id_aset;
+                $kodeSnapshot = $kodeSnapshot ?: $tanah->kode_aset;
+                $namaSnapshot = $namaSnapshot !== '' ? $namaSnapshot : ($tanah->nama_aset ?? 'Aset Tanah');
+                $lokasiSnapshot = $lokasiSnapshot ?: $tanah->alamat;
+                $luas = ($luas !== null && $luas !== '') ? $luas : $tanah->luas;
             } elseif ($jenis === 'bangunan' && !empty($item['aset_bangunan_id'])) {
                 $bangunan = Bangunan::find($item['aset_bangunan_id']);
-                if ($bangunan) {
-                    $asetBangunanId = $bangunan->id;
-                    $kodeSnapshot = $kodeSnapshot ?: ($bangunan->kode_bangunan ?? $bangunan->kode_barang);
-                    $namaSnapshot = $namaSnapshot !== '' ? $namaSnapshot : ($bangunan->nama_bangunan ?? 'Gedung & Bangunan');
-                    $lokasiSnapshot = $lokasiSnapshot ?: $bangunan->alamat;
-                    $luas = $luas ?: $bangunan->luas_lantai;
+
+                if (!$bangunan) {
+                    throw ValidationException::withMessages([
+                        "objek.{$idx}.aset_bangunan_id" => 'Aset bangunan yang dipilih tidak ditemukan.',
+                    ]);
                 }
+
+                $this->assertAssetBelongsToScope($bangunan->opd_id, $bangunan->sub_opd_id, $opdId, $subOpdId, $user, "objek.{$idx}.aset_bangunan_id", 'Aset bangunan');
+
+                $asetBangunanId = $bangunan->id;
+                $kodeSnapshot = $kodeSnapshot ?: ($bangunan->kode_bangunan ?? $bangunan->kode_barang);
+                $namaSnapshot = $namaSnapshot !== '' ? $namaSnapshot : ($bangunan->nama_bangunan ?? 'Gedung & Bangunan');
+                $lokasiSnapshot = $lokasiSnapshot ?: $bangunan->alamat;
+                $luas = ($luas !== null && $luas !== '') ? $luas : $bangunan->luas_lantai;
             } elseif ($jenis === 'kendaraan' && !empty($item['vehicle_id'])) {
-                $vehicle = Vehicle::withoutGlobalScopes()->find($item['vehicle_id']);
-                if ($vehicle) {
-                    $vehicleId = $vehicle->id;
-                    $kodeSnapshot = $kodeSnapshot ?: ($vehicle->no_polisi ?? $vehicle->nomor_register);
-                    $namaSnapshot = $namaSnapshot !== '' ? $namaSnapshot : trim(($vehicle->merk ?? '') . ' ' . ($vehicle->tipe ?? '') . ' (' . ($vehicle->no_polisi ?? '-') . ')');
+                $vehicleQuery = Vehicle::query();
+                if (!$isTenantUser) {
+                    $vehicleQuery->withoutGlobalScopes();
                 }
+                $vehicle = $vehicleQuery->find($item['vehicle_id']);
+
+                if (!$vehicle) {
+                    throw ValidationException::withMessages([
+                        "objek.{$idx}.vehicle_id" => 'Kendaraan dinas yang dipilih tidak ditemukan atau berada di luar wewenang unit Anda.',
+                    ]);
+                }
+
+                $this->assertAssetBelongsToScope($vehicle->opd_id, $vehicle->sub_opd_id, $opdId, $subOpdId, $user, "objek.{$idx}.vehicle_id", 'Kendaraan dinas');
+
+                $vehicleId = $vehicle->id;
+                $kodeSnapshot = $kodeSnapshot ?: ($vehicle->no_polisi ?? $vehicle->nomor_register);
+                $namaSnapshot = $namaSnapshot !== '' ? $namaSnapshot : trim(($vehicle->merk ?? '') . ' ' . ($vehicle->tipe ?? '') . ' (' . ($vehicle->no_polisi ?? '-') . ')');
             }
 
             if ($namaSnapshot === '') {
-                continue;
+                throw ValidationException::withMessages([
+                    "objek.{$idx}.nama_objek_snapshot" => 'Setiap baris objek wajib memilih aset dari master atau mengisi nama objek secara jelas.',
+                ]);
             }
 
-            PemanfaatanObjek::create([
-                'pemanfaatan_id' => $pemanfaatan->id,
+            $resolved[] = [
                 'jenis_aset' => $jenis,
                 'aset_tanah_id' => $asetTanahId,
                 'aset_bangunan_id' => $asetBangunanId,
@@ -264,78 +426,229 @@ class PemanfaatanService
                 'nama_objek_snapshot' => $namaSnapshot,
                 'lokasi_snapshot' => $lokasiSnapshot,
                 'lingkup_pemanfaatan' => $item['lingkup_pemanfaatan'] ?? 'seluruhnya',
-                'luas_dimanfaatkan_m2' => $luas !== '' ? $luas : null,
+                'luas_dimanfaatkan_m2' => ($luas !== '' && $luas !== null) ? $luas : null,
                 'keterangan_objek' => $item['keterangan_objek'] ?? null,
+            ];
+        }
+
+        if (empty($resolved)) {
+            throw ValidationException::withMessages([
+                'objek' => 'Minimal satu objek aset BMD yang valid wajib disertakan.',
             ]);
+        }
+
+        return $resolved;
+    }
+
+    private function assertAssetBelongsToScope(?int $assetOpdId, ?int $assetSubOpdId, int $targetOpdId, ?int $targetSubOpdId, User $user, string $field, string $label): void
+    {
+        if ($user->role === UserRole::OPD) {
+            if ((int) $assetOpdId !== (int) $user->opd_id) {
+                throw ValidationException::withMessages([
+                    $field => "{$label} yang dipilih bukan milik OPD Anda.",
+                ]);
+            }
+        } elseif ($user->role === UserRole::KPB) {
+            if ((int) $assetOpdId !== (int) $user->opd_id || (int) $assetSubOpdId !== (int) $user->sub_opd_id) {
+                throw ValidationException::withMessages([
+                    $field => "{$label} yang dipilih bukan milik Sub-OPD/KPB Anda.",
+                ]);
+            }
+        } else {
+            // Untuk Admin/Superadmin: pastikan aset tetap selaras dengan OPD perjanjian (jika aset memiliki opd_id)
+            if ($assetOpdId !== null && (int) $assetOpdId !== $targetOpdId) {
+                throw ValidationException::withMessages([
+                    $field => "{$label} yang dipilih terdaftar pada OPD berbeda dari OPD perjanjian.",
+                ]);
+            }
+            if ($targetSubOpdId !== null && $assetSubOpdId !== null && (int) $assetSubOpdId !== $targetSubOpdId) {
+                throw ValidationException::withMessages([
+                    $field => "{$label} yang dipilih terdaftar pada Sub-OPD berbeda dari Sub-OPD perjanjian.",
+                ]);
+            }
+        }
+    }
+
+    private function persistResolvedObjek(PemanfaatanBmd $pemanfaatan, array $resolvedObjek): void
+    {
+        $pemanfaatan->objek()->delete();
+
+        foreach ($resolvedObjek as $row) {
+            $row['pemanfaatan_id'] = $pemanfaatan->id;
+            PemanfaatanObjek::create($row);
         }
     }
 
     /**
-     * Perpanjang perjanjian sesuai batasan Permendagri 19/2016 jo. 7/2024.
+     * P1-07: Penguncian baris & pengecekan irisan periode objek aset (serta konflik Pinjam Pakai E-RANDIS).
+     */
+    public function assertNoObjectOverlap(array $resolvedObjek, Carbon $mulai, Carbon $selesai, ?int $ignorePemanfaatanId, ?int $ignoreParentId): void
+    {
+        foreach ($resolvedObjek as $obj) {
+            $lingkup = $obj['lingkup_pemanfaatan'] ?? 'seluruhnya';
+
+            // 1. Cek konflik pada tabel pemanfaatan_objek + pemanfaatan_bmd aktif/disetujui
+            $col = match ($obj['jenis_aset'] ?? 'lainnya') {
+                'tanah' => !empty($obj['aset_tanah_id']) ? ['aset_tanah_id', $obj['aset_tanah_id']] : null,
+                'bangunan' => !empty($obj['aset_bangunan_id']) ? ['aset_bangunan_id', $obj['aset_bangunan_id']] : null,
+                'kendaraan' => !empty($obj['vehicle_id']) ? ['vehicle_id', $obj['vehicle_id']] : null,
+                default => null,
+            };
+
+            if ($col !== null) {
+                [$column, $assetId] = $col;
+
+                $conflicts = PemanfaatanBmd::withoutGlobalScopes()
+                    ->whereNull('cancelled_at')
+                    ->whereIn('status', [StatusPemanfaatan::AKTIF->value, StatusPemanfaatan::DISETUJUI->value])
+                    ->when($ignorePemanfaatanId, fn (Builder $q) => $q->where('id', '!=', $ignorePemanfaatanId))
+                    ->when($ignoreParentId, fn (Builder $q) => $q->where('id', '!=', $ignoreParentId))
+                    ->whereNotNull('tanggal_mulai')
+                    ->whereNotNull('tanggal_selesai')
+                    ->whereDate('tanggal_mulai', '<=', $selesai->toDateString())
+                    ->whereDate('tanggal_selesai', '>=', $mulai->toDateString())
+                    ->whereHas('objek', function (Builder $oq) use ($column, $assetId, $lingkup) {
+                        $oq->where($column, $assetId);
+                        if ($lingkup === 'sebagian') {
+                            // Jika keduanya sebagian, diperbolehkan secara parsial; bentrok jika salah satu 'seluruhnya'
+                            $oq->where('lingkup_pemanfaatan', 'seluruhnya');
+                        }
+                    })
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($conflicts->isNotEmpty()) {
+                    $codes = $conflicts->pluck('kode_pemanfaatan')->implode(', ');
+                    throw ValidationException::withMessages([
+                        'objek' => "Objek [{$obj['nama_objek_snapshot']}] masih terikat pada perjanjian aktif/disetujui ({$codes}) pada rentang tanggal yang beririsan.",
+                    ]);
+                }
+
+                // 2. Jika objek adalah kendaraan, cek konflik dengan Pinjam Pakai Kendaraan aktif di E-RANDIS
+                if ($column === 'vehicle_id' && Schema::hasTable('kendaraan_pinjam_pakai')) {
+                    $erandisConflict = KendaraanPinjamPakai::where('vehicle_id', $assetId)
+                        ->where('status_perjanjian', 'Aktif')
+                        ->whereDate('tanggal_mulai', '<=', $selesai->toDateString())
+                        ->whereDate('tanggal_selesai', '>=', $mulai->toDateString())
+                        ->exists();
+
+                    if ($erandisConflict) {
+                        throw ValidationException::withMessages([
+                            'objek' => "Kendaraan [{$obj['nama_objek_snapshot']}] sedang berstatus Pinjam Pakai Aktif di modul E-RANDIS pada periode tersebut.",
+                        ]);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * P1-06 & P1-07: Perpanjangan sesuai Pasal 155 Permendagri 7/2024.
+     * - BGS/BSG tetap tidak dapat diperpanjang.
+     * - Pinjam Pakai dapat diperpanjang lebih dari 1 kali dengan pertimbangan, tenggat maks. 2 bulan sebelum berakhir.
+     * - Jika tanggal_mulai penerus di masa depan (> hari ini), kontrak lama tetap AKTIF dan penerus berstatus DISETUJUI.
      */
     public function extendPemanfaatan(PemanfaatanBmd $pemanfaatan, array $data, User $user): PemanfaatanBmd
     {
-        if (!$pemanfaatan->dapatDiperpanjang()) {
-            $bentuk = $pemanfaatan->bentuk_pemanfaatan;
-            $pesan = match (true) {
-                in_array($bentuk, [BentukPemanfaatan::BGS, BentukPemanfaatan::BSG], true)
-                    => 'Sesuai Permendagri 19/2016 jo. 7/2024, pemanfaatan bentuk BGS/BSG hanya berlaku 1 kali dan tidak dapat diperpanjang.',
-                $bentuk === BentukPemanfaatan::PINJAM_PAKAI
-                    => 'Sesuai Permendagri 19/2016 jo. 7/2024, Pinjam Pakai hanya dapat diperpanjang maksimal 1 (satu) kali.',
-                default => 'Perjanjian ini tidak memenuhi syarat status untuk diperpanjang.',
-            };
+        $bentuk = $pemanfaatan->bentuk_pemanfaatan;
 
-            throw ValidationException::withMessages(['perpanjangan' => $pesan]);
+        if ($pemanfaatan->status !== StatusPemanfaatan::AKTIF) {
+            throw ValidationException::withMessages([
+                'perpanjangan' => 'Hanya perjanjian berstatus Aktif yang dapat diajukan perpanjangan.',
+            ]);
+        }
+
+        if ($bentuk->maxPerpanjangan() === 0) {
+            throw ValidationException::withMessages([
+                'perpanjangan' => 'Sesuai Permendagri 19/2016 jo. 7/2024, pemanfaatan bentuk BGS/BSG hanya berlaku 1 kali dan tidak dapat diperpanjang.',
+            ]);
+        }
+
+        $tglPermohonan = Carbon::parse($data['tanggal_permohonan_perpanjangan']);
+        $batasTenggat = $pemanfaatan->batasPengajuanPerpanjangan();
+
+        if ($batasTenggat !== null && $tglPermohonan->gt($batasTenggat)) {
+            throw ValidationException::withMessages([
+                'tanggal_permohonan_perpanjangan' => "Permohonan perpanjangan melewati tenggat 2 bulan sebelum berakhir (batas akhir: {$batasTenggat->format('d/m/Y')}). Sesuai Pasal 155 Permendagri No. 7 Tahun 2024, permohonan terlambat wajib mengikuti prosedur permohonan baru.",
+            ]);
         }
 
         $mulaiBaru = Carbon::parse($data['tanggal_mulai']);
         $selesaiBaru = Carbon::parse($data['tanggal_selesai']);
-        $durasiBulan = max(1, (int) round($mulaiBaru->diffInMonths($selesaiBaru, false)));
-        $maxBulan = $pemanfaatan->bentuk_pemanfaatan->maxTahunAbsolut() * 12;
+        $this->assertCalendarDurationWithinLimit($bentuk, $mulaiBaru, $selesaiBaru);
 
-        if ($durasiBulan > $maxBulan) {
-            throw ValidationException::withMessages([
-                'tanggal_selesai' => "Jangka waktu perpanjangan melebihi batas maksimal Permendagri ({$pemanfaatan->bentuk_pemanfaatan->maxTahunAbsolut()} tahun).",
-            ]);
-        }
+        return DB::transaction(function () use ($pemanfaatan, $data, $mulaiBaru, $selesaiBaru, $tglPermohonan, $user) {
+            // Kunci kontrak induk untuk mencegah dua persetujuan perpanjangan bersamaan (P1-07)
+            $lockedParent = PemanfaatanBmd::withoutGlobalScopes()->whereKey($pemanfaatan->id)->lockForUpdate()->firstOrFail();
 
-        return DB::transaction(function () use ($pemanfaatan, $data, $durasiBulan, $user) {
-            $pemanfaatan->update([
-                'status' => StatusPemanfaatan::DIPERPANJANG,
-                'updated_by' => $user->id,
-            ]);
+            if ($lockedParent->status !== StatusPemanfaatan::AKTIF) {
+                throw ValidationException::withMessages([
+                    'perpanjangan' => 'Kontrak induk sudah tidak berstatus Aktif.',
+                ]);
+            }
+
+            $existingFutureExt = PemanfaatanBmd::withoutGlobalScopes()
+                ->where('parent_id', $lockedParent->id)
+                ->whereNull('cancelled_at')
+                ->whereIn('status', [StatusPemanfaatan::DISETUJUI->value, StatusPemanfaatan::AKTIF->value])
+                ->lockForUpdate()
+                ->exists();
+
+            if ($existingFutureExt) {
+                throw ValidationException::withMessages([
+                    'perpanjangan' => 'Kontrak ini sudah memiliki perjanjian perpanjangan yang disetujui/aktif.',
+                ]);
+            }
+
+            $objekRows = $lockedParent->objek->map(fn ($o) => $o->toArray())->all();
+            $this->assertNoObjectOverlap($objekRows, $mulaiBaru, $selesaiBaru, null, $lockedParent->id);
+
+            // P1-07: Jika tanggal mulai penerus di masa depan, kontrak lama TETAP AKTIF & penerus DISETUJUI
+            $isFutureStart = $mulaiBaru->gt(Carbon::today());
+            $statusPenerus = $isFutureStart ? StatusPemanfaatan::DISETUJUI : StatusPemanfaatan::AKTIF;
+
+            if (!$isFutureStart) {
+                $lockedParent->update([
+                    'status' => StatusPemanfaatan::DIPERPANJANG,
+                    'updated_by' => $user->id,
+                ]);
+            }
+
+            $durasiBulan = max(1, (int) floor($mulaiBaru->diffInMonths($selesaiBaru)));
 
             $baru = PemanfaatanBmd::create([
-                'kode_pemanfaatan' => $this->generateKode($pemanfaatan->bentuk_pemanfaatan),
-                'opd_id' => $pemanfaatan->opd_id,
-                'sub_opd_id' => $pemanfaatan->sub_opd_id,
-                'status_penguasaan' => $pemanfaatan->status_penguasaan->value,
-                'bentuk_pemanfaatan' => $pemanfaatan->bentuk_pemanfaatan->value,
-                'mitra_id' => $pemanfaatan->mitra_id,
-                'judul_peruntukan' => $pemanfaatan->judul_peruntukan,
-                'uraian_kegiatan' => $pemanfaatan->uraian_kegiatan,
+                'kode_pemanfaatan' => $this->generateKode($lockedParent->bentuk_pemanfaatan),
+                'opd_id' => $lockedParent->opd_id,
+                'sub_opd_id' => $lockedParent->sub_opd_id,
+                'status_penguasaan' => $lockedParent->status_penguasaan->value,
+                'bentuk_pemanfaatan' => $lockedParent->bentuk_pemanfaatan->value,
+                'mitra_id' => $lockedParent->mitra_id,
+                'judul_peruntukan' => $lockedParent->judul_peruntukan,
+                'uraian_kegiatan' => $lockedParent->uraian_kegiatan,
                 'nomor_sk_persetujuan' => $data['nomor_sk_persetujuan'] ?? null,
                 'tanggal_sk_persetujuan' => $data['tanggal_sk_persetujuan'] ?? null,
-                'pejabat_pemberi_persetujuan' => $pemanfaatan->pejabat_pemberi_persetujuan,
-                'nomor_perjanjian' => $data['nomor_perjanjian'] ?? null,
-                'tanggal_perjanjian' => $data['tanggal_perjanjian'] ?? now()->toDateString(),
-                'tanggal_mulai' => $data['tanggal_mulai'],
-                'tanggal_selesai' => $data['tanggal_selesai'],
+                'pejabat_pemberi_persetujuan' => $lockedParent->pejabat_pemberi_persetujuan,
+                'nomor_perjanjian' => $data['nomor_perjanjian'],
+                'tanggal_perjanjian' => $data['tanggal_perjanjian'],
+                'tanggal_mulai' => $mulaiBaru->toDateString(),
+                'tanggal_selesai' => $selesaiBaru->toDateString(),
                 'jangka_waktu_bulan' => $durasiBulan,
-                'perpanjangan_ke' => $pemanfaatan->perpanjangan_ke + 1,
-                'parent_id' => $pemanfaatan->id,
-                'nilai_sewa_atau_kontribusi' => $pemanfaatan->bentuk_pemanfaatan->hasImbalan()
-                    ? ($data['nilai_sewa_atau_kontribusi'] ?? $pemanfaatan->nilai_sewa_atau_kontribusi)
+                'perpanjangan_ke' => $lockedParent->perpanjangan_ke + 1,
+                'parent_id' => $lockedParent->id,
+                'tanggal_permohonan_perpanjangan' => $tglPermohonan->toDateString(),
+                'alasan_perpanjangan' => $data['alasan_perpanjangan'] ?? null,
+                'nilai_sewa_atau_kontribusi' => $lockedParent->bentuk_pemanfaatan->hasImbalan()
+                    ? ($data['nilai_sewa_atau_kontribusi'] ?? $lockedParent->nilai_sewa_atau_kontribusi)
                     : 0,
-                'pola_pembayaran' => $pemanfaatan->pola_pembayaran,
-                'persentase_bagi_hasil' => $pemanfaatan->persentase_bagi_hasil,
-                'status' => StatusPemanfaatan::AKTIF,
-                'keterangan' => $data['keterangan'] ?? "Perpanjangan ke-" . ($pemanfaatan->perpanjangan_ke + 1) . " dari {$pemanfaatan->kode_pemanfaatan}.",
+                'pola_pembayaran' => $lockedParent->pola_pembayaran,
+                'persentase_bagi_hasil' => $lockedParent->persentase_bagi_hasil,
+                'status' => $statusPenerus,
+                'keterangan' => $data['keterangan'] ?? "Perpanjangan ke-" . ($lockedParent->perpanjangan_ke + 1) . " dari {$lockedParent->kode_pemanfaatan}.",
                 'created_by' => $user->id,
                 'updated_by' => $user->id,
             ]);
 
-            foreach ($pemanfaatan->objek as $obj) {
+            foreach ($lockedParent->objek as $obj) {
                 PemanfaatanObjek::create([
                     'pemanfaatan_id' => $baru->id,
                     'jenis_aset' => $obj->jenis_aset,
@@ -352,20 +665,20 @@ class PemanfaatanService
             }
 
             PemanfaatanTahapan::create([
-                'pemanfaatan_id' => $pemanfaatan->id,
+                'pemanfaatan_id' => $lockedParent->id,
                 'tahap' => 'perpanjangan',
-                'tanggal_tahap' => now()->toDateString(),
-                'nomor_surat' => $data['nomor_perjanjian'] ?? null,
-                'keterangan' => "Diperpanjang menjadi {$baru->kode_pemanfaatan}.",
+                'tanggal_tahap' => $tglPermohonan->toDateString(),
+                'nomor_surat' => $data['nomor_perjanjian'],
+                'keterangan' => "Perpanjangan disetujui menjadi {$baru->kode_pemanfaatan}" . ($isFutureStart ? " (efektif {$mulaiBaru->format('d/m/Y')})." : '.'),
                 'user_id' => $user->id,
             ]);
 
             PemanfaatanTahapan::create([
                 'pemanfaatan_id' => $baru->id,
                 'tahap' => 'perjanjian',
-                'tanggal_tahap' => $data['tanggal_perjanjian'] ?? now()->toDateString(),
-                'nomor_surat' => $data['nomor_perjanjian'] ?? null,
-                'keterangan' => "Perpanjangan ke-{$baru->perpanjangan_ke} dari {$pemanfaatan->kode_pemanfaatan}.",
+                'tanggal_tahap' => $data['tanggal_perjanjian'],
+                'nomor_surat' => $data['nomor_perjanjian'],
+                'keterangan' => "Perpanjangan ke-{$baru->perpanjangan_ke} dari {$lockedParent->kode_pemanfaatan}. Pertimbangan: " . ($data['alasan_perpanjangan'] ?? '-'),
                 'user_id' => $user->id,
             ]);
 
@@ -401,7 +714,36 @@ class PemanfaatanService
     }
 
     /**
+     * P1-05: Pembatalan kontrak ber-alasan dengan pelaku & waktu (menggantikan hapus lunak untuk kontrak berhistori).
+     */
+    public function cancelPemanfaatan(PemanfaatanBmd $pemanfaatan, string $reason, User $user): PemanfaatanBmd
+    {
+        return DB::transaction(function () use ($pemanfaatan, $reason, $user) {
+            $pemanfaatan->update([
+                'status' => StatusPemanfaatan::DIBATALKAN,
+                'cancelled_at' => now(),
+                'cancelled_by' => $user->id,
+                'cancel_reason' => $reason,
+                'updated_by' => $user->id,
+            ]);
+
+            PemanfaatanTahapan::create([
+                'pemanfaatan_id' => $pemanfaatan->id,
+                'tahap' => 'pengakhiran',
+                'tanggal_tahap' => now()->toDateString(),
+                'nomor_surat' => $pemanfaatan->nomor_perjanjian,
+                'keterangan' => "Pembatalan kontrak oleh {$user->name}: {$reason}",
+                'user_id' => $user->id,
+            ]);
+
+            return $pemanfaatan->fresh();
+        });
+    }
+
+    /**
      * Statistik Dashboard Pemanfaatan BMD terisolasi per tenant.
+     * P1-04: Realisasi RKUD hanya menghitung setoran terverifikasi & tidak dibatalkan,
+     * dengan realisasi tahun berjalan berbasis tanggal penerimaan (COALESCE(tanggal_bayar, verified_at)).
      */
     public function getDashboardStats(?User $user = null): array
     {
@@ -409,7 +751,7 @@ class PemanfaatanService
         $cacheKey = $this->resolveCacheKey($user);
 
         return Cache::remember($cacheKey, now()->addMinutes(10), function () {
-            $base = PemanfaatanBmd::query();
+            $base = PemanfaatanBmd::query()->whereNull('cancelled_at');
             $today = Carbon::today();
             $in90Days = Carbon::today()->addDays(90);
 
@@ -439,11 +781,22 @@ class PemanfaatanService
                 ->where('status', StatusPemanfaatan::AKTIF)
                 ->sum('nilai_sewa_atau_kontribusi');
 
-            $ids = (clone $base)->pluck('id');
-            $totalTagihan = (float) PemanfaatanPembayaran::whereIn('pemanfaatan_id', $ids)->sum('nominal_tagihan');
-            $totalTerbayar = (float) PemanfaatanPembayaran::whereIn('pemanfaatan_id', $ids)->sum('nominal_terbayar');
-            $realisasiTahunIni = (float) PemanfaatanPembayaran::whereIn('pemanfaatan_id', $ids)
-                ->where('periode_tahun', (int) now()->format('Y'))
+            // Sertakan seluruh kontrak tenant (termasuk yang dibatalkan/berakhir) agar histori setoran terverifikasi tidak hilang
+            $allTenantIds = PemanfaatanBmd::query()->pluck('id');
+
+            $totalTagihan = (float) PemanfaatanPembayaran::whereIn('pemanfaatan_id', $allTenantIds)
+                ->whereNull('cancelled_at')
+                ->sum('nominal_tagihan');
+
+            $totalTerbayar = (float) PemanfaatanPembayaran::whereIn('pemanfaatan_id', $allTenantIds)
+                ->whereNotNull('verified_at')
+                ->whereNull('cancelled_at')
+                ->sum('nominal_terbayar');
+
+            $realisasiTahunIni = (float) PemanfaatanPembayaran::whereIn('pemanfaatan_id', $allTenantIds)
+                ->whereNotNull('verified_at')
+                ->whereNull('cancelled_at')
+                ->whereRaw('YEAR(COALESCE(tanggal_bayar, verified_at)) = ?', [(int) now()->format('Y')])
                 ->sum('nominal_terbayar');
 
             $perBentuk = (clone $base)

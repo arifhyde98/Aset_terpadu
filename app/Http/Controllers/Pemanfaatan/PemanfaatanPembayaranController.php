@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pemanfaatan;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Pemanfaatan\StorePembayaranRequest;
+use App\Models\Activity;
 use App\Models\Pemanfaatan\PemanfaatanBmd;
 use App\Models\Pemanfaatan\PemanfaatanPembayaran;
 use App\Services\Pemanfaatan\PemanfaatanService;
@@ -25,22 +26,29 @@ class PemanfaatanPembayaranController extends Controller implements HasMiddlewar
     {
         return [
             new Middleware('auth'),
-            new Middleware('role:superadmin,admin', only: ['verify', 'destroy']),
+            new Middleware('role:superadmin,admin', only: ['verify', 'cancel', 'destroy']),
         ];
     }
 
     /**
      * Buku bantu Penerimaan & Setoran RKUD (PAD) Pemanfaatan BMD.
+     * P1-04: Realisasi HANYA menghitung setoran terverifikasi & tidak dibatalkan.
      */
     public function index(Request $request): View
     {
         $visibleIds = PemanfaatanBmd::pluck('id');
 
-        $query = PemanfaatanPembayaran::with(['pemanfaatan.opd', 'pemanfaatan.mitra', 'verifier'])
+        $query = PemanfaatanPembayaran::with(['pemanfaatan.opd', 'pemanfaatan.mitra', 'verifier', 'canceller'])
             ->whereIn('pemanfaatan_id', $visibleIds);
 
         if ($request->filled('tahun')) {
             $query->where('periode_tahun', $request->integer('tahun'));
+        }
+
+        if ($request->filled('tahun_kas')) {
+            $query->whereNotNull('verified_at')
+                ->whereNull('cancelled_at')
+                ->whereRaw('YEAR(COALESCE(tanggal_bayar, verified_at)) = ?', [$request->integer('tahun_kas')]);
         }
 
         if ($request->filled('status_bayar')) {
@@ -61,10 +69,11 @@ class PemanfaatanPembayaranController extends Controller implements HasMiddlewar
         }
 
         $summary = [
-            'total_tagihan' => (float) (clone $query)->sum('nominal_tagihan'),
-            'total_terbayar' => (float) (clone $query)->sum('nominal_terbayar'),
-            'lunas_count' => (clone $query)->where('status_bayar', 'lunas')->count(),
-            'belum_count' => (clone $query)->whereIn('status_bayar', ['belum_bayar', 'sebagian', 'terlambat'])->count(),
+            'total_tagihan' => (float) (clone $query)->whereNull('cancelled_at')->sum('nominal_tagihan'),
+            'total_terbayar' => (float) (clone $query)->whereNotNull('verified_at')->whereNull('cancelled_at')->sum('nominal_terbayar'),
+            'menunggu_verifikasi' => (float) (clone $query)->whereNull('verified_at')->whereNull('cancelled_at')->sum('nominal_terbayar'),
+            'lunas_count' => (clone $query)->whereNotNull('verified_at')->whereNull('cancelled_at')->where('status_bayar', 'lunas')->count(),
+            'belum_count' => (clone $query)->whereNull('cancelled_at')->whereIn('status_bayar', ['belum_bayar', 'menunggu_verifikasi', 'sebagian', 'terlambat'])->count(),
         ];
 
         $pembayarans = $query->orderByDesc('periode_tahun')->orderByDesc('id')->paginate(20)->withQueryString();
@@ -81,6 +90,10 @@ class PemanfaatanPembayaranController extends Controller implements HasMiddlewar
         ));
     }
 
+    /**
+     * P1-04: Status awal ditentukan server-side; setoran baru tidak pernah langsung berstatus 'lunas'
+     * maupun dihitung ke realisasi RKUD sebelum diverifikasi Admin/Superadmin.
+     */
     public function store(StorePembayaranRequest $request): RedirectResponse
     {
         $data = $request->validated();
@@ -92,28 +105,86 @@ class PemanfaatanPembayaranController extends Controller implements HasMiddlewar
             $data['file_bukti_path'] = $request->file('file_bukti')->store("pemanfaatan/{$pemanfaatan->id}/bukti-setor", 'local');
         }
 
-        $data['nominal_terbayar'] = $data['nominal_terbayar'] ?? 0;
+        $nominalTerbayar = (float) ($data['nominal_terbayar'] ?? 0);
+        $data['nominal_terbayar'] = $nominalTerbayar;
+        $data['status_bayar'] = $nominalTerbayar > 0 ? 'menunggu_verifikasi' : 'belum_bayar';
+        $data['verified_by'] = null;
+        $data['verified_at'] = null;
         $data['created_by'] = auth()->id();
 
         PemanfaatanPembayaran::create($data);
         $this->service->invalidateDashboardCache($pemanfaatan->opd_id, $pemanfaatan->sub_opd_id);
 
-        return back()->with('success', 'Data tagihan/setoran RKUD berhasil dicatat.');
+        return back()->with('success', 'Data tagihan/setoran berhasil dicatat (menunggu verifikasi Admin BPKAD untuk masuk realisasi RKUD).');
     }
 
+    /**
+     * P1-04: Pengesahan setoran masuk RKUD oleh Admin/Superadmin.
+     */
     public function verify(PemanfaatanPembayaran $pembayaran): RedirectResponse
     {
+        if ($pembayaran->isCancelled()) {
+            return back()->with('error', 'Setoran yang sudah dibatalkan tidak dapat diverifikasi.');
+        }
+
+        if ((float) $pembayaran->nominal_terbayar <= 0) {
+            return back()->with('error', 'Nominal terbayar harus lebih dari Rp 0 untuk diverifikasi masuk RKUD.');
+        }
+
+        $isLunas = (float) $pembayaran->nominal_terbayar >= (float) $pembayaran->nominal_tagihan
+            && (float) $pembayaran->nominal_tagihan > 0;
+
         $pembayaran->update([
             'verified_by' => auth()->id(),
             'verified_at' => now(),
-            'status_bayar' => ((float) $pembayaran->nominal_terbayar >= (float) $pembayaran->nominal_tagihan && (float) $pembayaran->nominal_tagihan > 0)
-                ? 'lunas'
-                : $pembayaran->status_bayar,
+            'tanggal_bayar' => $pembayaran->tanggal_bayar ?? now()->toDateString(),
+            'status_bayar' => $isLunas ? 'lunas' : 'sebagian',
         ]);
+
+        Activity::log(
+            "Memverifikasi setoran RKUD [{$pembayaran->nomor_sts_ntpd}] Rp " . number_format((float) $pembayaran->nominal_terbayar, 0, ',', '.'),
+            'update',
+            Activity::MODULE_SIPAT,
+            'pemanfaatan',
+            null,
+            $pembayaran->toArray()
+        );
 
         $this->service->invalidateDashboardCache($pembayaran->pemanfaatan?->opd_id, $pembayaran->pemanfaatan?->sub_opd_id);
 
-        return back()->with('success', 'Setoran RKUD telah diverifikasi.');
+        return back()->with('success', 'Setoran RKUD telah diverifikasi dan masuk ke perhitungan realisasi PAD.');
+    }
+
+    /**
+     * P1-05: Pembatalan setoran ber-alasan tanpa menghapus berkas bukti fisik.
+     */
+    public function cancel(Request $request, PemanfaatanPembayaran $pembayaran): RedirectResponse
+    {
+        $validated = $request->validate([
+            'cancel_reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $oldData = $pembayaran->toArray();
+
+        $pembayaran->update([
+            'status_bayar' => 'dibatalkan',
+            'cancelled_at' => now(),
+            'cancelled_by' => auth()->id(),
+            'cancel_reason' => $validated['cancel_reason'],
+        ]);
+
+        Activity::log(
+            "Membatalkan setoran RKUD #{$pembayaran->id}: {$validated['cancel_reason']}",
+            'update',
+            Activity::MODULE_SIPAT,
+            'pemanfaatan',
+            $oldData,
+            $pembayaran->fresh()->toArray()
+        );
+
+        $this->service->invalidateDashboardCache($pembayaran->pemanfaatan?->opd_id, $pembayaran->pemanfaatan?->sub_opd_id);
+
+        return back()->with('success', 'Setoran telah dibatalkan dengan jejak audit dan bukti berkas tetap dipertahankan.');
     }
 
     public function viewBukti(PemanfaatanPembayaran $pembayaran): StreamedResponse
@@ -132,8 +203,15 @@ class PemanfaatanPembayaranController extends Controller implements HasMiddlewar
         return Storage::disk('local')->response($pembayaran->file_bukti_path, basename($pembayaran->file_bukti_path));
     }
 
+    /**
+     * P1-05: Setoran terverifikasi atau yang sudah dibatalkan tidak boleh dihapus permanen.
+     */
     public function destroy(PemanfaatanPembayaran $pembayaran): RedirectResponse
     {
+        if ($pembayaran->verified_at !== null || $pembayaran->cancelled_at !== null) {
+            return back()->with('error', 'Setoran yang sudah diverifikasi atau dibatalkan tidak dapat dihapus permanen demi integritas audit. Gunakan mekanisme Pembatalan.');
+        }
+
         $opdId = $pembayaran->pemanfaatan?->opd_id;
         $subOpdId = $pembayaran->pemanfaatan?->sub_opd_id;
 
@@ -144,6 +222,6 @@ class PemanfaatanPembayaranController extends Controller implements HasMiddlewar
         $pembayaran->delete();
         $this->service->invalidateDashboardCache($opdId, $subOpdId);
 
-        return back()->with('success', 'Catatan setoran RKUD berhasil dihapus.');
+        return back()->with('success', 'Draf tagihan belum terverifikasi berhasil dihapus.');
     }
 }

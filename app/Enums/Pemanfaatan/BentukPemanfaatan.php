@@ -82,14 +82,26 @@ enum BentukPemanfaatan: string
     }
 
     /**
-     * Batas jumlah perpanjangan. Null = dapat diperpanjang tanpa batas spesifik, 0 = tidak dapat diperpanjang.
+     * Batas jumlah perpanjangan sesuai Permendagri 19/2016 jo. Permendagri 7/2024 Pasal 155.
+     * Null = dapat diperpanjang dengan pertimbangan; 0 = tidak dapat diperpanjang (BGS/BSG).
      */
     public function maxPerpanjangan(): ?int
     {
         return match ($this) {
             self::BGS, self::BSG => 0,
-            self::PINJAM_PAKAI => 1,
             default => null,
+        };
+    }
+
+    /**
+     * Tenggat pengajuan perpanjangan (dalam bulan sebelum tanggal berakhir).
+     * Pasal 155 Permendagri 7/2024: Pinjam Pakai paling lambat 2 bulan sebelum berakhir.
+     */
+    public function tenggatPerpanjanganBulan(): int
+    {
+        return match ($this) {
+            self::PINJAM_PAKAI => 2,
+            default => 0,
         };
     }
 
@@ -108,7 +120,7 @@ enum BentukPemanfaatan: string
     {
         return match ($this) {
             self::SEWA => 'Imbalan uang tunai ke RKUD. Maks. 5 tahun (dapat >5 th untuk infrastruktur/karakteristik khusus) & dapat diperpanjang.',
-            self::PINJAM_PAKAI => 'Antar Pemerintah Pusat/Daerah tanpa imbalan (Rp 0). Maks. 5 tahun & dapat diperpanjang maks. 1 kali.',
+            self::PINJAM_PAKAI => 'Antar Pemerintah Pusat/Daerah tanpa imbalan (Rp 0). Maks. 5 tahun & dapat diperpanjang dengan pertimbangan; permohonan paling lambat 2 bulan sebelum berakhir (Pasal 155 Permendagri 7/2024).',
             self::KSP => 'Kontribusi tetap + pembagian keuntungan ke RKUD. Maks. 30 tahun (50 th infrastruktur) & dapat diperpanjang.',
             self::BGS => 'Khusus tanah KIB A: mitra bangun, kelola, lalu serahkan ke Pemda. Maks. 30 tahun, hanya 1 kali (tidak dapat diperpanjang).',
             self::BSG => 'Khusus tanah KIB A: mitra bangun, serahkan ke Pemda, lalu kelola. Maks. 30 tahun, hanya 1 kali (tidak dapat diperpanjang).',
