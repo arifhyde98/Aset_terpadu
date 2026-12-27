@@ -8,16 +8,23 @@
     $schemasByType = $types->mapWithKeys(static fn ($t) => [
         $t->id => $t->latestVersion?->schema_fields ?? ($t->schema_fields ?? []),
     ]);
-    $foldersByBox = $boxes->mapWithKeys(static fn ($b) => [
-        $b->id => $b->activeFolders->map(static fn ($f) => ['id' => $f->id, 'label' => "{$f->kode} — {$f->nama}"])->values()->all(),
-    ]);
     $oldMedium = old('medium', 'fisik');
-    $oldBoxId = (string) old('archive_box_id', '');
-    $oldFolderId = (string) old('folder_id', '');
+    $rawOldBoxId = (string) old('archive_box_id', '');
+    $rawOldFolderId = (string) old('folder_id', '');
     $isElektronik = $oldMedium === 'elektronik';
     $fileRequired = in_array($oldMedium, ['elektronik', 'keduanya'], true);
+
+    // Pulihkan old() box & map hanya jika masih cocok dengan unit aktif, jenis terpilih, dan box aktif
+    $matchedOldBox = ($rawOldBoxId !== '' && ! $isElektronik)
+        ? collect($boxesPayload ?? [])->first(static fn (array $b): bool => (string) $b['id'] === $rawOldBoxId && ((int) $selectedTypeId === 0 || (int) $b['archive_type_id'] === (int) $selectedTypeId))
+        : null;
+    $oldBoxId = $matchedOldBox ? (string) $matchedOldBox['id'] : '';
+    $matchedOldFolder = ($matchedOldBox && $rawOldFolderId !== '')
+        ? collect($matchedOldBox['folders'] ?? [])->first(static fn (array $f): bool => (string) $f['id'] === $rawOldFolderId)
+        : null;
+    $oldFolderId = $matchedOldFolder ? (string) $matchedOldFolder['id'] : '';
 @endphp
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="mb-3">
         <h4 class="fw-bold text-navy mb-1"><i class="bi bi-file-earmark-plus-fill me-2 text-primary" aria-hidden="true"></i>Registrasi Arsip Baru</h4>
         <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
@@ -31,7 +38,15 @@
             <a href="{{ route('elabel.dynamic.forms.index') }}" class="btn btn-primary btn-sm">Kelola Jenis Arsip</a>
         </div>
     @else
-        <form id="archiveRegisterForm" method="POST" action="{{ route('elabel.dynamic.register.store') }}" enctype="multipart/form-data" class="card border-0 shadow-sm rounded-4 p-4 w-100" style="max-width: 960px;" novalidate>
+        <form id="archiveRegisterForm"
+              method="POST"
+              action="{{ route('elabel.dynamic.register.store') }}"
+              enctype="multipart/form-data"
+              class="card border-0 shadow-sm rounded-4 p-4 w-100"
+              style="max-width: 960px;"
+              data-unit-id="{{ $unit->id }}"
+              data-refresh-url="{{ route('elabel.dynamic.register.create', ['format' => 'location_options']) }}"
+              novalidate>
             @csrf
             <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
             <div class="row g-3">
@@ -84,32 +99,135 @@
                     @enderror
                 </div>
 
-                <div id="archiveBoxGroup" class="col-12 col-md-6 {{ $isElektronik ? 'd-none' : '' }}">
-                    <label for="archiveBoxSelect" class="form-label small fw-semibold">Box Fisik <span id="archiveBoxReqMark" class="text-danger {{ $isElektronik ? 'd-none' : '' }}">*</span></label>
-                    <select id="archiveBoxSelect" name="archive_box_id" class="form-select @error('archive_box_id') is-invalid @enderror" @required(! $isElektronik) @disabled($isElektronik) @error('archive_box_id') aria-invalid="true" aria-describedby="err-archive_box_id" @enderror>
-                        <option value="">-- Pilih Box Fisik --</option>
-                        @foreach($boxes as $box)
-                            <option value="{{ $box->id }}" @selected($oldBoxId === (string) $box->id)>{{ $box->nomor_box }}</option>
-                        @endforeach
-                    </select>
-                    @error('archive_box_id')
-                        <div id="err-archive_box_id" class="invalid-feedback">{{ $message }}</div>
-                    @enderror
-                </div>
+                {{-- Bagian Penyimpanan Fisik (P2): filter lokasi opsional + pilihan box sesuai jenis + pratinjau lokasi --}}
+                <div id="archivePhysicalStorageSection" class="col-12 {{ $isElektronik ? 'd-none' : '' }}">
+                    <fieldset class="border rounded-4 p-3 bg-body-tertiary">
+                        <legend class="float-none w-auto px-2 small fw-bold text-navy mb-2">
+                            <i class="bi bi-geo-alt-fill me-1 text-primary" aria-hidden="true"></i>Penyimpanan Fisik
+                        </legend>
 
-                <div id="archiveFolderGroup" class="col-12 col-md-6 {{ $isElektronik ? 'd-none' : '' }}">
-                    <label for="archiveFolderSelect" class="form-label small fw-semibold">Map / Folder (opsional)</label>
-                    <select id="archiveFolderSelect" name="folder_id" class="form-select @error('folder_id') is-invalid @enderror" data-initial-folder="{{ $oldFolderId }}" @disabled($isElektronik) @error('folder_id') aria-invalid="true" aria-describedby="err-folder_id" @enderror>
-                        <option value="">-- Tanpa Map --</option>
-                        @if($oldBoxId !== '' && isset($foldersByBox[(int) $oldBoxId]))
-                            @foreach($foldersByBox[(int) $oldBoxId] as $folderItem)
-                                <option value="{{ $folderItem['id'] }}" @selected($oldFolderId === (string) $folderItem['id'])>{{ $folderItem['label'] }}</option>
-                            @endforeach
-                        @endif
-                    </select>
-                    @error('folder_id')
-                        <div id="err-folder_id" class="invalid-feedback">{{ $message }}</div>
-                    @enderror
+                        {{-- Filter lokasi opsional (hanya aktif saat JS berjalan; tidak memblokir pemilihan box langsung) --}}
+                        <div id="archiveLocationFilterBar" class="row g-2 align-items-end mb-3 d-none">
+                            <div class="col-12 col-md-4">
+                                <label for="archiveFilterRoom" class="form-label small fw-semibold mb-1">Cari Ruangan (opsional)</label>
+                                <select id="archiveFilterRoom" class="form-select form-select-sm" @disabled($isElektronik)>
+                                    <option value="">Semua lokasi</option>
+                                    <option value="__unplaced__">Belum ditempatkan</option>
+                                    @foreach($rooms as $room)
+                                        <option value="{{ $room->id }}">{{ $room->kode }} — {{ $room->nama }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label for="archiveFilterRack" class="form-label small fw-semibold mb-1">Rak / Loker (opsional)</label>
+                                <select id="archiveFilterRack" class="form-select form-select-sm" @disabled($isElektronik)>
+                                    <option value="">Semua rak</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label for="archiveFilterShelf" class="form-label small fw-semibold mb-1">Tingkat (opsional)</label>
+                                <select id="archiveFilterShelf" class="form-select form-select-sm" disabled>
+                                    <option value="">Semua tingkat</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2 d-flex gap-1">
+                                <button type="button" id="btnResetLocationFilter" class="btn btn-outline-secondary btn-sm flex-grow-1" title="Atur ulang filter lokasi">
+                                    Reset
+                                </button>
+                                <button type="button" id="btnRefreshBoxOptions" class="btn btn-outline-primary btn-sm" title="Muat ulang daftar box tanpa menghapus draf" aria-label="Muat ulang daftar box">
+                                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <div id="archiveRefreshStatus" class="col-12 small text-body-secondary d-none" role="status" aria-live="polite"></div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div id="archiveBoxGroup" class="col-12 col-md-7 {{ $isElektronik ? 'd-none' : '' }}">
+                                <label for="archiveBoxSelect" class="form-label small fw-semibold">
+                                    Box Fisik <span id="archiveBoxReqMark" class="text-danger {{ $isElektronik ? 'd-none' : '' }}">*</span>
+                                </label>
+                                <select id="archiveBoxSelect"
+                                        name="archive_box_id"
+                                        class="form-select @error('archive_box_id') is-invalid @enderror"
+                                        data-initial-box="{{ $oldBoxId }}"
+                                        @required(! $isElektronik)
+                                        @disabled($isElektronik)
+                                        @error('archive_box_id') aria-invalid="true" aria-describedby="err-archive_box_id" @enderror>
+                                    <option value="">-- Pilih Box Fisik --</option>
+                                    @foreach(($boxesPayload ?? []) as $boxItem)
+                                        <option value="{{ $boxItem['id'] }}"
+                                                data-type-id="{{ $boxItem['archive_type_id'] }}"
+                                                @selected($oldBoxId === (string) $boxItem['id'])>
+                                            {{ $boxItem['nomor_box'] }} · {{ $boxItem['archive_type_nama'] }} · {{ $boxItem['location_short'] }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('archive_box_id')
+                                    <div id="err-archive_box_id" class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                                <div class="form-text small">
+                                    Menampilkan box aktif milik jenis arsip terpilih. Anda dapat langsung memilih nomor box atau menyaring lewat lokasi di atas.
+                                </div>
+                            </div>
+
+                            <div id="archiveFolderGroup" class="col-12 col-md-5 {{ $isElektronik ? 'd-none' : '' }}">
+                                <label for="archiveFolderSelect" class="form-label small fw-semibold">Map / Folder (opsional)</label>
+                                <select id="archiveFolderSelect"
+                                        name="folder_id"
+                                        class="form-select @error('folder_id') is-invalid @enderror"
+                                        data-initial-folder="{{ $oldFolderId }}"
+                                        @disabled($isElektronik)
+                                        @error('folder_id') aria-invalid="true" aria-describedby="err-folder_id" @enderror>
+                                    <option value="">-- Tanpa Map --</option>
+                                    @if($matchedOldBox)
+                                        @foreach(($matchedOldBox['folders'] ?? []) as $folderItem)
+                                            <option value="{{ $folderItem['id'] }}" @selected($oldFolderId === (string) $folderItem['id'])>{{ $folderItem['label'] }}</option>
+                                        @endforeach
+                                    @endif
+                                </select>
+                                @error('folder_id')
+                                    <div id="err-folder_id" class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+
+                            {{-- Pesan kosong yang membedakan filter terlalu sempit vs jenis belum punya box --}}
+                            <div id="archiveBoxEmptyNotice" class="col-12 d-none" role="status" aria-live="polite">
+                                <div class="border border-warning-subtle bg-warning-subtle text-warning-emphasis rounded-3 p-2 px-3 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <span id="archiveBoxEmptyText"></span>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" id="btnEmptyResetFilter" class="btn btn-sm btn-outline-secondary d-none">
+                                            Reset Filter
+                                        </button>
+                                        @if($canManageBoxes ?? false)
+                                            <a id="linkOpenBoxesTab"
+                                               href="{{ route('elabel.dynamic.unit-boxes.index') }}"
+                                               target="_blank"
+                                               rel="noopener noreferrer"
+                                               class="btn btn-sm btn-outline-primary d-none">
+                                                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Buka Lokasi &amp; Box
+                                            </a>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Pratinjau lokasi terpilih --}}
+                            <div class="col-12">
+                                <div id="archiveSelectedLocationPreview"
+                                     class="border rounded-3 bg-body px-3 py-2 small"
+                                     aria-live="polite">
+                                    <span class="text-body-secondary">Lokasi terpilih:</span>
+                                    <strong id="archiveSelectedLocationText" class="font-monospace ms-1">
+                                        @if($matchedOldBox)
+                                            {{ $matchedOldBox['location_path'] }}@if($matchedOldFolder) → {{ $matchedOldFolder['kode'] }}@endif
+                                        @else
+                                            Belum memilih box fisik
+                                        @endif
+                                    </strong>
+                                </div>
+                            </div>
+                        </div>
+                    </fieldset>
                 </div>
 
                 <div class="col-12 col-md-6">
@@ -212,27 +330,188 @@ document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('archiveRegisterForm');
     if (!form) return;
 
+    const currentUnitId = Number(form.dataset.unitId || '0');
+    const refreshUrl = form.dataset.refreshUrl || '';
     const schemas = @json($schemasByType);
-    const foldersByBox = @json($foldersByBox);
+    let roomsData = @json($roomsPayload ?? []);
+    let boxesData = @json($boxesPayload ?? []);
+
     const typeSelect = document.getElementById('archiveTypeSelect');
     const mediumSelect = document.getElementById('archiveMediumSelect');
     const metaContainer = document.getElementById('dynamicMetadataFields');
+    const physicalSection = document.getElementById('archivePhysicalStorageSection');
+    const filterBar = document.getElementById('archiveLocationFilterBar');
+    const filterRoom = document.getElementById('archiveFilterRoom');
+    const filterRack = document.getElementById('archiveFilterRack');
+    const filterShelf = document.getElementById('archiveFilterShelf');
+    const resetFilterBtn = document.getElementById('btnResetLocationFilter');
+    const refreshBtn = document.getElementById('btnRefreshBoxOptions');
+    const refreshStatus = document.getElementById('archiveRefreshStatus');
+
     const boxGroup = document.getElementById('archiveBoxGroup');
     const folderGroup = document.getElementById('archiveFolderGroup');
     const boxSelect = document.getElementById('archiveBoxSelect');
     const folderSelect = document.getElementById('archiveFolderSelect');
     const boxReqMark = document.getElementById('archiveBoxReqMark');
+    const emptyNotice = document.getElementById('archiveBoxEmptyNotice');
+    const emptyText = document.getElementById('archiveBoxEmptyText');
+    const emptyResetBtn = document.getElementById('btnEmptyResetFilter');
+    const openBoxesLink = document.getElementById('linkOpenBoxesTab');
+    const locationPreviewText = document.getElementById('archiveSelectedLocationText');
+
     const fileInput = document.getElementById('archivePrimaryFile');
     const fileReqMark = document.getElementById('archiveFileReqMark');
     const fileOptLabel = document.getElementById('archiveFileOptLabel');
+    const submitBtn = document.getElementById('archiveRegisterSubmitBtn');
+
+    if (filterBar) {
+        filterBar.classList.remove('d-none');
+    }
 
     let previousTypeId = typeSelect ? typeSelect.value : '';
     let isDirty = false;
     let isSubmitting = false;
 
+    const getRoomsMap = function () {
+        const map = new Map();
+        roomsData.forEach(function (room) {
+            map.set(String(room.id), room);
+        });
+        return map;
+    };
+
+    const getRacksMap = function () {
+        const map = new Map();
+        roomsData.forEach(function (room) {
+            (room.racks || []).forEach(function (rack) {
+                map.set(String(rack.id), Object.assign({}, rack, { room_kode: room.kode }));
+            });
+        });
+        return map;
+    };
+
+    const findBoxById = function (boxId) {
+        if (!boxId) return null;
+        return boxesData.find(function (b) {
+            return String(b.id) === String(boxId);
+        }) || null;
+    };
+
+    const populateRoomFilter = function (preferredRoomId) {
+        if (!filterRoom) return;
+        const current = preferredRoomId !== undefined ? String(preferredRoomId) : filterRoom.value;
+        filterRoom.innerHTML = '';
+
+        const allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = 'Semua lokasi';
+        filterRoom.appendChild(allOpt);
+
+        const unplacedOpt = document.createElement('option');
+        unplacedOpt.value = '__unplaced__';
+        unplacedOpt.textContent = 'Belum ditempatkan';
+        filterRoom.appendChild(unplacedOpt);
+
+        roomsData.forEach(function (room) {
+            const opt = document.createElement('option');
+            opt.value = String(room.id);
+            opt.textContent = room.kode + ' — ' + room.nama;
+            filterRoom.appendChild(opt);
+        });
+
+        filterRoom.value = Array.from(filterRoom.options).some(function (o) { return o.value === current; }) ? current : '';
+    };
+
+    const populateRackFilter = function (roomVal, preferredRackId) {
+        if (!filterRack) return;
+        const current = preferredRackId !== undefined ? String(preferredRackId) : filterRack.value;
+        filterRack.innerHTML = '';
+
+        const allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = roomVal === '__unplaced__' ? 'Tidak berlaku' : 'Semua rak';
+        filterRack.appendChild(allOpt);
+
+        if (roomVal === '__unplaced__') {
+            filterRack.disabled = true;
+            populateShelfFilter('', '');
+            return;
+        }
+
+        const roomsMap = getRoomsMap();
+        const racks = roomVal && roomsMap.has(String(roomVal))
+            ? (roomsMap.get(String(roomVal)).racks || [])
+            : roomsData.reduce(function (acc, room) {
+                (room.racks || []).forEach(function (rack) {
+                    acc.push(Object.assign({}, rack, { room_kode: room.kode }));
+                });
+                return acc;
+            }, []);
+
+        racks.forEach(function (rack) {
+            const opt = document.createElement('option');
+            opt.value = String(rack.id);
+            opt.textContent = roomVal ? (rack.kode + ' (' + rack.levels + ' tingkat)') : (rack.room_kode + ' / ' + rack.kode);
+            filterRack.appendChild(opt);
+        });
+
+        filterRack.disabled = (mediumSelect && mediumSelect.value === 'elektronik');
+        filterRack.value = Array.from(filterRack.options).some(function (o) { return o.value === current; }) ? current : '';
+        populateShelfFilter(filterRack.value, filterShelf ? filterShelf.value : '');
+    };
+
+    const populateShelfFilter = function (rackVal, preferredShelf) {
+        if (!filterShelf) return;
+        const current = preferredShelf !== undefined ? String(preferredShelf) : filterShelf.value;
+        filterShelf.innerHTML = '';
+
+        const allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = 'Semua tingkat';
+        filterShelf.appendChild(allOpt);
+
+        const racksMap = getRacksMap();
+        const rack = rackVal ? racksMap.get(String(rackVal)) : null;
+
+        if (!rack || (mediumSelect && mediumSelect.value === 'elektronik')) {
+            filterShelf.disabled = true;
+            return;
+        }
+
+        for (let i = 1; i <= Number(rack.levels || 0); i++) {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = 'Tingkat ' + i;
+            filterShelf.appendChild(opt);
+        }
+
+        filterShelf.disabled = false;
+        filterShelf.value = Array.from(filterShelf.options).some(function (o) { return o.value === current; }) ? current : '';
+    };
+
+    const updateLocationPreview = function () {
+        if (!locationPreviewText) return;
+        const box = findBoxById(boxSelect ? boxSelect.value : '');
+        if (!box) {
+            locationPreviewText.textContent = 'Belum memilih box fisik';
+            return;
+        }
+        let text = box.location_path;
+        if (folderSelect && folderSelect.value) {
+            const folder = (box.folders || []).find(function (f) {
+                return String(f.id) === String(folderSelect.value);
+            });
+            if (folder) {
+                text += ' → ' + folder.kode;
+            }
+        }
+        locationPreviewText.textContent = text;
+    };
+
     const rebuildFolders = function (boxId, preferredFolderId) {
         if (!folderSelect) return;
-        const list = foldersByBox[boxId] || [];
+        const box = findBoxById(boxId);
+        const list = box ? (box.folders || []) : [];
         folderSelect.innerHTML = '';
         const defaultOpt = document.createElement('option');
         defaultOpt.value = '';
@@ -254,6 +533,86 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!matched) {
             folderSelect.value = '';
         }
+        updateLocationPreview();
+    };
+
+    const rebuildBoxes = function (preferredBoxId, preferredFolderId) {
+        if (!boxSelect) return;
+        const selectedType = typeSelect ? String(typeSelect.value) : '';
+        const roomVal = filterRoom ? String(filterRoom.value) : '';
+        const rackVal = filterRack ? String(filterRack.value) : '';
+        const shelfVal = filterShelf ? String(filterShelf.value) : '';
+        const hasLocationFilter = roomVal !== '' || rackVal !== '' || shelfVal !== '';
+
+        const typeBoxes = selectedType
+            ? boxesData.filter(function (b) { return String(b.archive_type_id) === selectedType; })
+            : [];
+
+        const filteredBoxes = typeBoxes.filter(function (b) {
+            if (roomVal === '__unplaced__') {
+                return !b.has_verified_rack;
+            }
+            if (roomVal !== '' && String(b.room_id || '') !== roomVal) {
+                return false;
+            }
+            if (rackVal !== '' && String(b.rack_id || '') !== rackVal) {
+                return false;
+            }
+            if (shelfVal !== '' && String(b.shelf_no || '') !== shelfVal) {
+                return false;
+            }
+            return true;
+        });
+
+        const keepBoxId = preferredBoxId !== undefined ? String(preferredBoxId) : String(boxSelect.value || '');
+        boxSelect.innerHTML = '';
+
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = selectedType ? '-- Pilih Box Fisik --' : '-- Pilih Jenis Arsip terlebih dahulu --';
+        boxSelect.appendChild(placeholder);
+
+        let matchedBox = null;
+        filteredBoxes.forEach(function (box) {
+            const opt = document.createElement('option');
+            opt.value = String(box.id);
+            opt.textContent = box.option_label;
+            if (keepBoxId && String(box.id) === keepBoxId) {
+                opt.selected = true;
+                matchedBox = box;
+            }
+            boxSelect.appendChild(opt);
+        });
+
+        if (!matchedBox) {
+            boxSelect.value = '';
+            rebuildFolders('', '');
+        } else {
+            const keepFolder = preferredFolderId !== undefined ? preferredFolderId : (folderSelect ? folderSelect.value : '');
+            rebuildFolders(String(matchedBox.id), keepFolder);
+        }
+
+        // Tampilkan pesan kosong informatif
+        if (emptyNotice && emptyText) {
+            const isElektronik = mediumSelect && mediumSelect.value === 'elektronik';
+            if (isElektronik || !selectedType || filteredBoxes.length > 0) {
+                emptyNotice.classList.add('d-none');
+            } else if (typeBoxes.length === 0) {
+                emptyNotice.classList.remove('d-none');
+                emptyText.textContent = 'Jenis arsip ini belum memiliki box aktif pada unit aktif. Tambahkan box terlebih dahulu di menu Lokasi & Box.';
+                if (emptyResetBtn) emptyResetBtn.classList.add('d-none');
+                if (openBoxesLink) openBoxesLink.classList.remove('d-none');
+            } else if (hasLocationFilter) {
+                emptyNotice.classList.remove('d-none');
+                emptyText.textContent = 'Tidak ada box untuk jenis arsip ini pada filter lokasi yang dipilih.';
+                if (emptyResetBtn) emptyResetBtn.classList.remove('d-none');
+                if (openBoxesLink) openBoxesLink.classList.add('d-none');
+            } else {
+                emptyNotice.classList.add('d-none');
+            }
+        }
+
+        updateLocationPreview();
     };
 
     const syncMediumRules = function () {
@@ -262,9 +621,17 @@ document.addEventListener('DOMContentLoaded', function () {
         const isElektronik = medium === 'elektronik';
         const needsFile = medium === 'elektronik' || medium === 'keduanya';
 
+        if (physicalSection) physicalSection.classList.toggle('d-none', isElektronik);
         if (boxGroup) boxGroup.classList.toggle('d-none', isElektronik);
         if (folderGroup) folderGroup.classList.toggle('d-none', isElektronik);
         if (boxReqMark) boxReqMark.classList.toggle('d-none', isElektronik);
+
+        [filterRoom, filterRack, filterShelf, resetFilterBtn, refreshBtn].forEach(function (el) {
+            if (!el) return;
+            if (isElektronik) {
+                el.disabled = true;
+            }
+        });
 
         if (boxSelect) {
             boxSelect.disabled = isElektronik;
@@ -277,12 +644,23 @@ document.addEventListener('DOMContentLoaded', function () {
             folderSelect.disabled = isElektronik;
             if (isElektronik) {
                 rebuildFolders('', '');
-            } else if (boxSelect) {
-                const currentFolder = folderSelect.value || folderSelect.dataset.initialFolder || '';
-                rebuildFolders(boxSelect.value, currentFolder);
-                folderSelect.dataset.initialFolder = '';
             }
         }
+
+        if (!isElektronik) {
+            if (filterRoom) filterRoom.disabled = false;
+            if (resetFilterBtn) resetFilterBtn.disabled = false;
+            if (refreshBtn) refreshBtn.disabled = false;
+            populateRackFilter(filterRoom ? filterRoom.value : '', filterRack ? filterRack.value : '');
+            const initBox = boxSelect ? (boxSelect.value || boxSelect.dataset.initialBox || '') : '';
+            const initFolder = folderSelect ? (folderSelect.value || folderSelect.dataset.initialFolder || '') : '';
+            if (boxSelect) boxSelect.dataset.initialBox = '';
+            if (folderSelect) folderSelect.dataset.initialFolder = '';
+            rebuildBoxes(initBox, initFolder);
+        } else if (emptyNotice) {
+            emptyNotice.classList.add('d-none');
+        }
+
         if (fileInput) {
             fileInput.required = needsFile;
         }
@@ -380,21 +758,31 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     };
 
+    const resetLocationFilters = function () {
+        if (filterRoom) filterRoom.value = '';
+        populateRackFilter('', '');
+        populateShelfFilter('', '');
+        rebuildBoxes(boxSelect ? boxSelect.value : '', folderSelect ? folderSelect.value : '');
+    };
+
     if (typeSelect) {
         typeSelect.addEventListener('change', function () {
             const nextTypeId = this.value;
+            const applyChange = function () {
+                previousTypeId = nextTypeId;
+                renderMetadataFields(nextTypeId);
+                // Buang box & map yang tidak cocok dengan jenis baru; pertahankan isian umum & unggahan
+                rebuildBoxes('', '');
+            };
+            const revertChange = function () {
+                typeSelect.value = previousTypeId;
+            };
+
             if (hasFilledMetadata()) {
-                const applyChange = function () {
-                    previousTypeId = nextTypeId;
-                    renderMetadataFields(nextTypeId);
-                };
-                const revertChange = function () {
-                    typeSelect.value = previousTypeId;
-                };
                 if (window.Swal && typeof window.Swal.fire === 'function') {
                     window.Swal.fire({
                         title: 'Ganti Jenis Arsip?',
-                        text: 'Isian metadata tambahan yang sudah ditulis akan dikosongkan dan diganti sesuai jenis arsip baru.',
+                        text: 'Isian metadata tambahan serta pilihan box/map yang tidak cocok akan dikosongkan. Isian umum dan berkas tetap dipertahankan.',
                         icon: 'warning',
                         showCancelButton: true,
                         confirmButtonText: 'Ya, Ganti Jenis',
@@ -408,14 +796,13 @@ document.addEventListener('DOMContentLoaded', function () {
                             revertChange();
                         }
                     });
-                } else if (window.confirm('Isian metadata tambahan yang sudah ditulis akan dikosongkan. Lanjutkan mengganti jenis arsip?')) {
+                } else if (window.confirm('Isian metadata tambahan serta pilihan box/map yang tidak cocok akan dikosongkan. Lanjutkan mengganti jenis arsip?')) {
                     applyChange();
                 } else {
                     revertChange();
                 }
             } else {
-                previousTypeId = nextTypeId;
-                renderMetadataFields(nextTypeId);
+                applyChange();
             }
         });
     }
@@ -424,10 +811,91 @@ document.addEventListener('DOMContentLoaded', function () {
         mediumSelect.addEventListener('change', syncMediumRules);
     }
 
+    if (filterRoom) {
+        filterRoom.addEventListener('change', function () {
+            populateRackFilter(filterRoom.value, '');
+            rebuildBoxes(boxSelect ? boxSelect.value : '', folderSelect ? folderSelect.value : '');
+        });
+    }
+
+    if (filterRack) {
+        filterRack.addEventListener('change', function () {
+            populateShelfFilter(filterRack.value, '');
+            rebuildBoxes(boxSelect ? boxSelect.value : '', folderSelect ? folderSelect.value : '');
+        });
+    }
+
+    if (filterShelf) {
+        filterShelf.addEventListener('change', function () {
+            rebuildBoxes(boxSelect ? boxSelect.value : '', folderSelect ? folderSelect.value : '');
+        });
+    }
+
+    if (resetFilterBtn) {
+        resetFilterBtn.addEventListener('click', resetLocationFilters);
+    }
+    if (emptyResetBtn) {
+        emptyResetBtn.addEventListener('click', resetLocationFilters);
+    }
+
+    if (refreshBtn && refreshUrl) {
+        refreshBtn.addEventListener('click', function () {
+            if (refreshBtn.disabled) return;
+            refreshBtn.disabled = true;
+            if (refreshStatus) {
+                refreshStatus.classList.remove('d-none', 'text-danger', 'text-success');
+                refreshStatus.textContent = 'Memuat ulang daftar lokasi dan box...';
+            }
+
+            fetch(refreshUrl, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Archive-Unit-Id': String(currentUnitId),
+                },
+                credentials: 'same-origin',
+            })
+                .then(function (resp) {
+                    if (!resp.ok) {
+                        throw new Error('HTTP ' + resp.status);
+                    }
+                    return resp.json();
+                })
+                .then(function (payload) {
+                    if (!payload || Number(payload.unit_id) !== currentUnitId) {
+                        throw new Error('Unit aktif berubah. Muat ulang halaman agar data tidak tertukar.');
+                    }
+                    roomsData = Array.isArray(payload.rooms) ? payload.rooms : [];
+                    boxesData = Array.isArray(payload.boxes) ? payload.boxes : [];
+                    populateRoomFilter(filterRoom ? filterRoom.value : '');
+                    populateRackFilter(filterRoom ? filterRoom.value : '', filterRack ? filterRack.value : '');
+                    rebuildBoxes(boxSelect ? boxSelect.value : '', folderSelect ? folderSelect.value : '');
+
+                    if (refreshStatus) {
+                        refreshStatus.classList.add('text-success');
+                        refreshStatus.textContent = 'Daftar lokasi dan box berhasil diperbarui tanpa mengubah draf Anda.';
+                    }
+                })
+                .catch(function (err) {
+                    if (refreshStatus) {
+                        refreshStatus.classList.add('text-danger');
+                        refreshStatus.textContent = 'Gagal memuat ulang daftar box: ' + (err && err.message ? err.message : 'Periksa koneksi Anda.') + ' Draf Anda tetap aman.';
+                    }
+                })
+                .finally(function () {
+                    refreshBtn.disabled = (mediumSelect && mediumSelect.value === 'elektronik');
+                });
+        });
+    }
+
     if (boxSelect) {
         boxSelect.addEventListener('change', function () {
             rebuildFolders(this.value, '');
         });
+    }
+
+    if (folderSelect) {
+        folderSelect.addEventListener('change', updateLocationPreview);
     }
 
     form.addEventListener('input', function () {
@@ -436,8 +904,15 @@ document.addEventListener('DOMContentLoaded', function () {
     form.addEventListener('change', function () {
         isDirty = true;
     });
-    form.addEventListener('submit', function () {
+    form.addEventListener('submit', function (ev) {
+        if (isSubmitting) {
+            ev.preventDefault();
+            return;
+        }
         isSubmitting = true;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+        }
     });
 
     window.addEventListener('beforeunload', function (e) {
@@ -447,6 +922,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    populateRoomFilter('');
     syncMediumRules();
 });
 </script>

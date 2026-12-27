@@ -14,6 +14,7 @@ use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveItemGrant;
 use App\Models\Elabel\Dynamic\ArchiveLoan;
 use App\Models\Elabel\Dynamic\ArchiveMovement;
+use App\Models\Elabel\Dynamic\ArchiveRoom;
 use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\Opd;
@@ -248,15 +249,116 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         }, "katalog-arsip-{$unit->kode}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function create(Request $request): View
+    public function create(Request $request): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
-        $types = ArchiveType::forUnit($unit->id)->active()->with('latestVersion')->orderBy('nama')->get();
-        $boxes = ArchiveBox::forUnit($unit->id)->where('active', true)->with('activeFolders')->orderBy('nomor_box')->get();
+        $types = ArchiveType::forUnit($unit->id)
+            ->active()
+            ->with('latestVersion')
+            ->orderBy('nama')
+            ->get();
+
+        $rooms = ArchiveRoom::forUnit($unit->id)
+            ->active()
+            ->with(['racks' => static fn ($q) => $q->where('active', true)->orderBy('kode')])
+            ->orderBy('kode')
+            ->get();
+
+        $boxes = ArchiveBox::forUnit($unit->id)
+            ->where('active', true)
+            ->with([
+                'archiveType:id,kode,nama',
+                'rack:id,room_id,kode,levels,active',
+                'rack.room:id,kode,nama,active',
+                'activeFolders:id,archive_box_id,kode,nama',
+            ])
+            ->orderBy('nomor_box')
+            ->get();
+
+        $roomsPayload = $rooms->map(static function (ArchiveRoom $room): array {
+            return [
+                'id' => (int) $room->id,
+                'kode' => (string) $room->kode,
+                'nama' => (string) $room->nama,
+                'racks' => $room->racks->map(static function ($rack): array {
+                    return [
+                        'id' => (int) $rack->id,
+                        'room_id' => (int) $rack->room_id,
+                        'kode' => (string) $rack->kode,
+                        'levels' => (int) $rack->levels,
+                    ];
+                })->values()->all(),
+            ];
+        })->values()->all();
+
+        $boxesPayload = $boxes->map(static function (ArchiveBox $box): array {
+            $hasVerifiedRack = $box->rack !== null && $box->rack->room !== null;
+            $roomKode = $hasVerifiedRack ? (string) $box->rack->room->kode : null;
+            $roomNama = $hasVerifiedRack ? (string) $box->rack->room->nama : null;
+            $rackKode = $hasVerifiedRack ? (string) $box->rack->kode : null;
+            $shelfNo = $hasVerifiedRack ? (int) ($box->shelf_no ?? 1) : null;
+            $legacyLocation = ! $hasVerifiedRack && trim((string) ($box->lokasi_rak ?? '')) !== ''
+                ? trim((string) $box->lokasi_rak)
+                : null;
+
+            if ($hasVerifiedRack) {
+                $locationShort = "{$roomKode} / {$rackKode} / T{$shelfNo}";
+                $locationPath = "{$roomKode} → {$rackKode} → Tingkat {$shelfNo} → {$box->nomor_box}";
+            } elseif ($legacyLocation !== null) {
+                $locationShort = "Keterangan lama: {$legacyLocation} (belum di rak)";
+                $locationPath = "Belum terhubung ke rak (keterangan lama: {$legacyLocation}) → {$box->nomor_box}";
+            } else {
+                $locationShort = 'Belum ditempatkan';
+                $locationPath = "Belum ditempatkan → {$box->nomor_box}";
+            }
+
+            return [
+                'id' => (int) $box->id,
+                'archive_type_id' => (int) $box->archive_type_id,
+                'archive_type_nama' => (string) ($box->archiveType?->nama ?? '-'),
+                'nomor_box' => (string) $box->nomor_box,
+                'has_verified_rack' => $hasVerifiedRack,
+                'room_id' => $hasVerifiedRack ? (int) $box->rack->room_id : null,
+                'room_kode' => $roomKode,
+                'room_nama' => $roomNama,
+                'rack_id' => $hasVerifiedRack ? (int) $box->rack_id : null,
+                'rack_kode' => $rackKode,
+                'shelf_no' => $shelfNo,
+                'legacy_location' => $legacyLocation,
+                'location_short' => $locationShort,
+                'location_path' => $locationPath,
+                'option_label' => "{$box->nomor_box} · {$locationShort}",
+                'folders' => $box->activeFolders->map(static fn ($f): array => [
+                    'id' => (int) $f->id,
+                    'kode' => (string) $f->kode,
+                    'label' => "{$f->kode} — {$f->nama}",
+                ])->values()->all(),
+            ];
+        })->values()->all();
+
+        if ($request->expectsJson() && $request->query('format') === 'location_options') {
+            return response()->json([
+                'unit_id' => (int) $unit->id,
+                'rooms' => $roomsPayload,
+                'boxes' => $boxesPayload,
+            ]);
+        }
+
         $opds = Opd::orderBy('nama')->get(['id', 'nama']);
         $selectedTypeId = (int) ($request->old('archive_type_id') ?: $request->query('type_id', $types->first()?->id ?? 0));
+        $canManageBoxes = Gate::forUser($request->user())->allows('viewAny', [ArchiveBox::class, $unit]);
 
-        return view('elabel.dynamic.catalog.create', compact('unit', 'types', 'boxes', 'opds', 'selectedTypeId'));
+        return view('elabel.dynamic.catalog.create', compact(
+            'unit',
+            'types',
+            'rooms',
+            'boxes',
+            'roomsPayload',
+            'boxesPayload',
+            'opds',
+            'selectedTypeId',
+            'canManageBoxes'
+        ));
     }
 
     public function store(RegisterArchiveItemRequest $request): RedirectResponse|JsonResponse
