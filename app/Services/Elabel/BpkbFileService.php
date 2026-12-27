@@ -68,7 +68,7 @@ class BpkbFileService
                 $directory = $storage->path('');
                 // A protected ancestor can make is_dir() on its children return false.
                 foreach (explode('/', $dir) as $segment) {
-                    if (is_dir($directory) && ! is_executable($directory)) {
+                    if (is_dir($directory) && ! $this->isTraversable($directory)) {
                         $denied = true;
                         continue 2;
                     }
@@ -77,7 +77,7 @@ class BpkbFileService
                         return ['status' => 'CONFLICT'];
                     }
                 }
-                if (is_dir($directory) && ! is_executable($directory)) {
+                if (is_dir($directory) && ! $this->isTraversable($directory)) {
                     $denied = true;
                     continue;
                 }
@@ -141,6 +141,11 @@ class BpkbFileService
         }
 
         return false;
+    }
+
+    private function isTraversable(string $directory): bool
+    {
+        return PHP_OS_FAMILY === 'Windows' ? is_readable($directory) : is_executable($directory);
     }
 
     private function allowed(string $path, array $dirs): bool
