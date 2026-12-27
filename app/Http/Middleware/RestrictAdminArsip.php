@@ -50,6 +50,7 @@ class RestrictAdminArsip
         'elabel.dynamic.racks.update',
         'elabel.dynamic.unit-boxes.index',
         'elabel.dynamic.unit-boxes.store',
+        'elabel.dynamic.unit-boxes.location',
         'elabel.dynamic.folders.index',
         'elabel.dynamic.folders.store',
         'elabel.dynamic.folders.update',

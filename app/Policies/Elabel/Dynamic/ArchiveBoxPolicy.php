@@ -30,6 +30,12 @@ class ArchiveBoxPolicy
             && $this->canOperateInUnit($user, (int) $box->unit_id);
     }
 
+    public function updateLocation(User $user, ArchiveBox $box): bool
+    {
+        return $box->unit_id !== null
+            && $this->canOperateInUnit($user, (int) $box->unit_id);
+    }
+
     private function canOperateInUnit(User $user, int $unitId): bool
     {
         if (! in_array($user->role, [UserRole::SUPERADMIN, UserRole::ADMIN, UserRole::ADMIN_ARSIP], true)) {

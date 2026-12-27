@@ -57,6 +57,7 @@ Route::prefix('elabel/dynamic')->name('elabel.dynamic.')->middleware(['auth', 'a
         // Menu 11 · Box Arsip Unit & Rak
         Route::get('unit-boxes', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'boxesIndex'])->name('unit-boxes.index');
         Route::post('unit-boxes', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'boxesStore'])->name('unit-boxes.store');
+        Route::patch('unit-boxes/{box}/location', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'boxesUpdateLocation'])->whereNumber('box')->name('unit-boxes.location');
 
         // Menu 12 · Manajemen Map
         Route::get('folders', [\App\Http\Controllers\Elabel\Dynamic\ArchiveLocationController::class, 'foldersIndex'])->name('folders.index');

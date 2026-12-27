@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Elabel\Dynamic\StoreArchiveFolderRequest;
 use App\Http\Requests\Elabel\Dynamic\StoreArchiveRackRequest;
 use App\Http\Requests\Elabel\Dynamic\StoreArchiveRoomRequest;
+use App\Http\Requests\Elabel\Dynamic\UpdateArchiveBoxLocationRequest;
 use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveFolder;
 use App\Models\Elabel\Dynamic\ArchiveRack;
@@ -21,6 +22,7 @@ use App\Services\Elabel\Dynamic\ArchiveStorageService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Illuminate\Http\JsonResponse;
@@ -178,15 +180,35 @@ class ArchiveLocationController extends Controller implements HasMiddleware
         Gate::authorize('viewAny', [ArchiveBox::class, $unit]);
 
         $types = ArchiveType::forUnit($unit->id)->active()->orderBy('nama')->get();
-        $racks = ArchiveRack::with('room')
-            ->where('active', true)
-            ->whereHas('room', static fn ($q) => $q->where('unit_id', $unit->id))
+        $rooms = ArchiveRoom::forUnit($unit->id)
+            ->active()
+            ->with(['racks' => static fn ($q) => $q->where('active', true)->orderBy('kode')])
             ->orderBy('kode')
             ->get();
+        $racks = $rooms->flatMap(static fn (ArchiveRoom $room) => $room->racks->each(static fn (ArchiveRack $rack) => $rack->setRelation('room', $room)))->values();
         $boxes = $this->boxQuery->forUnitWithVisibleCount($request->user(), $unit, [], 'id_desc');
         $setting = $this->storage->getSettingsForUnit($unit);
         $inventoryTabAvailable = app(ArchiveFeatureFlag::class)->isInventoryUnitEnabled($unit->id)
             && app(ArchiveSchemaReadiness::class)->isInventoryReady();
+
+        $openInventoryBoxIds = [];
+        if ($boxes->isNotEmpty() && Schema::hasTable('archive_inventories')) {
+            $boxIds = $boxes->pluck('id')->all();
+            $invQuery = DB::table('archive_inventories')->whereIn('archive_box_id', $boxIds);
+            if (Schema::hasColumn('archive_inventories', 'active_box_id')) {
+                $invQuery->where(static function ($q) use ($boxIds): void {
+                    $q->whereIn('active_box_id', $boxIds)
+                        ->orWhere('state', 'open');
+                });
+            } elseif (Schema::hasColumn('archive_inventories', 'state')) {
+                $invQuery->where('state', 'open');
+            }
+            $openInventoryBoxIds = $invQuery->pluck('archive_box_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->flip()
+                ->all();
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -195,12 +217,22 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             ]);
         }
 
-        return view('elabel.dynamic.locations.boxes', compact('unit', 'types', 'racks', 'boxes', 'setting', 'inventoryTabAvailable'));
+        return view('elabel.dynamic.locations.boxes', compact(
+            'unit',
+            'types',
+            'rooms',
+            'racks',
+            'boxes',
+            'setting',
+            'inventoryTabAvailable',
+            'openInventoryBoxIds'
+        ));
     }
 
     public function boxesStore(Request $request): RedirectResponse|JsonResponse
     {
         $unit = $this->activeUnit($request);
+        Gate::authorize('viewAny', [ArchiveBox::class, $unit]);
         $setting = $this->storage->getSettingsForUnit($unit);
 
         $qrService = app(ArchiveQrCodeService::class);
@@ -225,26 +257,39 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             'keterangan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $type = ArchiveType::whereKey((int) $validated['archive_type_id'])->where('unit_id', $unit->id)->first();
+        $type = ArchiveType::whereKey((int) $validated['archive_type_id'])
+            ->where('unit_id', $unit->id)
+            ->where('is_active', true)
+            ->first();
         if (! $type) {
-            throw ValidationException::withMessages(['archive_type_id' => ['Jenis arsip tidak termasuk dalam unit aktif Anda.']]);
+            throw ValidationException::withMessages(['archive_type_id' => ['Jenis arsip tidak aktif atau tidak termasuk dalam unit aktif Anda.']]);
         }
 
-        $rack = null;
-        if (! empty($validated['rack_id'])) {
-            $rack = ArchiveRack::with('room')->find((int) $validated['rack_id']);
-            if (! $rack || (int) $rack->room?->unit_id !== (int) $unit->id) {
-                throw ValidationException::withMessages(['rack_id' => ['Rak tidak termasuk dalam unit aktif Anda.']]);
-            }
-            if (! empty($validated['shelf_no']) && (int) $validated['shelf_no'] > (int) $rack->levels) {
-                throw ValidationException::withMessages(['shelf_no' => ["Tingkat rak melebihi kapasitas rak ({$rack->levels} tingkat)."]]);
-            }
-        }
-
+        $targetRackId = ! empty($validated['rack_id']) ? (int) $validated['rack_id'] : null;
         $nomorBox = trim((string) $validated['nomor_box']);
 
         try {
-            $box = DB::transaction(function () use ($unit, $type, $rack, $validated, $setting, $nomorBox, $request): ArchiveBox {
+            $box = DB::transaction(function () use ($unit, $type, $targetRackId, $validated, $setting, $nomorBox, $request): ArchiveBox {
+                $rack = null;
+                if ($targetRackId !== null) {
+                    $rack = ArchiveRack::with('room')
+                        ->whereKey($targetRackId)
+                        ->lockForUpdate()
+                        ->first();
+                    if (! $rack || ! $rack->room || (int) $rack->room->unit_id !== (int) $unit->id) {
+                        throw ValidationException::withMessages(['rack_id' => ['Rak tidak termasuk dalam unit aktif Anda.']]);
+                    }
+                    if (! $rack->room->active) {
+                        throw ValidationException::withMessages(['rack_id' => ['Ruangan tujuan sedang nonaktif sehingga tidak dapat digunakan untuk penempatan box.']]);
+                    }
+                    if (! $rack->active) {
+                        throw ValidationException::withMessages(['rack_id' => ['Rak tujuan sedang nonaktif sehingga tidak dapat digunakan untuk penempatan box.']]);
+                    }
+                    if (! empty($validated['shelf_no']) && (int) $validated['shelf_no'] > (int) $rack->levels) {
+                        throw ValidationException::withMessages(['shelf_no' => ["Tingkat rak melebihi kapasitas rak ({$rack->levels} tingkat)."]]);
+                    }
+                }
+
                 $conflict = ArchiveBox::query()
                     ->where(static function ($q) use ($nomorBox): void {
                         $q->where('nomor_box', $nomorBox)
@@ -314,6 +359,63 @@ class ArchiveLocationController extends Controller implements HasMiddleware
         }
 
         return $redirect;
+    }
+
+    public function boxesUpdateLocation(UpdateArchiveBoxLocationRequest $request, ArchiveBox $box): RedirectResponse|JsonResponse
+    {
+        $unit = $this->activeUnit($request);
+        if ((int) $box->unit_id !== (int) $unit->id) {
+            abort(403, 'Box berada di luar unit pengelola aktif Anda.');
+        }
+
+        Gate::authorize('updateLocation', $box);
+
+        try {
+            $result = $this->storage->updateBoxLocation($unit, $box, $request->validated(), $request->user());
+        } catch (ValidationException $e) {
+            if ($request->expectsJson()) {
+                throw $e;
+            }
+
+            return redirect()
+                ->route('elabel.dynamic.unit-boxes.index')
+                ->withErrors($e->errors(), 'boxLocation')
+                ->withInput()
+                ->with('location_edit_box_id', $box->id);
+        } catch (ConflictHttpException $e) {
+            if ($request->expectsJson()) {
+                throw $e;
+            }
+
+            return redirect()
+                ->route('elabel.dynamic.unit-boxes.index')
+                ->with('error', $e->getMessage());
+        }
+
+        /** @var ArchiveBox $updated */
+        $updated = $result['box'];
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'changed' => $result['changed'],
+                'mode' => $result['mode'],
+                'data' => $this->boxQuery->formatBoxForJson($updated),
+            ]);
+        }
+
+        if (! $result['changed']) {
+            return redirect()
+                ->route('elabel.dynamic.unit-boxes.index')
+                ->with('success', "Lokasi box {$updated->nomor_box} tidak berubah.");
+        }
+
+        $message = $result['mode'] === 'detached'
+            ? "Penempatan rak untuk box {$updated->nomor_box} berhasil dilepas (Tanpa rak)."
+            : "Lokasi box {$updated->nomor_box} berhasil diperbarui ke {$updated->lokasi_rak}.";
+
+        return redirect()
+            ->route('elabel.dynamic.unit-boxes.index')
+            ->with('success', $message);
     }
 
     public function foldersIndex(Request $request): View|JsonResponse
