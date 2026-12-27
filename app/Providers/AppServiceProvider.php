@@ -46,6 +46,9 @@ class AppServiceProvider extends ServiceProvider
         // Modul Bangunan KIB C Observer
         \App\Models\Bangunan::observe(\App\Observers\BangunanObserver::class);
 
+        // Modul Pemanfaatan BMD Observer
+        \App\Models\Pemanfaatan\PemanfaatanBmd::observe(\App\Observers\PemanfaatanBmdObserver::class);
+
         // Pemetaan eksplisit Policy Manajemen Arsip Bidang
         \Illuminate\Support\Facades\Gate::policy(
             \App\Models\Elabel\Dynamic\ArchiveUnit::class,

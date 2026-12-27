@@ -29,7 +29,7 @@
     <div class="sidebar-body px-2 py-3">
         <!-- 1. DASHBOARD UTAMA (COLLAPSIBLE GROUP FOR ALL DASHBOARDS) -->
         @php
-            $isDashboardGroupActive = Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'elabel/dynamic/dashboard*', 'erandis/dashboard*');
+            $isDashboardGroupActive = Request::is('home', 'sipat/dashboard*', 'elabel/dashboard*', 'elabel/dynamic/dashboard*', 'erandis/dashboard*', 'pemanfaatan/dashboard*');
             $isDynamicArchiveFeatureEnabled = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isEnabled();
         @endphp
         <div class="module-group module-sipat mb-2">
@@ -81,6 +81,12 @@
                         <a href="{{ route('erandis.dashboard') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard eRANDIS">
                             <i class="bi bi-car-front-fill text-warning"></i>
                             <span>Dashboard eRANDIS</span>
+                        </a>
+                    </li>
+                    <li class="{{ Request::is('pemanfaatan/dashboard*') ? 'active' : '' }}">
+                        <a href="{{ route('pemanfaatan.dashboard') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Pemanfaatan BMD">
+                            <i class="bi bi-briefcase-fill text-success"></i>
+                            <span>Dashboard Pemanfaatan</span>
                         </a>
                     </li>
                     @endif
@@ -279,6 +285,63 @@
                                 <span>Rekonsiliasi e-BMD Bangunan</span>
                             </a>
                         </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- MODUL: PEMANFAATAN BMD (Permendagri 19/2016 jo. 7/2024) -->
+            <div class="module-group module-sipat">
+                <a class="module-header {{ Request::is('pemanfaatan*') && !Request::is('pemanfaatan/dashboard*') ? '' : 'collapsed' }}"
+                   data-bs-toggle="collapse"
+                   data-bs-target="#modulePemanfaatan"
+                   aria-expanded="{{ Request::is('pemanfaatan*') && !Request::is('pemanfaatan/dashboard*') ? 'true' : 'false' }}"
+                   data-bs-toggle-tooltip="tooltip" data-bs-placement="right" title="PEMANFAATAN BMD">
+                    <div class="module-header-title">
+                        <i class="bi bi-briefcase-fill module-icon text-success"></i>
+                        <span class="module-name">PEMANFAATAN BMD</span>
+                    </div>
+                    <i class="bi bi-chevron-down chevron-icon"></i>
+                </a>
+                <div id="modulePemanfaatan" class="collapse {{ Request::is('pemanfaatan*') && !Request::is('pemanfaatan/dashboard*') ? 'show' : '' }}" data-bs-parent="#moduleAccordion">
+                    <ul class="submenu-list">
+                        <li class="{{ Request::is('pemanfaatan/dashboard*') ? 'active' : '' }}">
+                            <a href="{{ route('pemanfaatan.dashboard') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Pemanfaatan BMD">
+                                <i class="bi bi-speedometer2"></i>
+                                <span>Dashboard Pemanfaatan</span>
+                            </a>
+                        </li>
+                        <li class="{{ Request::is('pemanfaatan') || (Request::is('pemanfaatan/*') && !Request::is('pemanfaatan/dashboard*', 'pemanfaatan/jatuh-tempo*', 'pemanfaatan/pembayaran*', 'pemanfaatan/laporan*', 'pemanfaatan/mitra*')) ? 'active' : '' }}">
+                            <a href="{{ route('pemanfaatan.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Data Pemanfaatan BMD">
+                                <i class="bi bi-journal-check"></i>
+                                <span>Data Pemanfaatan BMD</span>
+                            </a>
+                        </li>
+                        <li class="{{ Request::is('pemanfaatan/jatuh-tempo*') ? 'active' : '' }}">
+                            <a href="{{ route('pemanfaatan.jatuh-tempo') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Monitoring Jatuh Tempo Kontrak">
+                                <i class="bi bi-clock-history"></i>
+                                <span>Monitoring Jatuh Tempo</span>
+                            </a>
+                        </li>
+                        <li class="{{ Request::is('pemanfaatan/pembayaran*') ? 'active' : '' }}">
+                            <a href="{{ route('pemanfaatan.pembayaran.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Penerimaan & Setoran RKUD">
+                                <i class="bi bi-cash-coin"></i>
+                                <span>Setoran RKUD (PAD)</span>
+                            </a>
+                        </li>
+                        <li class="{{ Request::is('pemanfaatan/laporan*') ? 'active' : '' }}">
+                            <a href="{{ route('pemanfaatan.laporan.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Pusat Laporan Pemanfaatan BMD">
+                                <i class="bi bi-file-earmark-bar-graph"></i>
+                                <span>Laporan Pemanfaatan</span>
+                            </a>
+                        </li>
+                        @if(auth()->check() && in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
+                        <li class="{{ Request::is('pemanfaatan/mitra*') ? 'active' : '' }}">
+                            <a href="{{ route('pemanfaatan.mitra.index') }}" data-bs-toggle="tooltip" data-bs-placement="right" title="Master Mitra Pemanfaatan">
+                                <i class="bi bi-people"></i>
+                                <span>Master Mitra</span>
+                            </a>
+                        </li>
+                        @endif
                     </ul>
                 </div>
             </div>

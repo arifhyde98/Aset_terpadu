@@ -21,6 +21,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
             \Illuminate\Support\Facades\Route::middleware('web')
                 ->group(base_path('routes/bangunan.php'));
+
+            \Illuminate\Support\Facades\Route::middleware('web')
+                ->group(base_path('routes/pemanfaatan.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
