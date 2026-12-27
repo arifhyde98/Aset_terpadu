@@ -100,7 +100,8 @@
                 </div>
 
                 {{-- Bagian Penyimpanan Fisik (P2): filter lokasi opsional + pilihan box sesuai jenis + pratinjau lokasi --}}
-                <div id="archivePhysicalStorageSection" class="col-12 {{ $isElektronik ? 'd-none' : '' }}">
+                {{-- F06: Tanpa JS, bagian ini tetap tampil & aktif agar petugas dapat beralih dari Elektronik ke Fisik dan memilih map --}}
+                <div id="archivePhysicalStorageSection" class="col-12">
                     <fieldset class="border rounded-4 p-3 bg-body-tertiary">
                         <legend class="float-none w-auto px-2 small fw-bold text-navy mb-2">
                             <i class="bi bi-geo-alt-fill me-1 text-primary" aria-hidden="true"></i>Penyimpanan Fisik
@@ -110,7 +111,7 @@
                         <div id="archiveLocationFilterBar" class="row g-2 align-items-end mb-3 d-none">
                             <div class="col-12 col-md-4">
                                 <label for="archiveFilterRoom" class="form-label small fw-semibold mb-1">Cari Ruangan (opsional)</label>
-                                <select id="archiveFilterRoom" class="form-select form-select-sm" @disabled($isElektronik)>
+                                <select id="archiveFilterRoom" class="form-select form-select-sm">
                                     <option value="">Semua lokasi</option>
                                     <option value="__unplaced__">Belum ditempatkan</option>
                                     @foreach($rooms as $room)
@@ -120,7 +121,7 @@
                             </div>
                             <div class="col-12 col-md-4">
                                 <label for="archiveFilterRack" class="form-label small fw-semibold mb-1">Rak / Loker (opsional)</label>
-                                <select id="archiveFilterRack" class="form-select form-select-sm" @disabled($isElektronik)>
+                                <select id="archiveFilterRack" class="form-select form-select-sm">
                                     <option value="">Semua rak</option>
                                 </select>
                             </div>
@@ -142,16 +143,14 @@
                         </div>
 
                         <div class="row g-3">
-                            <div id="archiveBoxGroup" class="col-12 col-md-7 {{ $isElektronik ? 'd-none' : '' }}">
+                            <div id="archiveBoxGroup" class="col-12 col-md-7">
                                 <label for="archiveBoxSelect" class="form-label small fw-semibold">
-                                    Box Fisik <span id="archiveBoxReqMark" class="text-danger {{ $isElektronik ? 'd-none' : '' }}">*</span>
+                                    Box Fisik <span id="archiveBoxReqMark" class="text-danger">*</span>
                                 </label>
                                 <select id="archiveBoxSelect"
                                         name="archive_box_id"
                                         class="form-select @error('archive_box_id') is-invalid @enderror"
                                         data-initial-box="{{ $oldBoxId }}"
-                                        @required(! $isElektronik)
-                                        @disabled($isElektronik)
                                         @error('archive_box_id') aria-invalid="true" aria-describedby="err-archive_box_id" @enderror>
                                     <option value="">-- Pilih Box Fisik --</option>
                                     @foreach(($boxesPayload ?? []) as $boxItem)
@@ -166,28 +165,46 @@
                                     <div id="err-archive_box_id" class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                                 <div class="form-text small">
-                                    Menampilkan box aktif milik jenis arsip terpilih. Anda dapat langsung memilih nomor box atau menyaring lewat lokasi di atas.
+                                    Wajib dipilih untuk bentuk Fisik serta Fisik &amp; Digital (diabaikan untuk Elektronik). Anda dapat langsung memilih nomor box atau menyaring lewat lokasi di atas.
                                 </div>
                             </div>
 
-                            <div id="archiveFolderGroup" class="col-12 col-md-5 {{ $isElektronik ? 'd-none' : '' }}">
+                            <div id="archiveFolderGroup" class="col-12 col-md-5">
                                 <label for="archiveFolderSelect" class="form-label small fw-semibold">Map / Folder (opsional)</label>
                                 <select id="archiveFolderSelect"
                                         name="folder_id"
                                         class="form-select @error('folder_id') is-invalid @enderror"
                                         data-initial-folder="{{ $oldFolderId }}"
-                                        @disabled($isElektronik)
                                         @error('folder_id') aria-invalid="true" aria-describedby="err-folder_id" @enderror>
                                     <option value="">-- Tanpa Map --</option>
-                                    @if($matchedOldBox)
-                                        @foreach(($matchedOldBox['folders'] ?? []) as $folderItem)
-                                            <option value="{{ $folderItem['id'] }}" @selected($oldFolderId === (string) $folderItem['id'])>{{ $folderItem['label'] }}</option>
+                                    @foreach(($boxesPayload ?? []) as $boxItem)
+                                        @foreach(($boxItem['folders'] ?? []) as $folderItem)
+                                            <option value="{{ $folderItem['id'] }}"
+                                                    data-box-id="{{ $boxItem['id'] }}"
+                                                    @selected($oldFolderId === (string) $folderItem['id'])>
+                                                {{ $folderItem['label'] }} (Box: {{ $boxItem['nomor_box'] }} · {{ $boxItem['archive_type_nama'] }})
+                                            </option>
                                         @endforeach
-                                    @endif
+                                    @endforeach
                                 </select>
                                 @error('folder_id')
                                     <div id="err-folder_id" class="invalid-feedback">{{ $message }}</div>
                                 @enderror
+                            </div>
+
+                            {{-- F02: Peringatan & keputusan eksplisit bila map terpilih hilang setelah muat ulang --}}
+                            <div id="archiveLostFolderGate" class="col-12 d-none" role="alert">
+                                <div class="border border-warning-subtle bg-warning-subtle text-warning-emphasis rounded-3 p-2 px-3 small">
+                                    <div class="fw-semibold mb-1">
+                                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Map yang sebelumnya dipilih tidak lagi tersedia setelah pembaruan daftar.
+                                    </div>
+                                    <div class="form-check mb-0">
+                                        <input id="confirmContinueWithoutLostFolder" type="checkbox" class="form-check-input">
+                                        <label for="confirmContinueWithoutLostFolder" class="form-check-label">
+                                            Saya mengerti dan ingin melanjutkan pendaftaran tanpa map (atau pilih map lain di atas).
+                                        </label>
+                                    </div>
+                                </div>
                             </div>
 
                             {{-- Pesan kosong yang membedakan filter terlalu sempit vs jenis belum punya box --}}
@@ -358,6 +375,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const emptyResetBtn = document.getElementById('btnEmptyResetFilter');
     const openBoxesLink = document.getElementById('linkOpenBoxesTab');
     const locationPreviewText = document.getElementById('archiveSelectedLocationText');
+    const lostFolderGate = document.getElementById('archiveLostFolderGate');
+    const confirmWithoutLostFolder = document.getElementById('confirmContinueWithoutLostFolder');
 
     const fileInput = document.getElementById('archivePrimaryFile');
     const fileReqMark = document.getElementById('archiveFileReqMark');
@@ -368,9 +387,36 @@ document.addEventListener('DOMContentLoaded', function () {
         filterBar.classList.remove('d-none');
     }
 
-    let previousTypeId = typeSelect ? typeSelect.value : '';
+    let confirmedTypeId = typeSelect ? String(typeSelect.value) : '';
     let isDirty = false;
     let isSubmitting = false;
+    let refreshSeq = 0;
+    let refreshController = null;
+    let requiresLostFolderDecision = false;
+
+    const clearLostFolderGate = function () {
+        requiresLostFolderDecision = false;
+        if (lostFolderGate) lostFolderGate.classList.add('d-none');
+        if (confirmWithoutLostFolder) confirmWithoutLostFolder.checked = false;
+    };
+
+    const showLostFolderGate = function () {
+        requiresLostFolderDecision = true;
+        if (lostFolderGate) lostFolderGate.classList.remove('d-none');
+        if (confirmWithoutLostFolder) confirmWithoutLostFolder.checked = false;
+    };
+
+    const abortPendingRefresh = function () {
+        refreshSeq += 1;
+        if (refreshController) {
+            try {
+                refreshController.abort();
+            } catch (e) {
+                // Abaikan galat abort
+            }
+            refreshController = null;
+        }
+    };
 
     const getRoomsMap = function () {
         const map = new Map();
@@ -538,7 +584,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const rebuildBoxes = function (preferredBoxId, preferredFolderId) {
         if (!boxSelect) return;
-        const selectedType = typeSelect ? String(typeSelect.value) : '';
+        // F02: Selalu gunakan confirmedTypeId agar dialog konfirmasi ganti jenis yang belum disetujui tidak menghapus pilihan
+        const selectedType = String(confirmedTypeId || '');
         const roomVal = filterRoom ? String(filterRoom.value) : '';
         const rackVal = filterRack ? String(filterRack.value) : '';
         const shelfVal = filterShelf ? String(filterShelf.value) : '';
@@ -645,6 +692,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (isElektronik) {
                 rebuildFolders('', '');
             }
+        }
+
+        if (isElektronik) {
+            abortPendingRefresh();
+            clearLostFolderGate();
+            if (refreshStatus) refreshStatus.classList.add('d-none');
         }
 
         if (!isElektronik) {
@@ -767,15 +820,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (typeSelect) {
         typeSelect.addEventListener('change', function () {
-            const nextTypeId = this.value;
+            const nextTypeId = String(this.value);
             const applyChange = function () {
-                previousTypeId = nextTypeId;
+                confirmedTypeId = nextTypeId;
+                clearLostFolderGate();
                 renderMetadataFields(nextTypeId);
                 // Buang box & map yang tidak cocok dengan jenis baru; pertahankan isian umum & unggahan
                 rebuildBoxes('', '');
             };
             const revertChange = function () {
-                typeSelect.value = previousTypeId;
+                typeSelect.value = confirmedTypeId;
+                updateLocationPreview();
             };
 
             if (hasFilledMetadata()) {
@@ -840,10 +895,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (refreshBtn && refreshUrl) {
         refreshBtn.addEventListener('click', function () {
-            if (refreshBtn.disabled) return;
+            if (mediumSelect && mediumSelect.value === 'elektronik') return;
+
+            abortPendingRefresh();
+            const mySeq = refreshSeq;
+            refreshController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
             refreshBtn.disabled = true;
             if (refreshStatus) {
-                refreshStatus.classList.remove('d-none', 'text-danger', 'text-success');
+                refreshStatus.classList.remove('d-none', 'text-danger', 'text-success', 'text-warning-emphasis');
+                refreshStatus.setAttribute('role', 'status');
                 refreshStatus.textContent = 'Memuat ulang daftar lokasi dan box...';
             }
 
@@ -854,35 +915,69 @@ document.addEventListener('DOMContentLoaded', function () {
                     'X-Archive-Unit-Id': String(currentUnitId),
                 },
                 credentials: 'same-origin',
+                signal: refreshController ? refreshController.signal : undefined,
             })
                 .then(function (resp) {
+                    if (mySeq !== refreshSeq) return null;
                     if (!resp.ok) {
                         throw new Error('HTTP ' + resp.status);
                     }
                     return resp.json();
                 })
                 .then(function (payload) {
+                    if (mySeq !== refreshSeq || payload === null) return;
                     if (!payload || Number(payload.unit_id) !== currentUnitId) {
                         throw new Error('Unit aktif berubah. Muat ulang halaman agar data tidak tertukar.');
                     }
+
+                    const prevBoxId = boxSelect ? String(boxSelect.value || '') : '';
+                    const prevFolderId = folderSelect ? String(folderSelect.value || '') : '';
+
                     roomsData = Array.isArray(payload.rooms) ? payload.rooms : [];
                     boxesData = Array.isArray(payload.boxes) ? payload.boxes : [];
                     populateRoomFilter(filterRoom ? filterRoom.value : '');
                     populateRackFilter(filterRoom ? filterRoom.value : '', filterRack ? filterRack.value : '');
-                    rebuildBoxes(boxSelect ? boxSelect.value : '', folderSelect ? folderSelect.value : '');
+                    rebuildBoxes(prevBoxId, prevFolderId);
 
-                    if (refreshStatus) {
-                        refreshStatus.classList.add('text-success');
-                        refreshStatus.textContent = 'Daftar lokasi dan box berhasil diperbarui tanpa mengubah draf Anda.';
+                    const nextBoxId = boxSelect ? String(boxSelect.value || '') : '';
+                    const nextFolderId = folderSelect ? String(folderSelect.value || '') : '';
+                    const lostBox = prevBoxId !== '' && nextBoxId !== prevBoxId;
+                    const lostFolder = !lostBox && prevFolderId !== '' && nextFolderId !== prevFolderId;
+
+                    if (lostBox) {
+                        clearLostFolderGate();
+                        if (refreshStatus) {
+                            refreshStatus.setAttribute('role', 'alert');
+                            refreshStatus.classList.add('text-warning-emphasis');
+                            refreshStatus.textContent = 'Daftar lokasi diperbarui, tetapi box yang sebelumnya dipilih tidak lagi tersedia. Pilih box lain sebelum menyimpan.';
+                        }
+                    } else if (lostFolder) {
+                        showLostFolderGate();
+                        if (refreshStatus) {
+                            refreshStatus.setAttribute('role', 'alert');
+                            refreshStatus.classList.add('text-warning-emphasis');
+                            refreshStatus.textContent = 'Daftar lokasi diperbarui, tetapi map yang sebelumnya dipilih tidak lagi tersedia. Pilih map lain atau konfirmasi untuk melanjutkan tanpa map.';
+                        }
+                    } else {
+                        clearLostFolderGate();
+                        if (refreshStatus) {
+                            refreshStatus.classList.add('text-success');
+                            refreshStatus.textContent = 'Daftar lokasi dan box berhasil diperbarui tanpa mengubah draf Anda.';
+                        }
                     }
                 })
                 .catch(function (err) {
+                    if (mySeq !== refreshSeq) return;
+                    if (err && err.name === 'AbortError') return;
                     if (refreshStatus) {
+                        refreshStatus.setAttribute('role', 'alert');
                         refreshStatus.classList.add('text-danger');
                         refreshStatus.textContent = 'Gagal memuat ulang daftar box: ' + (err && err.message ? err.message : 'Periksa koneksi Anda.') + ' Draf Anda tetap aman.';
                     }
                 })
                 .finally(function () {
+                    if (mySeq !== refreshSeq) return;
+                    refreshController = null;
                     refreshBtn.disabled = (mediumSelect && mediumSelect.value === 'elektronik');
                 });
         });
@@ -890,12 +985,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (boxSelect) {
         boxSelect.addEventListener('change', function () {
+            clearLostFolderGate();
             rebuildFolders(this.value, '');
         });
     }
 
     if (folderSelect) {
-        folderSelect.addEventListener('change', updateLocationPreview);
+        folderSelect.addEventListener('change', function () {
+            if (folderSelect.value) {
+                clearLostFolderGate();
+            }
+            updateLocationPreview();
+        });
     }
 
     form.addEventListener('input', function () {
@@ -907,6 +1008,11 @@ document.addEventListener('DOMContentLoaded', function () {
     form.addEventListener('submit', function (ev) {
         if (isSubmitting) {
             ev.preventDefault();
+            return;
+        }
+        if (requiresLostFolderDecision && confirmWithoutLostFolder && !confirmWithoutLostFolder.checked) {
+            ev.preventDefault();
+            confirmWithoutLostFolder.focus();
             return;
         }
         isSubmitting = true;

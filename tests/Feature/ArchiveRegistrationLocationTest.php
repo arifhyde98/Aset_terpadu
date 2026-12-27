@@ -351,4 +351,131 @@ class ArchiveRegistrationLocationTest extends TestCase
             ->assertSee('R-03 → LOKER_1 → Tingkat 5 → BOX-P2-RAK → MAP-AKTIF')
             ->assertSee('pilih ulang berkas tersebut sebelum menyimpan');
     }
+
+    public function test_f01_inconsistent_relations_hidden_and_f06_nojs_folder_and_elektronik_recovery(): void
+    {
+        $fx = $this->seedRegistrationFixture();
+        $officer = $fx['officer'];
+        $unit1 = $fx['unit1'];
+        $unit2 = $fx['unit2'];
+
+        $foreignRoom = ArchiveRoom::create([
+            'unit_id' => $unit2->id,
+            'kode' => 'R-FOREIGN-P2',
+            'nama' => 'Ruangan Asing P2',
+            'active' => true,
+        ]);
+        $foreignRack = ArchiveRack::create([
+            'room_id' => $foreignRoom->id,
+            'kode' => 'RAK-FOREIGN-P2',
+            'levels' => 4,
+            'active' => true,
+        ]);
+        $inactiveRack = ArchiveRack::create([
+            'room_id' => $fx['room']->id,
+            'kode' => 'RAK-OFF-P2',
+            'levels' => 4,
+            'active' => false,
+        ]);
+        $shortRack = ArchiveRack::create([
+            'room_id' => $fx['room']->id,
+            'kode' => 'RAK-4T',
+            'levels' => 4,
+            'active' => true,
+        ]);
+
+        $crossUnitBox = ArchiveBox::create([
+            'unit_id' => $unit1->id,
+            'archive_type_id' => $fx['typeA']->id,
+            'rack_id' => $foreignRack->id,
+            'shelf_no' => 1,
+            'nomor_box' => 'BOX-XUNIT-P2',
+            'barcode_code' => 'BOX-XUNIT-P2',
+            'lokasi_rak' => 'R-FOREIGN-P2 / RAK-FOREIGN-P2 / T1',
+            'kapasitas_maksimal' => 50,
+            'active' => true,
+        ]);
+        $outOfRangeBox = ArchiveBox::create([
+            'unit_id' => $unit1->id,
+            'archive_type_id' => $fx['typeA']->id,
+            'rack_id' => $shortRack->id,
+            'shelf_no' => 5,
+            'nomor_box' => 'BOX-OVER-T5',
+            'barcode_code' => 'BOX-OVER-T5',
+            'lokasi_rak' => 'R-03 / RAK-4T / T5',
+            'kapasitas_maksimal' => 50,
+            'active' => true,
+        ]);
+        $inactiveRackBox = ArchiveBox::create([
+            'unit_id' => $unit1->id,
+            'archive_type_id' => $fx['typeA']->id,
+            'rack_id' => $inactiveRack->id,
+            'shelf_no' => 1,
+            'nomor_box' => 'BOX-INACTIVE-RACK',
+            'barcode_code' => 'BOX-INACTIVE-RACK',
+            'lokasi_rak' => 'R-03 / RAK-OFF-P2 / T1',
+            'kapasitas_maksimal' => 50,
+            'active' => true,
+        ]);
+        $nullShelfBox = ArchiveBox::create([
+            'unit_id' => $unit1->id,
+            'archive_type_id' => $fx['typeA']->id,
+            'rack_id' => $shortRack->id,
+            'shelf_no' => null,
+            'nomor_box' => 'BOX-NULL-SHELF',
+            'barcode_code' => 'BOX-NULL-SHELF',
+            'kapasitas_maksimal' => 50,
+            'active' => true,
+        ]);
+
+        // F01: Tidak ada detail lintas unit maupun status terverifikasi palsu di HTML dan JSON
+        $htmlRes = $this->actingAs($officer)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->get(route('elabel.dynamic.register.create'));
+
+        $htmlRes->assertOk()
+            ->assertDontSee('R-FOREIGN-P2')
+            ->assertDontSee('RAK-FOREIGN-P2')
+            ->assertDontSee('Ruangan Asing P2')
+            ->assertSee('Lokasi perlu diatur ulang')
+            // F06: Map aktif tersedia di HTML awal tanpa JS berlabel box & jenis
+            ->assertSee('MAP-AKTIF — Map Aktif (Box: BOX-P2-RAK · SK Penghapusan)')
+            // F02: Gate konfirmasi kehilangan map tersedia
+            ->assertSee('archiveLostFolderGate')
+            ->assertSee('confirmContinueWithoutLostFolder');
+
+        $jsonRes = $this->actingAs($officer)
+            ->withHeaders(['X-Archive-Unit-Id' => (string) $unit1->id])
+            ->getJson(route('elabel.dynamic.register.create', ['format' => 'location_options']));
+        $jsonRes->assertOk();
+
+        $boxesById = collect($jsonRes->json('boxes'))->keyBy('id');
+        foreach ([$crossUnitBox->id, $outOfRangeBox->id, $inactiveRackBox->id, $nullShelfBox->id] as $badId) {
+            $row = $boxesById->get($badId);
+            $this->assertFalse($row['has_verified_rack']);
+            $this->assertTrue($row['has_inconsistent_location']);
+            $this->assertNull($row['room_kode']);
+            $this->assertNull($row['rack_kode']);
+            $this->assertSame('Lokasi perlu diatur ulang', $row['location_short']);
+        }
+
+        // F06: Setelah validasi Elektronik gagal (tanpa file), kontrol box & map tetap tidak tersembunyi/nonaktif di HTML server
+        $elekFail = $this->actingAs($officer)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->from(route('elabel.dynamic.register.create'))
+            ->followingRedirects()
+            ->post(route('elabel.dynamic.register.store'), [
+                '_archive_unit_id' => $unit1->id,
+                'archive_type_id' => $fx['typeA']->id,
+                'medium' => 'elektronik',
+                'nomor_dokumen' => 'ELEK-NOJS-01',
+                'nama_dokumen' => 'Dokumen Elektronik Gagal File',
+            ]);
+
+        $elekFail->assertOk();
+        $elekHtml = $elekFail->getContent();
+        $this->assertMatchesRegularExpression('/id="archivePhysicalStorageSection"[^>]*class="col-12"/', $elekHtml);
+        $this->assertDoesNotMatchRegularExpression('/id="archiveBoxSelect"[^>]*\bdisabled\b/', $elekHtml);
+        $this->assertDoesNotMatchRegularExpression('/id="archiveFolderSelect"[^>]*\bdisabled\b/', $elekHtml);
+    }
 }

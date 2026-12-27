@@ -19,6 +19,7 @@ use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\Opd;
 use App\Models\User;
+use App\Services\Elabel\Dynamic\ArchiveBoxQuery;
 use App\Services\Elabel\Dynamic\ArchiveCatalogQuery;
 use App\Services\Elabel\Dynamic\ArchiveEventLogger;
 use App\Services\Elabel\Dynamic\ArchiveFeatureFlag;
@@ -266,14 +267,17 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
 
         $boxes = ArchiveBox::forUnit($unit->id)
             ->where('active', true)
+            ->whereHas('archiveType', static fn ($q) => $q->where('unit_id', $unit->id)->where('is_active', true))
             ->with([
-                'archiveType:id,kode,nama',
+                'archiveType:id,unit_id,kode,nama,is_active',
                 'rack:id,room_id,kode,levels,active',
-                'rack.room:id,kode,nama,active',
+                'rack.room:id,unit_id,kode,nama,active',
                 'activeFolders:id,archive_box_id,kode,nama',
             ])
             ->orderBy('nomor_box')
             ->get();
+
+        $boxQuery = app(ArchiveBoxQuery::class);
 
         $roomsPayload = $rooms->map(static function (ArchiveRoom $room): array {
             return [
@@ -291,43 +295,27 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             ];
         })->values()->all();
 
-        $boxesPayload = $boxes->map(static function (ArchiveBox $box): array {
-            $hasVerifiedRack = $box->rack !== null && $box->rack->room !== null;
-            $roomKode = $hasVerifiedRack ? (string) $box->rack->room->kode : null;
-            $roomNama = $hasVerifiedRack ? (string) $box->rack->room->nama : null;
-            $rackKode = $hasVerifiedRack ? (string) $box->rack->kode : null;
-            $shelfNo = $hasVerifiedRack ? (int) ($box->shelf_no ?? 1) : null;
-            $legacyLocation = ! $hasVerifiedRack && trim((string) ($box->lokasi_rak ?? '')) !== ''
-                ? trim((string) $box->lokasi_rak)
-                : null;
-
-            if ($hasVerifiedRack) {
-                $locationShort = "{$roomKode} / {$rackKode} / T{$shelfNo}";
-                $locationPath = "{$roomKode} → {$rackKode} → Tingkat {$shelfNo} → {$box->nomor_box}";
-            } elseif ($legacyLocation !== null) {
-                $locationShort = "Keterangan lama: {$legacyLocation} (belum di rak)";
-                $locationPath = "Belum terhubung ke rak (keterangan lama: {$legacyLocation}) → {$box->nomor_box}";
-            } else {
-                $locationShort = 'Belum ditempatkan';
-                $locationPath = "Belum ditempatkan → {$box->nomor_box}";
-            }
+        $boxesPayload = $boxes->map(static function (ArchiveBox $box) use ($boxQuery, $unit): array {
+            $loc = $boxQuery->resolveVerifiedLocation($box, (int) $unit->id);
 
             return [
                 'id' => (int) $box->id,
                 'archive_type_id' => (int) $box->archive_type_id,
                 'archive_type_nama' => (string) ($box->archiveType?->nama ?? '-'),
                 'nomor_box' => (string) $box->nomor_box,
-                'has_verified_rack' => $hasVerifiedRack,
-                'room_id' => $hasVerifiedRack ? (int) $box->rack->room_id : null,
-                'room_kode' => $roomKode,
-                'room_nama' => $roomNama,
-                'rack_id' => $hasVerifiedRack ? (int) $box->rack_id : null,
-                'rack_kode' => $rackKode,
-                'shelf_no' => $shelfNo,
-                'legacy_location' => $legacyLocation,
-                'location_short' => $locationShort,
-                'location_path' => $locationPath,
-                'option_label' => "{$box->nomor_box} · {$locationShort}",
+                'location_status' => $loc['status'],
+                'has_verified_rack' => $loc['has_verified_rack'],
+                'has_inconsistent_location' => $loc['has_inconsistent_location'],
+                'room_id' => $loc['room_id'],
+                'room_kode' => $loc['room_kode'],
+                'room_nama' => $loc['room_nama'],
+                'rack_id' => $loc['rack_id'],
+                'rack_kode' => $loc['rack_kode'],
+                'shelf_no' => $loc['shelf_no'],
+                'legacy_location' => $loc['legacy_location'],
+                'location_short' => $loc['short_label'],
+                'location_path' => $loc['path_label'],
+                'option_label' => "{$box->nomor_box} · {$loc['short_label']}",
                 'folders' => $box->activeFolders->map(static fn ($f): array => [
                     'id' => (int) $f->id,
                     'kode' => (string) $f->kode,
