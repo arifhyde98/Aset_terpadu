@@ -37,6 +37,7 @@ class AsetTanahService
             'wilayahKecamatan',
             'wilayahDesa',
             'sertifikatElabel',
+            'suratPenyerahanElabel',
             'masterNamaAset'
         ]);
 
@@ -64,6 +65,16 @@ class AsetTanahService
                           ->where(function($sub2) use ($search) {
                               $sub2->where('nama_pemilik', 'LIKE', "%{$search}%")
                                    ->orWhere('status_penggunaan', 'LIKE', "%{$search}%");
+                          });
+                  })
+                  ->orWhereExists(function($sub) use ($search) {
+                      $sub->select(DB::raw(1))
+                          ->from('elabel_surat_penyerahan')
+                          ->whereColumn('elabel_surat_penyerahan.nibar', 'aset_tanah.kode_aset')
+                          ->where(function($sub2) use ($search) {
+                              $sub2->where('no_surat', 'LIKE', "%{$search}%")
+                                   ->orWhere('pemberi_hibah', 'LIKE', "%{$search}%")
+                                   ->orWhere('jenis_penyerahan', 'LIKE', "%{$search}%");
                           });
                   });
             });
@@ -239,14 +250,23 @@ class AsetTanahService
         $dokumenList = DB::table('dokumen_aset')->where('id_aset', $id)->orderBy('uploaded_at', 'desc')->get();
 
         $elabelSertifikat = null;
-        if (!empty($aset->kode_aset) && class_exists(\App\Models\Elabel\ElabelSertifikat::class)) {
+        $elabelSuratPenyerahan = collect();
+        if (!empty($aset->kode_aset)) {
             $cleanNibar = trim($aset->kode_aset);
-            $elabelSertifikat = \App\Models\Elabel\ElabelSertifikat::with('box')
-                ->where('nibar', $cleanNibar)
-                ->first();
+            if (class_exists(\App\Models\Elabel\ElabelSertifikat::class)) {
+                $elabelSertifikat = \App\Models\Elabel\ElabelSertifikat::with('box')
+                    ->where('nibar', $cleanNibar)
+                    ->first();
+            }
+            if (class_exists(\App\Models\Elabel\ElabelSuratPenyerahan::class)) {
+                $elabelSuratPenyerahan = \App\Models\Elabel\ElabelSuratPenyerahan::with(['box', 'opd'])
+                    ->whereRaw('TRIM(nibar) = ?', [$cleanNibar])
+                    ->orderBy('id', 'desc')
+                    ->get();
+            }
         }
 
-        return compact('aset', 'prosesList', 'statusList', 'pengamanan', 'dokumenList', 'elabelSertifikat');
+        return compact('aset', 'prosesList', 'statusList', 'pengamanan', 'dokumenList', 'elabelSertifikat', 'elabelSuratPenyerahan');
     }
 
     /**

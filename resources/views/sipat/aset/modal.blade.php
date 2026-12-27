@@ -105,7 +105,7 @@
     <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Tutup"></button>
 </div>
 
-<!-- Navigasi 5 Tab -->
+<!-- Navigasi 6 Tab -->
 <div class="px-4 pt-3 border-bottom">
     <ul class="nav nav-tabs modal-tabs border-bottom-0" id="assetDetailTabs" role="tablist">
         <li class="nav-item" role="presentation">
@@ -131,6 +131,14 @@
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="elabel-tab" data-bs-toggle="tab" data-bs-target="#tab-elabel" type="button" role="tab">
                 <i class="bi bi-box-seam me-1.5"></i>Arsip Fisik (eLabel)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="surat-penyerahan-tab" data-bs-toggle="tab" data-bs-target="#tab-surat-penyerahan" type="button" role="tab">
+                <i class="bi bi-file-earmark-text me-1.5"></i>Surat Penyerahan (eLabel)
+                @if(isset($elabelSuratPenyerahan) && $elabelSuratPenyerahan->isNotEmpty())
+                    <span class="badge bg-primary-subtle text-primary rounded-pill ms-1">{{ $elabelSuratPenyerahan->count() }}</span>
+                @endif
             </button>
         </li>
     </ul>
@@ -696,6 +704,179 @@
                             <p class="text-secondary small mb-0">Arsip fisik sertifikat di eLabel hanya dapat didaftarkan jika status proses pensertifikatan aset tanah ini sudah berstatus <strong>Bersertifikat / Selesai</strong>.</p>
                         </div>
                     @endif
+                @endif
+            </div>
+        </div>
+
+        <!-- TAB 6: Surat Penyerahan (eLabel) -->
+        <div class="tab-pane fade" id="tab-surat-penyerahan" role="tabpanel">
+            @php
+                $suratPenyerahanList = $elabelSuratPenyerahan ?? collect();
+                $createSuratPenyerahanUrl = route('elabel.surat-penyerahan.create', [
+                    'nibar'             => $aset->kode_aset ?? '',
+                    'spesifikasi'       => $aset->nama_aset ?? '',
+                    'dinas'             => $aset->opdSipat->nama ?? $aset->opd ?? '',
+                    'sipat_opd_id'      => $aset->opd_id ?? '',
+                    'luas'              => $aset->luas ?? '',
+                    'tanggal_perolehan' => $aset->tanggal_perolehan ?? '',
+                    'jenis_penyerahan'  => $aset->dasar_perolehan ?: 'Hibah',
+                    'alamat'            => $aset->alamat ?? '',
+                    'lokasi'            => $aset->wilayahKecamatan->nama ?? '',
+                    'status_penggunaan' => $aset->peruntukan ?? '',
+                ]);
+            @endphp
+            <div class="detail-card-surface p-4">
+                <div class="d-flex align-items-center justify-content-between mb-3 border-bottom pb-2 flex-wrap gap-2">
+                    <h6 class="fw-bold mb-0 text-body"><i class="bi bi-file-earmark-text me-1 text-primary"></i> Arsip Surat Penyerahan (eLabel)</h6>
+                    <div class="d-flex align-items-center gap-2">
+                        @if($isElabelAdmin && $suratPenyerahanList->isNotEmpty())
+                            <a href="{{ $createSuratPenyerahanUrl }}" target="_blank" class="btn btn-sm btn-outline-primary fw-semibold">
+                                <i class="bi bi-plus-lg me-1"></i> Tambah Surat Penyerahan
+                            </a>
+                        @endif
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1.5 fs-6 fw-bold">Modul eLABEL</span>
+                    </div>
+                </div>
+
+                @if($suratPenyerahanList->isNotEmpty())
+                    <div class="alert alert-success border-0 bg-success bg-opacity-10 text-success rounded-3 mb-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div>
+                            <i class="bi bi-check-circle-fill me-2 fs-5"></i>
+                            <strong>{{ $suratPenyerahanList->count() }} Arsip Surat Penyerahan Terhubung</strong> — Terkait dengan NIBAR <code>{{ $aset->kode_aset }}</code>.
+                        </div>
+                    </div>
+
+                    @foreach($suratPenyerahanList as $suratIdx => $surat)
+                        @php
+                            $suratPdfUrl = $isElabelAdmin
+                                ? route('elabel.surat-penyerahan.pdf', $surat->id)
+                                : route('sipat.aset.surat-penyerahan-pdf', ['aset' => $aset->id_aset, 'surat' => $surat->id]);
+                        @endphp
+                        <div class="p-3 bg-body rounded-4 border {{ !$loop->last ? 'mb-4' : '' }}">
+                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 pb-2 border-bottom">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="badge bg-secondary-subtle text-body border px-2 py-1">#{{ $suratIdx + 1 }}</span>
+                                    <span class="fw-bold text-navy font-monospace fs-6">{{ $surat->no_surat }}</span>
+                                    @if($surat->jenis_penyerahan)
+                                        <span class="badge bg-info-subtle text-info border border-info-subtle">{{ $surat->jenis_penyerahan }}</span>
+                                    @endif
+                                </div>
+                                @if($isElabelAdmin)
+                                    <a href="{{ route('elabel.surat-penyerahan.show', $surat->id) }}" target="_blank" class="btn btn-sm btn-success fw-semibold">
+                                        <i class="bi bi-eye me-1"></i> Buka Katalog eLabel
+                                    </a>
+                                @endif
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-4">
+                                    <div class="p-3 bg-light rounded-3 border h-100">
+                                        <small class="text-secondary d-block fw-semibold text-uppercase mb-1">KODE BOX GUDANG</small>
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-2 fs-6 rounded-3 fw-bold">
+                                            <i class="bi bi-archive me-1"></i> {{ $surat->box->box_code ?? 'Box Belum Ditentukan' }}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-3 bg-light rounded-3 border h-100">
+                                        <small class="text-secondary d-block fw-semibold text-uppercase mb-1">LOKASI RAK / WILAYAH</small>
+                                        <span class="fw-bold text-dark fs-6"><i class="bi bi-geo-alt text-danger me-1"></i> {{ $surat->box->lokasi ?? $surat->lokasi ?? '-' }}</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-3 bg-light rounded-3 border h-100">
+                                        <small class="text-secondary d-block fw-semibold text-uppercase mb-1">PEMBERI HIBAH / INSTANSI</small>
+                                        <span class="fw-semibold text-dark">{{ $surat->pemberi_hibah ?: '-' }}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-4">
+                                    <small class="text-secondary d-block fw-semibold text-uppercase mb-1">TANGGAL PEROLEHAN</small>
+                                    <div class="fw-semibold text-dark">{{ $surat->tanggal_perolehan ? $surat->tanggal_perolehan->format('d/m/Y') : '-' }}</div>
+                                </div>
+                                <div class="col-md-4">
+                                    <small class="text-secondary d-block fw-semibold text-uppercase mb-1">LUAS (TERCATAT DI SURAT)</small>
+                                    <div class="fw-semibold text-dark font-monospace">{{ $surat->luas ? number_format($surat->luas, 2, ',', '.') . ' m²' : '-' }}</div>
+                                </div>
+                                <div class="col-md-4">
+                                    <small class="text-secondary d-block fw-semibold text-uppercase mb-1">DINAS / OPD PENGGUNA</small>
+                                    <div class="fw-semibold text-dark">{{ $surat->opd?->nama ?? ($surat->dinas ?: '-') }}</div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                                @if($surat->hasPdfFile())
+                                    <a href="{{ $suratPdfUrl }}" target="_blank" class="btn btn-sm btn-primary fw-medium shadow-sm">
+                                        <i class="bi bi-file-earmark-pdf me-1"></i> Buka Fullscreen PDF
+                                    </a>
+                                @endif
+
+                                @if($isElabelAdmin && $surat->box_id)
+                                    <a href="{{ route('elabel.surat-penyerahan-boxes.show', $surat->box_id) }}" target="_blank" class="btn btn-sm btn-light border fw-medium">
+                                        <i class="bi bi-box-seam me-1"></i> Detail Box Gudang
+                                    </a>
+                                @endif
+                            </div>
+
+                            @if($surat->hasPdfFile())
+                                <div class="mt-3 pt-3 border-top">
+                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                        <h6 class="fw-bold mb-0 text-navy small"><i class="bi bi-file-earmark-pdf text-danger me-1"></i> Viewer Scan PDF Surat Penyerahan</h6>
+                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-2.5 py-1 small">PDF Viewer</span>
+                                    </div>
+                                    <div class="rounded-4 overflow-hidden border shadow-sm" style="height: 460px; background: #525659;">
+                                        <iframe src="{{ $suratPdfUrl }}" style="width: 100%; height: 100%; border: none;"></iframe>
+                                    </div>
+                                </div>
+                            @else
+                                <div class="mt-3 pt-3 border-top">
+                                    <div class="p-3 bg-light rounded-3 border text-center text-secondary">
+                                        <i class="bi bi-file-earmark-x fs-3 d-block mb-1 text-warning opacity-75"></i>
+                                        <span class="small fw-semibold">File scan PDF surat penyerahan belum diunggah di Katalog eLabel.</span>
+                                        @if($isElabelAdmin)
+                                            <div class="mt-2">
+                                                <a href="{{ route('elabel.surat-penyerahan.edit', $surat->id) }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                                    <i class="bi bi-upload me-1"></i> Upload Scan PDF Sekarang
+                                                </a>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                @else
+                    <div class="alert alert-info border-0 bg-info bg-opacity-10 text-dark rounded-3 mb-4">
+                        <div class="d-flex align-items-center">
+                            <i class="bi bi-info-circle-fill text-info me-2 fs-5"></i>
+                            <div>
+                                <strong>Belum Ada Arsip Surat Penyerahan Terhubung</strong>
+                                <div class="small text-secondary mt-1">
+                                    Surat penyerahan (hibah / serah terima) untuk aset ini belum tercatat di eLabel. Pendaftaran dapat dilakukan kapan saja tanpa harus menunggu status bersertifikat.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 bg-body rounded-3 border text-center my-3">
+                        <i class="bi bi-file-earmark-plus text-primary fs-1 d-block mb-2"></i>
+                        <h6 class="fw-bold text-dark mb-1">Daftarkan Arsip Surat Penyerahan</h6>
+                        <p class="text-secondary small mb-3">
+                            @if($isElabelAdmin)
+                                Klik tombol di bawah untuk mendaftarkan surat penyerahan aset tanah ini ke Katalog eLabel dengan data terisi otomatis (seluruh kolom tetap bebas disesuaikan).
+                            @else
+                                Pendaftaran arsip fisik surat penyerahan ke Katalog eLabel dikelola oleh Admin Aset (BMD) / Super Admin.
+                            @endif
+                        </p>
+
+                        @if($isElabelAdmin)
+                            <a href="{{ $createSuratPenyerahanUrl }}" target="_blank" class="btn btn-primary fw-bold px-4 py-2 shadow-sm">
+                                <i class="bi bi-plus-lg me-1"></i> + Daftarkan Surat Penyerahan ke eLabel
+                            </a>
+                        @endif
+                    </div>
                 @endif
             </div>
         </div>

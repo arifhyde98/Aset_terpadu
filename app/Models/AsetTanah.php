@@ -125,6 +125,15 @@ class AsetTanah extends Model
     }
 
     /**
+     * Relasi ke surat penyerahan fisik di modul e-Label (berdasarkan NIBAR / kode_aset).
+     * Bersifat longgar (1-to-many): 1 bidang tanah dapat memiliki lebih dari satu surat penyerahan.
+     */
+    public function suratPenyerahanElabel(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(\App\Models\Elabel\ElabelSuratPenyerahan::class, 'nibar', 'kode_aset');
+    }
+
+    /**
      * Relasi ke Gedung dan Bangunan (KIB C) yang berdiri di atas bidang tanah ini.
      */
     public function bangunan(): \Illuminate\Database\Eloquent\Relations\HasMany

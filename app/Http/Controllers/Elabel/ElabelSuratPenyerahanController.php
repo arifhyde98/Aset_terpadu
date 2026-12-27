@@ -56,10 +56,37 @@ class ElabelSuratPenyerahanController extends Controller implements HasMiddlewar
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
+        $nibar = trim((string) $request->get('nibar', ''));
+        $linkedAset = null;
+
+        if ($nibar !== '') {
+            $linkedAset = \App\Models\AsetTanah::withoutGlobalScopes()
+                ->with(['opdSipat', 'wilayahKecamatan'])
+                ->where('kode_aset', $nibar)
+                ->first();
+        }
+
+        $item = [
+            'no_surat'          => $request->get('no_surat'),
+            'nibar'             => $nibar !== '' ? $nibar : ($linkedAset?->kode_aset ?? null),
+            'jenis_penyerahan'  => $request->get('jenis_penyerahan') ?: ($linkedAset?->dasar_perolehan ?: 'Hibah'),
+            'pemberi_hibah'     => $request->get('pemberi_hibah'),
+            'status_penggunaan' => $request->get('status_penggunaan') ?: ($linkedAset?->peruntukan ?? null),
+            'spesifikasi'       => $request->get('spesifikasi') ?: ($linkedAset?->nama_aset ?? null),
+            'luas'              => $request->get('luas') ?: ($linkedAset?->luas ?? null),
+            'tanggal_perolehan' => $request->get('tanggal_perolehan') ?: ($linkedAset?->tanggal_perolehan ?? null),
+            'lokasi'            => $request->get('lokasi') ?: ($linkedAset?->wilayahKecamatan?->nama ?? null),
+            'sipat_opd_id'      => $request->get('sipat_opd_id') ?: ($linkedAset?->opd_id ?? null),
+            'dinas'             => $request->get('dinas') ?: ($linkedAset ? ($linkedAset->opdSipat->nama ?? $linkedAset->opd) : null),
+            'alamat'            => $request->get('alamat') ?: ($linkedAset?->alamat ?? null),
+        ];
+
         $opds = \App\Models\Opd::where('aktif', 1)->orderBy('nama', 'asc')->get();
         return view('elabel.surat_penyerahan.create', [
+            'item'       => $item,
+            'linkedAset' => $linkedAset,
             'opds'       => $opds,
             'activeMenu' => 'surat_penyerahan',
         ]);
@@ -68,6 +95,18 @@ class ElabelSuratPenyerahanController extends Controller implements HasMiddlewar
     public function store(StoreElabelSuratPenyerahanRequest $request): RedirectResponse
     {
         $payload = $request->validated();
+        $payload['nibar'] = isset($payload['nibar']) && trim((string) $payload['nibar']) !== ''
+            ? trim((string) $payload['nibar'])
+            : null;
+
+        if (!empty($payload['sipat_opd_id'])) {
+            $opd = \App\Models\Opd::find($payload['sipat_opd_id']);
+            $payload['dinas'] = $opd?->nama;
+        } else {
+            $dinasText = isset($payload['dinas']) ? trim((string) $payload['dinas']) : '';
+            $payload['dinas'] = $dinasText !== '' ? $dinasText : null;
+        }
+
         $payload['box_id'] = $this->resolveBoxId($payload['lokasi'] ?? null);
 
         if ($request->hasFile('pdf') && $request->file('pdf')->isValid()) {
@@ -88,9 +127,18 @@ class ElabelSuratPenyerahanController extends Controller implements HasMiddlewar
             return redirect()->route('elabel.surat-penyerahan.index')->with('error', 'Data surat penyerahan tidak ditemukan.');
         }
 
+        $linkedAset = null;
+        if (!empty($item->nibar)) {
+            $linkedAset = \App\Models\AsetTanah::withoutGlobalScopes()
+                ->with('opdSipat')
+                ->where('kode_aset', trim($item->nibar))
+                ->first();
+        }
+
         $opds = \App\Models\Opd::where('aktif', 1)->orderBy('nama', 'asc')->get();
         return view('elabel.surat_penyerahan.edit', [
             'item'       => $item,
+            'linkedAset' => $linkedAset,
             'opds'       => $opds,
             'activeMenu' => 'surat_penyerahan',
         ]);
@@ -103,8 +151,17 @@ class ElabelSuratPenyerahanController extends Controller implements HasMiddlewar
             return redirect()->route('elabel.surat-penyerahan.index')->with('error', 'Data surat penyerahan tidak ditemukan.');
         }
 
+        $linkedAset = null;
+        if (!empty($item->nibar)) {
+            $linkedAset = \App\Models\AsetTanah::withoutGlobalScopes()
+                ->with(['opdSipat', 'wilayahKecamatan', 'latestProses.statusProses'])
+                ->where('kode_aset', trim($item->nibar))
+                ->first();
+        }
+
         return view('elabel.surat_penyerahan.show', [
             'item'       => $item,
+            'linkedAset' => $linkedAset,
             'activeMenu' => 'surat_penyerahan',
         ]);
     }
@@ -117,6 +174,18 @@ class ElabelSuratPenyerahanController extends Controller implements HasMiddlewar
         }
 
         $payload = $request->validated();
+        $payload['nibar'] = isset($payload['nibar']) && trim((string) $payload['nibar']) !== ''
+            ? trim((string) $payload['nibar'])
+            : null;
+
+        if (!empty($payload['sipat_opd_id'])) {
+            $opd = \App\Models\Opd::find($payload['sipat_opd_id']);
+            $payload['dinas'] = $opd?->nama;
+        } else {
+            $dinasText = isset($payload['dinas']) ? trim((string) $payload['dinas']) : '';
+            $payload['dinas'] = $dinasText !== '' ? $dinasText : null;
+        }
+
         $payload['box_id'] = $this->resolveBoxId($payload['lokasi'] ?? null, $id, $item->box_id);
 
         if ($request->hasFile('pdf') && $request->file('pdf')->isValid()) {

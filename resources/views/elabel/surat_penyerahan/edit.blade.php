@@ -38,6 +38,23 @@
 
     <div class="card border-0 shadow-sm rounded-4">
         <div class="card-body p-4">
+            @if(!empty($linkedAset))
+                <div class="alert alert-success border-0 bg-success bg-opacity-10 text-success rounded-3 d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-link-45deg fs-4"></i>
+                        <div>
+                            <div class="fw-bold">Terhubung ke Aset Tanah SIPAT: {{ $linkedAset->nama_aset }}</div>
+                            <div class="small text-secondary">
+                                NIBAR <code>{{ $linkedAset->kode_aset }}</code> — {{ $linkedAset->opdSipat->nama ?? $linkedAset->opd ?? '-' }}. Seluruh kolom di bawah tetap bebas diubah.
+                            </div>
+                        </div>
+                    </div>
+                    <a href="{{ route('sipat.aset.index', ['search' => $linkedAset->kode_aset]) }}" target="_blank" class="btn btn-sm btn-outline-success fw-semibold">
+                        <i class="bi bi-box-arrow-up-right me-1"></i> Lihat di SIPAT
+                    </a>
+                </div>
+            @endif
+
             <form action="{{ route('elabel.surat-penyerahan.update', $item->id) }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
@@ -49,8 +66,11 @@
                     </div>
 
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold small">NIBAR</label>
+                        <label class="form-label fw-semibold small">NIBAR <span class="text-secondary fw-normal">(Opsional)</span></label>
                         <input type="text" name="nibar" value="{{ old('nibar', $item->nibar) }}" class="form-control">
+                        @if(!empty($item->nibar) && empty($linkedAset))
+                            <div class="small text-secondary mt-1"><i class="bi bi-info-circle"></i> NIBAR belum ditemukan di Aset Tanah SIPAT (tetap dapat disimpan).</div>
+                        @endif
                     </div>
 
                     <div class="col-md-4">

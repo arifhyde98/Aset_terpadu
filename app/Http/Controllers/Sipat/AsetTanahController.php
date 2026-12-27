@@ -298,12 +298,13 @@ class AsetTanahController extends Controller implements HasMiddleware
         $data = $this->asetTanahService->getAsetDetailsForModal($aset->id_aset);
 
         return view('sipat.aset.modal', [
-            'aset'             => $data['aset'],
-            'prosesList'       => $data['prosesList'],
-            'statusList'       => $data['statusList'],
-            'pengamanan'       => $data['pengamanan'],
-            'dokumenList'      => $data['dokumenList'],
-            'elabelSertifikat' => $data['elabelSertifikat'],
+            'aset'                  => $data['aset'],
+            'prosesList'            => $data['prosesList'],
+            'statusList'            => $data['statusList'],
+            'pengamanan'            => $data['pengamanan'],
+            'dokumenList'           => $data['dokumenList'],
+            'elabelSertifikat'      => $data['elabelSertifikat'],
+            'elabelSuratPenyerahan' => $data['elabelSuratPenyerahan'],
         ]);
     }
 
@@ -339,6 +340,47 @@ class AsetTanahController extends Controller implements HasMiddleware
         return response()->file($fullPath, [
             'Content-Type'        => 'application/pdf',
             'Content-Disposition' => 'inline; filename="sertipikat-' . $sertifikat->id . '.pdf"',
+            'Cache-Control'       => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'              => 'no-cache',
+            'Expires'             => '0',
+        ]);
+    }
+
+    /**
+     * Menampilkan pratinjau scan PDF surat penyerahan (read-only, terisolasi tenant OPD/KPB)
+     * menggunakan relasi NIBAR tanpa membuka akses ke modul eLABEL.
+     */
+    public function viewSuratPenyerahanPdf(AsetTanah $aset, int $surat)
+    {
+        $this->checkAsetOwnership($aset);
+
+        $nibar = trim((string) $aset->kode_aset);
+        if ($nibar === '') {
+            abort(404, 'File PDF surat penyerahan tidak ditemukan.');
+        }
+
+        $item = \App\Models\Elabel\ElabelSuratPenyerahan::where('id', $surat)
+            ->whereRaw('TRIM(nibar) = ?', [$nibar])
+            ->first();
+
+        if (!$item || !$item->pdf_path) {
+            abort(404, 'File PDF surat penyerahan tidak ditemukan.');
+        }
+
+        $fullPath = null;
+        if (\Illuminate\Support\Facades\Storage::disk('local')->exists($item->pdf_path)) {
+            $fullPath = \Illuminate\Support\Facades\Storage::disk('local')->path($item->pdf_path);
+        } elseif (\Illuminate\Support\Facades\Storage::disk('public')->exists($item->pdf_path)) {
+            $fullPath = \Illuminate\Support\Facades\Storage::disk('public')->path($item->pdf_path);
+        }
+
+        if (!$fullPath) {
+            abort(404, 'File PDF surat penyerahan tidak ditemukan.');
+        }
+
+        return response()->file($fullPath, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="surat-penyerahan-' . $item->id . '.pdf"',
             'Cache-Control'       => 'no-store, no-cache, must-revalidate, max-age=0',
             'Pragma'              => 'no-cache',
             'Expires'             => '0',

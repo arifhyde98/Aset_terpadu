@@ -104,6 +104,51 @@
                     </div>
                 </div>
             </div>
+
+            <div class="card border-0 shadow-sm rounded-4 mb-4">
+                <div class="card-header bg-white border-0 py-3 px-4">
+                    <h6 class="fw-bold text-navy mb-0"><i class="bi bi-link-45deg me-2 text-primary"></i> Keterhubungan Aset Tanah (SIPAT)</h6>
+                </div>
+                <div class="card-body p-4 pt-0">
+                    @if(!empty($linkedAset))
+                        <div class="mb-3">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1">
+                                <i class="bi bi-check-circle-fill me-1"></i> Terhubung ke KIB A / SIPAT
+                            </span>
+                        </div>
+                        <div class="small text-secondary text-uppercase fw-semibold">Nama Aset</div>
+                        <div class="fw-bold text-dark mb-2">{{ $linkedAset->nama_aset }}</div>
+
+                        @if($linkedAset->peruntukan)
+                            <div class="small text-secondary text-uppercase fw-semibold">Peruntukan</div>
+                            <div class="fw-medium text-dark mb-2">{{ $linkedAset->peruntukan }}</div>
+                        @endif
+
+                        <div class="small text-secondary text-uppercase fw-semibold">OPD Pengelola (SIPAT)</div>
+                        <div class="fw-medium text-dark mb-2">{{ $linkedAset->opdSipat->nama ?? $linkedAset->opd ?? '-' }}</div>
+
+                        <div class="small text-secondary text-uppercase fw-semibold">Status Pensertifikatan</div>
+                        <div class="fw-medium text-dark mb-3">{{ $linkedAset->latestProses?->statusProses?->nama_status ?? 'Belum Diurus' }}</div>
+
+                        <a href="{{ route('sipat.aset.index', ['search' => $linkedAset->kode_aset]) }}" target="_blank" class="btn btn-sm btn-outline-primary w-100 fw-semibold">
+                            <i class="bi bi-box-arrow-up-right me-1"></i> Lihat Aset Tanah di SIPAT
+                        </a>
+                    @else
+                        <div class="p-3 bg-light rounded-3 border text-center">
+                            <span class="badge bg-secondary-subtle text-secondary border px-2.5 py-1 mb-2">
+                                <i class="bi bi-unlink me-1"></i> Belum Terhubung ke SIPAT
+                            </span>
+                            <div class="small text-secondary">
+                                @if(!empty($item->nibar))
+                                    NIBAR <code>{{ $item->nibar }}</code> belum ditemukan pada Master Aset Tanah (KIB A).
+                                @else
+                                    Isi kolom NIBAR pada menu Edit jika surat ini terkait dengan bidang tanah di SIPAT.
+                                @endif
+                            </div>
+                        </div>
+                    @endif
+                </div>
+            </div>
         </div>
     </div>
 
