@@ -103,16 +103,16 @@ class ArchiveDossierTemplateService
     }
 
     /**
-     * Buat templat baru beserta daftar persyaratannya dalam satu transaksi.
+     * Kode tetap hanya untuk pemasangan data awal. Formulir web tetap memakai kode otomatis.
      *
      * @param  array<string, mixed>  $data
      */
-    public function create(ArchiveUnit $unit, array $data, User $actor): ArchiveDossierTemplate
+    public function create(ArchiveUnit $unit, array $data, User $actor, ?string $initialCode = null): ArchiveDossierTemplate
     {
         $normalizedItems = $this->normalizeItems($data['items'] ?? []);
 
-        return DB::transaction(function () use ($unit, $data, $normalizedItems, $actor): ArchiveDossierTemplate {
-            $kode = $this->generateUniqueCode($unit);
+        return DB::transaction(function () use ($unit, $data, $normalizedItems, $actor, $initialCode): ArchiveDossierTemplate {
+            $kode = $initialCode ?? $this->generateUniqueCode($unit);
 
             $template = ArchiveDossierTemplate::create([
                 'unit_id' => $unit->id,

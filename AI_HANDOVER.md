@@ -685,6 +685,7 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
   - Integrasi 2 Donut Chart berdampingan di Landing Page (`/`) dengan modal interaktif full-featured (`#modalSebaranOpdLanding` dan `#modalSebaranKecamatanLanding`).
 
 ### 10.3 Modul eLABEL (Pengarsipan & Universal Dynamic Archive)
+- **[Data awal BMD untuk Arsip Bidang](docs/elabel/seeder-bmd.md)**. `ArchiveBmdSeeder` menargetkan Unit 1 (`BPKAD-BIDANG-ASET`). Pratinjau menjadi mode bawaan. Pemasangan eksplisit membuat jenis dengan versi pertama melalui `ArchiveTypeVersionService` serta templat dengan kode tetap melalui parameter opsional `initialCode` di `ArchiveDossierTemplateService::create`. Kedua layanan mencatat audit aktor dalam transaksi yang sama. Seeder umum dan pembuatan templat lewat web tetap seperti semula.
 - **Katalog & Box Berkas Fisik BPKB:**
   - Pengarsipan fisik dokumen BPKB Kendaraan ke dalam box arsip berlabel barcode.
   - Paginasi dinamis dan optimasi performa query (eager loading `box`, `inputUser`, `opdSipat`, kontrol `per_page`: 15, 25, 50, 100, Semua, serta pagination bar mirip modul SIPAT) pada rute `/elabel/bpkb`.

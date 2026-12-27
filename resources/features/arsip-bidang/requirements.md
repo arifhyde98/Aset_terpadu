@@ -137,3 +137,13 @@ Lanjut ke [desain teknis dan ERD](../../../docs/elabel/desain-teknis-arsip-bidan
 2. Setelah mutasi fisik, periksa ulang meski kondisi akhir sama. Temuan dari luar box hanya dapat dinyatakan lengkap setelah lokasi sistem sesuai dan ditinjau kembali. Label tanpa selisih mengacu pada cakupan pengguna.
 3. Penahanan berlaku pada dokumen di seluruh versi JRA. Perubahan versi aturan tidak mencabut penahanan. Tidak ada pemusnahan atau pemindahan otomatis.
 4. Sidebar, topbar dan menu seluler menyediakan pintasan Berkas Kegiatan, Templat Berkas Kegiatan dan Stock Opname sesuai unit, sakelar dan kesiapan skema. Jalur lama melalui tab tetap tersedia.
+
+### Data awal BMD untuk Bidang Aset
+
+Tujuannya mengurangi input awal petugas melalui jenis dokumen, kolom dinamis dan templat kegiatan yang sudah tersedia. Pemasangan dipicu terpisah dari seeder umum.
+
+- [x] Pratinjau memperlihatkan apa yang akan ditambah dan dilewati tanpa menulis data.
+- [x] Hanya Unit 1 dengan kode `BPKAD-BIDANG-ASET` dan aktor berizin dapat memasang data saat fitur aktif.
+- [x] Jenis dokumen mempunyai versi awal. Templat membedakan bukti wajib dan opsional, termasuk dua varian pengadaan APBD.
+- [x] Pengulangan menjaga suntingan dan status nonaktif. Kegagalan membatalkan semua penambahan beserta catatan audit.
+- [x] Tidak membuat dokumen, lokasi, retensi, izin, atau relasi ke tiga arsip lama.
