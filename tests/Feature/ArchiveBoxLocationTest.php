@@ -797,5 +797,175 @@ class ArchiveBoxLocationTest extends TestCase
                 'expected_location_token' => $token,
             ])
             ->assertStatus(409);
+
+        // F01-R1 (Bagian 1): Riwayat Aktivitas JSON tidak membocorkan kode ruangan/rak asing pada old_data
+        $activityRes = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->getJson(route('elabel.dynamic.reports.activity', ['action' => 'box_location_updated']));
+        $activityRes->assertOk();
+        $activityBody = $activityRes->getContent();
+        $this->assertStringNotContainsString('R-ASING-99', $activityBody);
+        $this->assertStringNotContainsString('RAK-ASING-99', $activityBody);
+        $latestEv = collect($activityRes->json('data'))->firstWhere('subject_id', $corruptBox->id);
+        $this->assertNotNull($latestEv);
+        $this->assertTrue((bool) ($latestEv['old_data']['location_inconsistent'] ?? false));
+        $this->assertNull($latestEv['old_data']['room_id']);
+        $this->assertNull($latestEv['old_data']['rack_id']);
+        $this->assertSame('R-03 / LOKER_1 / T4', $latestEv['new_data']['lokasi_rak']);
+
+        // F01-R1: Event historis lama dengan payload lintas unit juga disaring saat dibaca tanpa mengubah baris DB
+        $legacyForeignEvent = ArchiveEvent::create([
+            'unit_id' => $unit1->id,
+            'actor_id' => $actor->id,
+            'action' => 'box_location_updated',
+            'subject_type' => ArchiveBox::class,
+            'subject_id' => $corruptBox->id,
+            'old_data' => [
+                'room_id' => $foreignRoom->id,
+                'rack_id' => $foreignRack->id,
+                'room_kode' => 'R-ASING-99',
+                'rack_kode' => 'RAK-ASING-99',
+                'shelf_no' => 1,
+                'lokasi_rak' => 'R-ASING-99 / RAK-ASING-99 / T1',
+            ],
+            'new_data' => [
+                'room_id' => $room1->id,
+                'rack_id' => $rack16->id,
+                'room_kode' => 'R-03',
+                'rack_kode' => 'LOKER_1',
+                'shelf_no' => 4,
+                'lokasi_rak' => 'R-03 / LOKER_1 / T4',
+            ],
+            'occurred_at' => now()->utc(),
+        ]);
+
+        $activityAfterLegacy = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->getJson(route('elabel.dynamic.reports.activity', ['action' => 'box_location_updated']));
+        $activityAfterLegacy->assertOk();
+        $this->assertStringNotContainsString('R-ASING-99', $activityAfterLegacy->getContent());
+        $this->assertStringNotContainsString('RAK-ASING-99', $activityAfterLegacy->getContent());
+        // Baris DB asli tetap utuh (tidak dimodifikasi massal)
+        $legacyForeignEvent->refresh();
+        $this->assertSame('R-ASING-99', $legacyForeignEvent->old_data['room_kode']);
+    }
+
+    public function test_f01_r1_cross_unit_archive_type_is_neutralized_and_f03_r1_create_box_shelf_starts_empty(): void
+    {
+        $fx = $this->seedTwoUnitFixture();
+        $actor = $fx['adminArsip'];
+        $unit1 = $fx['unit1'];
+        $unit2 = $fx['unit2'];
+        $room1 = $fx['room1'];
+        $rack16 = $fx['rack16'];
+
+        $foreignType = ArchiveType::create([
+            'unit_id' => $unit2->id,
+            'kode' => 'ASING-TYPE-99',
+            'nama' => 'Jenis Arsip Unit Asing',
+            'is_active' => true,
+        ]);
+
+        $boxWithForeignType = ArchiveBox::create([
+            'unit_id' => $unit1->id,
+            'archive_type_id' => $foreignType->id,
+            'rack_id' => $rack16->id,
+            'shelf_no' => 2,
+            'nomor_box' => 'BOX-TYPE-ASING',
+            'barcode_code' => 'BOX-TYPE-ASING',
+            'lokasi_rak' => 'R-03 / LOKER_1 / T2',
+            'kapasitas_maksimal' => 50,
+            'active' => true,
+        ]);
+
+        // 1. HTML Daftar Box + F03-R1: tingkat awal Tambah Box harus kosong (tidak otomatis 1)
+        $htmlRes = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->get(route('elabel.dynamic.unit-boxes.index'));
+        $htmlRes->assertOk()
+            ->assertSee('Jenis arsip perlu ditinjau')
+            ->assertDontSee('ASING-TYPE-99')
+            ->assertDontSee('Jenis Arsip Unit Asing');
+        $this->assertMatchesRegularExpression('/id="boxShelfNoInput"[^>]*value=""/s', $htmlRes->getContent());
+
+        // 2. JSON Daftar Box
+        $listJson = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->getJson(route('elabel.dynamic.unit-boxes.index'));
+        $listJson->assertOk();
+        $this->assertStringNotContainsString('ASING-TYPE-99', $listJson->getContent());
+        $this->assertStringNotContainsString('Jenis Arsip Unit Asing', $listJson->getContent());
+        $row = collect($listJson->json('data'))->firstWhere('id', $boxWithForeignType->id);
+        $this->assertNull($row['archive_type']['id']);
+        $this->assertNull($row['archive_type']['kode']);
+        $this->assertSame('Jenis arsip perlu ditinjau', $row['archive_type']['nama']);
+
+        // 3. PATCH berubah & PATCH tanpa perubahan (no-op) tetap netral
+        $token = app(ArchiveStorageService::class)->locationSnapshotToken($boxWithForeignType);
+        $patchChanged = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->patchJson(route('elabel.dynamic.unit-boxes.location', $boxWithForeignType), [
+                '_archive_unit_id' => $unit1->id,
+                'placement_mode' => 'rack',
+                'room_id' => $room1->id,
+                'rack_id' => $rack16->id,
+                'shelf_no' => 16,
+                'expected_location_token' => $token,
+            ]);
+        $patchChanged->assertOk()
+            ->assertJsonPath('changed', true)
+            ->assertJsonPath('data.archive_type.id', null)
+            ->assertJsonPath('data.archive_type.nama', 'Jenis arsip perlu ditinjau');
+        $this->assertStringNotContainsString('Jenis Arsip Unit Asing', $patchChanged->getContent());
+
+        $token2 = app(ArchiveStorageService::class)->locationSnapshotToken($boxWithForeignType->fresh());
+        $patchNoop = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->patchJson(route('elabel.dynamic.unit-boxes.location', $boxWithForeignType), [
+                '_archive_unit_id' => $unit1->id,
+                'placement_mode' => 'rack',
+                'room_id' => $room1->id,
+                'rack_id' => $rack16->id,
+                'shelf_no' => 16,
+                'expected_location_token' => $token2,
+            ]);
+        $patchNoop->assertOk()
+            ->assertJsonPath('changed', false)
+            ->assertJsonPath('data.archive_type.id', null)
+            ->assertJsonPath('data.archive_type.nama', 'Jenis arsip perlu ditinjau');
+
+        // 4. Halaman Label & JSON cetak label tunggal juga netral
+        $labelsHtml = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->get(route('elabel.dynamic.labels.index'));
+        $labelsHtml->assertOk()
+            ->assertDontSee('ASING-TYPE-99')
+            ->assertDontSee('Jenis Arsip Unit Asing')
+            ->assertSee('Jenis arsip perlu ditinjau');
+
+        $printJson = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->getJson(route('elabel.dynamic.labels.print-single', $boxWithForeignType));
+        $printJson->assertOk()
+            ->assertJsonPath('data.0.archive_type_kode', '-')
+            ->assertJsonPath('data.0.archive_type_nama', 'Jenis arsip perlu ditinjau');
+        $this->assertStringNotContainsString('ASING-TYPE-99', $printJson->getContent());
+
+        // 5. F03-R1: Tambah Box tanpa rak menyimpan shelf_no=null & save_and_add mempertahankan shelf_no=null
+        $createNoRack = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->post(route('elabel.dynamic.unit-boxes.store'), [
+                '_archive_unit_id' => $unit1->id,
+                'archive_type_id' => $fx['type1']->id,
+                'rack_id' => '',
+                'shelf_no' => '',
+                'nomor_box' => 'BOX-TANPA-RAK-R2',
+                'save_and_add' => '1',
+            ]);
+        $createNoRack->assertRedirect(route('elabel.dynamic.unit-boxes.index'))
+            ->assertSessionHas('location_modal_preserve', static fn (array $p): bool => array_key_exists('shelf_no', $p) && $p['shelf_no'] === null && $p['rack_id'] === null);
+        $createdBox = ArchiveBox::where('nomor_box', 'BOX-TANPA-RAK-R2')->firstOrFail();
+        $this->assertNull($createdBox->rack_id);
+        $this->assertNull($createdBox->shelf_no);
     }
 }

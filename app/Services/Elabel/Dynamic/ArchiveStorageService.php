@@ -374,14 +374,34 @@ class ArchiveStorageService
                     ];
                 }
 
-                $before = [
-                    'rack_id' => $currentRackId,
-                    'room_id' => $lockedBox->rack?->room_id,
-                    'room_kode' => $lockedBox->rack?->room?->kode,
-                    'rack_kode' => $lockedBox->rack?->kode,
-                    'shelf_no' => $currentShelfNo,
-                    'lokasi_rak' => $currentLokasiRak,
-                ];
+                $prevHasRack = $currentRackId !== null;
+                $prevRackInUnit = $prevHasRack
+                    && $lockedBox->rack !== null
+                    && $lockedBox->rack->room !== null
+                    && (int) $lockedBox->rack->room->unit_id === (int) $unit->id;
+
+                // F01-R1: Jangan mencatat detail lokasi/kode ruangan/rak/salinan lintas unit ke audit unit aktif
+                if ($prevHasRack && ! $prevRackInUnit) {
+                    $before = [
+                        'rack_id' => null,
+                        'room_id' => null,
+                        'room_kode' => null,
+                        'rack_kode' => null,
+                        'shelf_no' => null,
+                        'lokasi_rak' => null,
+                        'location_inconsistent' => true,
+                        'repaired_from_inconsistent_relation' => true,
+                    ];
+                } else {
+                    $before = [
+                        'rack_id' => $currentRackId,
+                        'room_id' => $prevRackInUnit ? (int) $lockedBox->rack->room_id : null,
+                        'room_kode' => $prevRackInUnit ? (string) $lockedBox->rack->room->kode : null,
+                        'rack_kode' => $prevRackInUnit ? (string) $lockedBox->rack->kode : null,
+                        'shelf_no' => $currentShelfNo,
+                        'lokasi_rak' => $currentLokasiRak,
+                    ];
+                }
 
                 $lockedBox->rack_id = $newRackId;
                 $lockedBox->shelf_no = $newShelfNo;

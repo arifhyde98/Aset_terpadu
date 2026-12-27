@@ -71,6 +71,7 @@ class ArchiveBoxQuery
             $box->setAttribute('qr_printable', $status['qr_printable']);
             $box->setAttribute('qr_issue', $status['qr_issue']);
             $box->setAttribute('verified_location', $this->resolveVerifiedLocation($box, (int) $unit->id));
+            $box->setAttribute('verified_archive_type', $this->resolveVerifiedArchiveType($box, (int) $unit->id));
         }
 
         return $boxes;
@@ -96,6 +97,7 @@ class ArchiveBoxQuery
 
         $box->setAttribute('visible_items_count', $visibleCount);
         $box->setAttribute('verified_location', $this->resolveVerifiedLocation($box, (int) $unit->id));
+        $box->setAttribute('verified_archive_type', $this->resolveVerifiedArchiveType($box, (int) $unit->id));
 
         return $box;
     }
@@ -115,6 +117,11 @@ class ArchiveBoxQuery
             ]
             : $this->evaluateBoxQrStatus($box, $this->findAmbiguousCodesForBoxes(collect([$box])));
 
+        $verifiedType = $box->getAttribute('verified_archive_type');
+        if (! is_array($verifiedType)) {
+            $verifiedType = $this->resolveVerifiedArchiveType($box);
+        }
+
         return [
             'id' => $box->id,
             'unit_id' => $box->unit_id,
@@ -125,11 +132,15 @@ class ArchiveBoxQuery
             'tahun' => $box->tahun,
             'active' => (bool) $box->active,
             'visible_items_count' => (int) ($box->getAttribute('visible_items_count') ?? 0),
-            'archive_type' => $box->archiveType ? [
-                'id' => $box->archiveType->id,
-                'kode' => $box->archiveType->kode,
-                'nama' => $box->archiveType->nama,
-            ] : null,
+            'archive_type' => $verifiedType['valid'] ? [
+                'id' => $verifiedType['id'],
+                'kode' => $verifiedType['kode'],
+                'nama' => $verifiedType['nama'],
+            ] : [
+                'id' => null,
+                'kode' => null,
+                'nama' => $verifiedType['nama'],
+            ],
             'location' => $this->formatLocation($box),
         ];
     }
@@ -200,6 +211,7 @@ class ArchiveBoxQuery
             }
 
             $loc = $this->formatLocation($box);
+            $verifiedType = $this->resolveVerifiedArchiveType($box, (int) $unit->id);
 
             $ordered->push([
                 'box_id' => $box->id,
@@ -208,8 +220,8 @@ class ArchiveBoxQuery
                 'unit_nama' => $unit->nama,
                 'nomor_box' => $box->nomor_box,
                 'barcode_code' => $barcodeCode,
-                'archive_type_kode' => $box->archiveType?->kode ?? '-',
-                'archive_type_nama' => $box->archiveType?->nama ?? 'Arsip Bidang',
+                'archive_type_kode' => $verifiedType['valid'] ? ($verifiedType['kode'] ?? '-') : '-',
+                'archive_type_nama' => $verifiedType['valid'] ? $verifiedType['nama'] : 'Jenis arsip perlu ditinjau',
                 'room_label' => $loc['room_label'],
                 'rack_label' => $loc['rack_label'],
                 'shelf_label' => $loc['shelf_label'],
@@ -333,6 +345,34 @@ class ArchiveBoxQuery
             'barcode_code' => $clean,
             'qr_printable' => true,
             'qr_issue' => null,
+        ];
+    }
+
+    /**
+     * Evaluasi integritas kepemilikan jenis arsip pada box (F01-R1).
+     * Tidak pernah mengekspos ID, kode, atau nama jenis arsip milik unit lain.
+     *
+     * @return array{valid: bool, id: int|null, kode: string|null, nama: string}
+     */
+    public function resolveVerifiedArchiveType(ArchiveBox $box, ?int $expectedUnitId = null): array
+    {
+        $unitId = $expectedUnitId ?? (int) $box->unit_id;
+        $type = $box->archiveType;
+
+        if ($type !== null && (int) $type->unit_id === $unitId) {
+            return [
+                'valid' => true,
+                'id' => (int) $type->id,
+                'kode' => (string) $type->kode,
+                'nama' => (string) $type->nama,
+            ];
+        }
+
+        return [
+            'valid' => false,
+            'id' => null,
+            'kode' => null,
+            'nama' => 'Jenis arsip perlu ditinjau',
         ];
     }
 

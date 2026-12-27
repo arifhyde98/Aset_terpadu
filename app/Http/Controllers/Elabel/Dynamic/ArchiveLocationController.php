@@ -355,7 +355,7 @@ class ArchiveLocationController extends Controller implements HasMiddleware
                 ->with('location_modal_preserve', [
                     'archive_type_id' => $box->archive_type_id,
                     'rack_id' => $box->rack_id,
-                    'shelf_no' => $box->shelf_no ?? 1,
+                    'shelf_no' => $box->rack_id ? $box->shelf_no : null,
                     'kapasitas_maksimal' => $box->kapasitas_maksimal,
                     'tahun' => $box->tahun,
                 ]);

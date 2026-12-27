@@ -10,12 +10,14 @@
     $reopenLocationBoxId = (int) session('location_edit_box_id', 0);
     $shouldAutoOpenLocationModal = $locationErrors->any() && $reopenLocationBoxId > 0;
 
-    // F03: Pulihkan old() pada formulir Tambah Box HANYA bila validasi Tambah Box (default bag) gagal.
-    // Kegagalan validasi Atur Lokasi (boxLocation bag) tidak boleh terbawa ke Tambah Box.
+    // F03 & F03-R1: Pulihkan old() pada formulir Tambah Box HANYA bila validasi Tambah Box (default bag) gagal.
+    // Tingkat awal box baru selalu kosong (tidak otomatis T1), kecuali dipulihkan dari Simpan & Tambah Lagi yang sah.
     $useCreateOld = $defaultErrors->any();
     $selectedTypeId = (string) ($useCreateOld ? old('archive_type_id', '') : ($isBoxReopen ? ($preservedBox['archive_type_id'] ?? '') : ''));
     $selectedRackId = (string) ($useCreateOld ? old('rack_id', '') : ($isBoxReopen ? ($preservedBox['rack_id'] ?? '') : ''));
-    $selectedShelfNo = $useCreateOld ? old('shelf_no', 1) : ($isBoxReopen ? ($preservedBox['shelf_no'] ?? 1) : 1);
+    $selectedShelfNo = $useCreateOld
+        ? old('shelf_no', '')
+        : ($isBoxReopen && $selectedRackId !== '' ? ($preservedBox['shelf_no'] ?? '') : '');
     $selectedCapacity = $useCreateOld ? old('kapasitas_maksimal', $setting->capacity_default) : ($isBoxReopen ? ($preservedBox['kapasitas_maksimal'] ?? $setting->capacity_default) : $setting->capacity_default);
     $selectedTahun = $useCreateOld ? old('tahun', date('Y')) : ($isBoxReopen ? ($preservedBox['tahun'] ?? date('Y')) : date('Y'));
     $createNomorBox = $useCreateOld ? old('nomor_box', '') : '';
@@ -47,12 +49,14 @@
         ];
         $hasVerifiedRack = (bool) ($loc['has_verified_rack'] ?? false);
 
+        $verifiedType = $box->verified_archive_type ?? ['valid' => false, 'nama' => 'Jenis arsip perlu ditinjau'];
+
         return [
             (int) $box->id => [
                 'id' => (int) $box->id,
                 'action' => route('elabel.dynamic.unit-boxes.location', $box->id),
                 'nomor_box' => (string) $box->nomor_box,
-                'archive_type' => (string) ($box->archiveType?->nama ?? '-'),
+                'archive_type' => (string) ($verifiedType['nama'] ?? 'Jenis arsip perlu ditinjau'),
                 'active' => (bool) $box->active,
                 'has_label' => (bool) ($box->qr_printable ?? false) || trim((string) ($box->barcode_code ?? '')) !== '',
                 'has_open_inventory' => isset($openInventoryBoxIds[(int) $box->id]),
@@ -115,8 +119,8 @@
                 <input type="text" name="nomor_box" value="{{ $createNomorBox }}" class="form-control form-control-sm font-monospace" placeholder="BOX-ASET-001" required maxlength="100">
             </div>
             <div class="col-4 col-md-3">
-                <label class="form-label small fw-semibold">Tingkat Rak</label>
-                <input type="number" name="shelf_no" value="{{ $selectedShelfNo }}" class="form-control form-control-sm" min="1" max="20">
+                <label class="form-label small fw-semibold">Tingkat Rak (wajib jika memilih rak)</label>
+                <input type="number" name="shelf_no" value="{{ $selectedShelfNo }}" class="form-control form-control-sm" min="1" max="20" placeholder="Pilih tingkat">
             </div>
             <div class="col-4 col-md-3">
                 <label class="form-label small fw-semibold">Kapasitas Maks</label>
@@ -177,7 +181,14 @@
                                         </div>
                                     @endif
                                 </td>
-                                <td class="small">{{ $box->archiveType?->nama ?? '-' }}</td>
+                                <td class="small">
+                                    @php($boxTypeMeta = $box->verified_archive_type ?? ['valid' => false, 'nama' => 'Jenis arsip perlu ditinjau'])
+                                    @if(! empty($boxTypeMeta['valid']))
+                                        {{ $boxTypeMeta['nama'] }}
+                                    @else
+                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">{{ $boxTypeMeta['nama'] }}</span>
+                                    @endif
+                                </td>
                                 <td class="small font-monospace">
                                     @if(($loc['status'] ?? '') === 'verified')
                                         {{ $loc['summary'] }}
@@ -281,7 +292,8 @@
                                 <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ $qrIssue }}
                             </div>
                         @endif
-                        <div class="small text-body-secondary">{{ $box->archiveType?->nama ?? '-' }}</div>
+                        @php($boxTypeMeta = $box->verified_archive_type ?? ['valid' => false, 'nama' => 'Jenis arsip perlu ditinjau'])
+                        <div class="small text-body-secondary">{{ $boxTypeMeta['nama'] }}</div>
                         <div class="small text-body-secondary">
                             @if(($loc['status'] ?? '') === 'verified')
                                 {{ $loc['summary'] }}
@@ -325,8 +337,9 @@
                             @method('PATCH')
                             <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                             <input type="hidden" name="expected_location_token" value="{{ $box->location_snapshot_token ?? '' }}">
+                            @php($fbTypeMeta = $box->verified_archive_type ?? ['valid' => false, 'nama' => 'Jenis arsip perlu ditinjau'])
                             <div class="small fw-semibold mb-2">
-                                <span class="font-monospace">{{ $box->nomor_box }}</span> · {{ $box->archiveType?->nama ?? '-' }}
+                                <span class="font-monospace">{{ $box->nomor_box }}</span> · {{ $fbTypeMeta['nama'] }}
                                 <span class="text-body-secondary fw-normal">
                                     (Sebelumnya: {{ $fbLoc['previous_label'] ?? 'Belum ditempatkan' }})
                                 </span>
@@ -412,7 +425,7 @@
                             <select id="boxRackSelect" name="rack_id" class="form-select form-select-sm @error('rack_id') is-invalid @enderror">
                                 <option value="">-- Tanpa Rak --</option>
                                 @foreach($racks as $rack)
-                                    <option value="{{ $rack->id }}" @selected($selectedRackId === (string) $rack->id)>
+                                    <option value="{{ $rack->id }}" data-levels="{{ (int) $rack->levels }}" @selected($selectedRackId === (string) $rack->id)>
                                         {{ $rack->room?->kode }} / {{ $rack->kode }} ({{ $rack->levels }} tingkat)
                                     </option>
                                 @endforeach
@@ -437,17 +450,22 @@
                             <div class="form-text small">Digunakan juga sebagai kode identifikasi QR box (maks. 100 karakter / 128 byte UTF-8, tanpa karakter kontrol).</div>
                         </div>
                         <div class="col-4 col-md-2">
-                            <label for="boxShelfNoInput" class="form-label small fw-semibold">Tingkat Rak</label>
+                            <label for="boxShelfNoInput" class="form-label small fw-semibold">
+                                Tingkat Rak <span id="createBoxShelfReqMark" class="text-danger {{ $selectedRackId !== '' ? '' : 'd-none' }}">*</span>
+                            </label>
                             <input id="boxShelfNoInput"
                                    type="number"
                                    name="shelf_no"
                                    class="form-control form-control-sm @error('shelf_no') is-invalid @enderror"
                                    value="{{ $selectedShelfNo }}"
                                    min="1"
-                                   max="20">
+                                   max="20"
+                                   placeholder="Pilih tingkat"
+                                   @required($selectedRackId !== '')>
                             @error('shelf_no')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
+                            <div id="createBoxShelfHint" class="form-text small">Wajib jika memilih rak.</div>
                         </div>
                         <div class="col-4 col-md-2">
                             <label for="boxCapacityInput" class="form-label small fw-semibold">Kapasitas Maks</label>
@@ -657,12 +675,61 @@
     'cleanDefaults' => [
         'archive_type_id' => $isBoxReopen ? ($preservedBox['archive_type_id'] ?? '') : '',
         'rack_id' => $isBoxReopen ? ($preservedBox['rack_id'] ?? '') : '',
-        'shelf_no' => $isBoxReopen ? ($preservedBox['shelf_no'] ?? 1) : 1,
+        'shelf_no' => ($isBoxReopen && ! empty($preservedBox['rack_id'])) ? ($preservedBox['shelf_no'] ?? '') : '',
         'kapasitas_maksimal' => $isBoxReopen ? ($preservedBox['kapasitas_maksimal'] ?? $setting->capacity_default) : $setting->capacity_default,
         'tahun' => $isBoxReopen ? ($preservedBox['tahun'] ?? date('Y')) : date('Y'),
         'nomor_box' => '',
     ],
 ])
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // F03-R1: Tingkat pada Tambah Box wajib diisi eksplisit saat rak dipilih dan kosong saat Tanpa Rak / ganti rak
+    const createModalEl = document.getElementById('modalCreateBox');
+    const createRackSelect = document.getElementById('boxRackSelect');
+    const createShelfInput = document.getElementById('boxShelfNoInput');
+    const createShelfReqMark = document.getElementById('createBoxShelfReqMark');
+    const createShelfHint = document.getElementById('createBoxShelfHint');
+
+    const syncCreateBoxShelfState = function (clearValue) {
+        if (!createRackSelect || !createShelfInput) return;
+        const selectedOpt = createRackSelect.options[createRackSelect.selectedIndex];
+        const hasRack = Boolean(createRackSelect.value);
+        const maxLevels = hasRack && selectedOpt ? Number(selectedOpt.dataset.levels || '20') : 20;
+
+        if (clearValue || !hasRack) {
+            createShelfInput.value = '';
+        }
+
+        createShelfInput.disabled = !hasRack;
+        createShelfInput.required = hasRack;
+        createShelfInput.max = String(maxLevels > 0 ? maxLevels : 20);
+        createShelfInput.placeholder = hasRack ? ('1–' + maxLevels) : 'Tanpa rak';
+
+        if (createShelfReqMark) {
+            createShelfReqMark.classList.toggle('d-none', !hasRack);
+        }
+        if (createShelfHint) {
+            createShelfHint.textContent = hasRack ? ('Wajib (1–' + maxLevels + ').') : 'Kosong untuk Tanpa rak.';
+        }
+    };
+
+    if (createRackSelect && createShelfInput) {
+        createRackSelect.addEventListener('change', function () {
+            syncCreateBoxShelfState(true);
+        });
+        if (createModalEl) {
+            createModalEl.addEventListener('show.bs.modal', function () {
+                syncCreateBoxShelfState(false);
+            });
+        }
+        document.addEventListener('arsip:form-clean', function () {
+            syncCreateBoxShelfState(false);
+        });
+        syncCreateBoxShelfState(false);
+    }
+});
+</script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {

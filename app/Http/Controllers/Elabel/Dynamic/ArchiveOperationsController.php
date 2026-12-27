@@ -12,6 +12,8 @@ use App\Models\Elabel\Dynamic\ArchiveInventory;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveLoan;
 use App\Models\Elabel\Dynamic\ArchiveMovement;
+use App\Models\Elabel\Dynamic\ArchiveRack;
+use App\Models\Elabel\Dynamic\ArchiveRoom;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Services\Elabel\Dynamic\ArchiveCatalogQuery;
 use App\Services\Elabel\Dynamic\ArchiveExitService;
@@ -505,6 +507,9 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
 
         $events = $query->paginate(30)->withQueryString();
 
+        // F01-R1: Saring payload lokasi lintas unit pada event box_location_updated sebelum dikirim ke HTML/JSON
+        $this->sanitizeCrossUnitBoxLocationEvents($events->getCollection(), $unit);
+
         if ($request->expectsJson()) {
             return response()->json(['unit_id' => $unit->id, 'total' => $events->total(), 'data' => $events->items()]);
         }
@@ -514,6 +519,83 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
             'events' => $events,
             'filters' => $request->only(['action', 'actor_id', 'date_from', 'date_to']),
         ]);
+    }
+
+    /**
+     * Saring data lokasi lintas unit pada event box_location_updated (tanpa mengubah rekaman DB).
+     *
+     * @param  \Illuminate\Support\Collection<int, ArchiveEvent>  $events
+     */
+    private function sanitizeCrossUnitBoxLocationEvents(\Illuminate\Support\Collection $events, ArchiveUnit $unit): void
+    {
+        $locationEvents = $events->filter(static fn (ArchiveEvent $ev): bool => $ev->action === 'box_location_updated');
+        if ($locationEvents->isEmpty()) {
+            return;
+        }
+
+        $roomIds = [];
+        $rackIds = [];
+        foreach ($locationEvents as $ev) {
+            foreach ([$ev->old_data, $ev->new_data] as $payload) {
+                if (! is_array($payload)) {
+                    continue;
+                }
+                if (! empty($payload['room_id'])) {
+                    $roomIds[(int) $payload['room_id']] = true;
+                }
+                if (! empty($payload['rack_id'])) {
+                    $rackIds[(int) $payload['rack_id']] = true;
+                }
+            }
+        }
+
+        $validRoomIds = empty($roomIds)
+            ? []
+            : ArchiveRoom::query()
+                ->where('unit_id', $unit->id)
+                ->whereIn('id', array_keys($roomIds))
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->flip()
+                ->all();
+
+        $validRackIds = empty($rackIds)
+            ? []
+            : ArchiveRack::query()
+                ->whereIn('id', array_keys($rackIds))
+                ->whereHas('room', static fn ($q) => $q->where('unit_id', $unit->id))
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->flip()
+                ->all();
+
+        $sanitizePayload = static function (mixed $payload) use ($validRoomIds, $validRackIds): mixed {
+            if (! is_array($payload)) {
+                return $payload;
+            }
+
+            $roomForeign = ! empty($payload['room_id']) && ! isset($validRoomIds[(int) $payload['room_id']]);
+            $rackForeign = ! empty($payload['rack_id']) && ! isset($validRackIds[(int) $payload['rack_id']]);
+
+            if (! $roomForeign && ! $rackForeign) {
+                return $payload;
+            }
+
+            return array_merge($payload, [
+                'rack_id' => null,
+                'room_id' => null,
+                'room_kode' => null,
+                'rack_kode' => null,
+                'shelf_no' => null,
+                'lokasi_rak' => null,
+                'location_inconsistent' => true,
+            ]);
+        };
+
+        foreach ($locationEvents as $ev) {
+            $ev->setAttribute('old_data', $sanitizePayload($ev->old_data));
+            $ev->setAttribute('new_data', $sanitizePayload($ev->new_data));
+        }
     }
 
     private function activeUnit(Request $request): ArchiveUnit

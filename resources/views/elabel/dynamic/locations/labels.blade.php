@@ -123,12 +123,14 @@
                                             </div>
                                         @endif
                                     </td>
-                                    <td class="small">{{ $box->archiveType?->nama ?? '-' }}</td>
+                                    @php($lblType = $box->verified_archive_type ?? ['valid' => false, 'nama' => 'Jenis arsip perlu ditinjau'])
+                                    @php($lblLoc = $box->verified_location ?? ['status' => 'unplaced', 'summary' => 'Belum ditempatkan'])
+                                    <td class="small">{{ $lblType['nama'] }}</td>
                                     <td class="small">
-                                        @if($box->rack)
-                                            {{ $box->rack->room?->kode }} / {{ $box->rack->kode }} / Tingkat {{ $box->shelf_no ?? 1 }}
+                                        @if(($lblLoc['status'] ?? '') === 'verified')
+                                            {{ $lblLoc['room_kode'] }} / {{ $lblLoc['rack_kode'] }} / Tingkat {{ $lblLoc['shelf_no'] }}
                                         @else
-                                            {{ $box->lokasi_rak ?: 'Belum ditempatkan' }}
+                                            {{ $lblLoc['summary'] }}
                                         @endif
                                     </td>
                                     <td class="small">{{ (int) ($box->visible_items_count ?? 0) }} dokumen</td>
@@ -172,13 +174,15 @@
                                     <i class="bi bi-exclamation-triangle me-1"></i>{{ $qrIssue }}
                                 </div>
                             @endif
-                            <div class="small text-body-secondary mb-1">{{ $box->archiveType?->nama ?? '-' }}</div>
+                            @php($lblType = $box->verified_archive_type ?? ['valid' => false, 'nama' => 'Jenis arsip perlu ditinjau'])
+                            @php($lblLoc = $box->verified_location ?? ['status' => 'unplaced', 'summary' => 'Belum ditempatkan'])
+                            <div class="small text-body-secondary mb-1">{{ $lblType['nama'] }}</div>
                             <div class="small text-body-secondary mb-2">
                                 <i class="bi bi-geo-alt me-1"></i>
-                                @if($box->rack)
-                                    {{ $box->rack->room?->kode }} / {{ $box->rack->kode }} / Tingkat {{ $box->shelf_no ?? 1 }}
+                                @if(($lblLoc['status'] ?? '') === 'verified')
+                                    {{ $lblLoc['room_kode'] }} / {{ $lblLoc['rack_kode'] }} / Tingkat {{ $lblLoc['shelf_no'] }}
                                 @else
-                                    {{ $box->lokasi_rak ?: 'Belum ditempatkan' }}
+                                    {{ $lblLoc['summary'] }}
                                 @endif
                                 · {{ (int) ($box->visible_items_count ?? 0) }} dokumen dalam izin Anda
                             </div>
