@@ -72,7 +72,14 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             return response()->json(['data' => $room], 201);
         }
 
-        return redirect()->route('elabel.dynamic.rooms.index')->with('success', "Ruangan {$room->nama} berhasil ditambahkan.");
+        $redirect = redirect()->route('elabel.dynamic.rooms.index')
+            ->with('success', "Ruangan {$room->nama} berhasil ditambahkan.");
+
+        if ($request->boolean('save_and_add')) {
+            $redirect->with('location_modal_reopen', 'rooms');
+        }
+
+        return $redirect;
     }
 
     public function roomsUpdate(Request $request, ArchiveRoom $room): RedirectResponse|JsonResponse
@@ -132,7 +139,19 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             return response()->json(['data' => $rack], 201);
         }
 
-        return redirect()->route('elabel.dynamic.racks.index')->with('success', "Rak {$rack->kode} berhasil ditambahkan.");
+        $redirect = redirect()->route('elabel.dynamic.racks.index')
+            ->with('success', "Rak {$rack->kode} berhasil ditambahkan.");
+
+        if ($request->boolean('save_and_add')) {
+            $redirect
+                ->with('location_modal_reopen', 'racks')
+                ->with('location_modal_preserve', [
+                    'room_id' => $rack->room_id,
+                    'levels' => $rack->levels,
+                ]);
+        }
+
+        return $redirect;
     }
 
     public function racksUpdate(Request $request, ArchiveRack $rack): RedirectResponse|JsonResponse
@@ -279,7 +298,22 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             return response()->json(['data' => $box], 201);
         }
 
-        return redirect()->route('elabel.dynamic.unit-boxes.index')->with('success', "Box {$box->nomor_box} berhasil dibuat pada unit {$unit->kode}.");
+        $redirect = redirect()->route('elabel.dynamic.unit-boxes.index')
+            ->with('success', "Box {$box->nomor_box} berhasil dibuat pada unit {$unit->kode}.");
+
+        if ($request->boolean('save_and_add')) {
+            $redirect
+                ->with('location_modal_reopen', 'boxes')
+                ->with('location_modal_preserve', [
+                    'archive_type_id' => $box->archive_type_id,
+                    'rack_id' => $box->rack_id,
+                    'shelf_no' => $box->shelf_no ?? 1,
+                    'kapasitas_maksimal' => $box->kapasitas_maksimal,
+                    'tahun' => $box->tahun,
+                ]);
+        }
+
+        return $redirect;
     }
 
     public function foldersIndex(Request $request): View|JsonResponse
@@ -308,7 +342,18 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             return response()->json(['data' => $folder], 201);
         }
 
-        return redirect()->route('elabel.dynamic.folders.index')->with('success', "Map {$folder->nama} berhasil ditambahkan.");
+        $redirect = redirect()->route('elabel.dynamic.folders.index')
+            ->with('success', "Map {$folder->nama} berhasil ditambahkan.");
+
+        if ($request->boolean('save_and_add')) {
+            $redirect
+                ->with('location_modal_reopen', 'folders')
+                ->with('location_modal_preserve', [
+                    'archive_box_id' => $folder->archive_box_id,
+                ]);
+        }
+
+        return $redirect;
     }
 
     public function foldersUpdate(Request $request, ArchiveFolder $folder): RedirectResponse|JsonResponse

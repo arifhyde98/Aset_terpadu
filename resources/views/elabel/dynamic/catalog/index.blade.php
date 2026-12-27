@@ -1,6 +1,77 @@
 @extends('layouts.app')
 
 @section('content')
+<style>
+    .arsip-quick-view-scope .arsip-qv-label {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--bs-secondary-color, #64748b);
+        font-weight: 700;
+        margin-bottom: 0.2rem;
+    }
+    .arsip-quick-view-scope .arsip-qv-value {
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--bs-body-color);
+    }
+    .arsip-quick-view-scope .arsip-qv-tabs .nav-link {
+        font-size: 0.85rem;
+        font-weight: 600;
+        border: none;
+        border-bottom: 2px solid transparent;
+        padding: 0.65rem 0.9rem;
+        background: transparent;
+        color: var(--bs-secondary-color, #64748b);
+    }
+    .arsip-quick-view-scope .arsip-qv-tabs .nav-link:hover,
+    .arsip-quick-view-scope .arsip-qv-tabs .nav-link.active {
+        color: var(--bs-primary, #0d6efd);
+        border-bottom-color: var(--bs-primary, #0d6efd);
+        background: transparent;
+    }
+    .arsip-quick-view-scope .arsip-qv-timeline {
+        position: relative;
+        padding-left: 1.5rem;
+        list-style: none;
+        margin-bottom: 0;
+    }
+    .arsip-quick-view-scope .arsip-qv-timeline::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0.4rem;
+        width: 2px;
+        background: var(--bs-border-color, rgba(148, 163, 184, 0.35));
+    }
+    .arsip-quick-view-scope .arsip-qv-timeline-item {
+        position: relative;
+        padding-bottom: 1rem;
+    }
+    .arsip-quick-view-scope .arsip-qv-timeline-item:last-child {
+        padding-bottom: 0;
+    }
+    .arsip-quick-view-scope .arsip-qv-timeline-node {
+        position: absolute;
+        left: -1.5rem;
+        top: 0.25rem;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid var(--bs-body-bg, #fff);
+        box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25);
+    }
+    .arsip-qv-title-trigger {
+        color: inherit;
+        text-decoration: none;
+    }
+    .arsip-qv-title-trigger:hover,
+    .arsip-qv-title-trigger:focus-visible {
+        color: var(--bs-primary, #0d6efd);
+        text-decoration: underline;
+    }
+</style>
 <div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
@@ -63,7 +134,22 @@
                 <input id="filterCatalogTahun" type="number" name="tahun" value="{{ $filters['tahun'] ?? '' }}" class="form-control form-control-sm" placeholder="2026">
             </div>
             <div class="col-6 col-md-3 d-flex gap-2">
-                @if(($filters['digital'] ?? null) === 'missing')
+                <div class="modal fade" id="modalCatalogQuickView" tabindex="-1" aria-labelledby="modalCatalogQuickViewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content border-0 shadow rounded-4" id="catalogQuickViewContent">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold text-navy fs-6" id="modalCatalogQuickViewTitle">Ringkasan Dokumen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body py-5 text-center text-secondary">
+                <div class="spinner-border spinner-border-sm text-primary me-2" role="status" aria-hidden="true"></div>
+                Memuat ringkasan dokumen...
+            </div>
+        </div>
+    </div>
+</div>
+
+@if(($filters['digital'] ?? null) === 'missing')
                     <input type="hidden" name="digital" value="missing">
                 @endif
                 <button type="submit" class="btn btn-primary btn-sm">Terapkan</button>
@@ -98,12 +184,23 @@
                             $detailParams = array_filter(array_merge($filters, [
                                 'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
                             ]), static fn ($v) => $v !== null && $v !== '');
+                            $detailUrl = route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams));
+                            $quickViewUrl = route('elabel.dynamic.catalog.show', array_merge(['item' => $item, 'format' => 'quick_view'], $detailParams));
                         @endphp
                         <tr id="catalog-item-{{ $item->id }}" tabindex="-1">
                             <td class="ps-3 font-monospace small fw-semibold arsip-break-anywhere">{{ $item->register_no ?: '-' }}</td>
                             <td class="arsip-break-anywhere">
-                                <div class="fw-semibold text-navy">{{ $item->nama_dokumen }}</div>
-                                <small class="text-secondary">{{ $item->nomor_dokumen }} @if($item->tahun_dokumen) · {{ $item->tahun_dokumen }} @endif</small>
+                                <button type="button"
+                                        class="btn btn-link p-0 text-start fw-semibold text-navy arsip-qv-title-trigger js-catalog-quick-view-btn"
+                                        data-quick-view-url="{{ $quickViewUrl }}"
+                                        data-detail-url="{{ $detailUrl }}"
+                                        data-item-id="{{ $item->id }}"
+                                        data-qv-register-no="{{ $item->register_no ?: '-' }}">
+                                    {{ $item->nama_dokumen }}
+                                </button>
+                                <div>
+                                    <small class="text-secondary">{{ $item->nomor_dokumen }} @if($item->tahun_dokumen) · {{ $item->tahun_dokumen }} @endif</small>
+                                </div>
                             </td>
                             <td>{{ $item->archiveType?->nama ?? '-' }}</td>
                             <td>
@@ -133,13 +230,21 @@
                                         <button type="button"
                                                 class="btn btn-sm btn-primary js-quick-scan-btn"
                                                 data-upload-url="{{ route('elabel.dynamic.items.versions.store', $item) }}"
-                                                data-detail-upload-url="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}#uploadNewVersionFile"
+                                                data-detail-upload-url="{{ $detailUrl }}#uploadNewVersionFile"
                                                 data-register-no="{{ $item->register_no }}"
                                                 data-item-name="{{ $item->nama_dokumen }}">
                                             <i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>Unggah Scan
                                         </button>
                                     @endif
-                                    <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-sm btn-outline-primary">Buka</a>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary js-catalog-quick-view-btn"
+                                            data-quick-view-url="{{ $quickViewUrl }}"
+                                            data-detail-url="{{ $detailUrl }}"
+                                            data-item-id="{{ $item->id }}"
+                                            data-qv-register-no="{{ $item->register_no ?: '-' }}">
+                                        <i class="bi bi-eye me-1" aria-hidden="true"></i>Ringkas
+                                    </button>
+                                    <a href="{{ $detailUrl }}" class="btn btn-sm btn-outline-primary">Buka</a>
                                 </div>
                             </td>
                         </tr>
@@ -162,6 +267,8 @@
                     $detailParams = array_filter(array_merge($filters, [
                         'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
                     ]), static fn ($v) => $v !== null && $v !== '');
+                    $detailUrl = route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams));
+                    $quickViewUrl = route('elabel.dynamic.catalog.show', array_merge(['item' => $item, 'format' => 'quick_view'], $detailParams));
                 @endphp
                 <div class="arsip-card-item small" data-catalog-row="{{ $item->id }}" tabindex="-1">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
@@ -179,7 +286,16 @@
                             @endif
                         </div>
                     </div>
-                    <div class="fw-semibold text-navy arsip-break-anywhere mb-1">{{ $item->nama_dokumen }}</div>
+                    <div class="mb-1">
+                        <button type="button"
+                                class="btn btn-link p-0 text-start fw-semibold text-navy arsip-break-anywhere arsip-qv-title-trigger js-catalog-quick-view-btn"
+                                data-quick-view-url="{{ $quickViewUrl }}"
+                                data-detail-url="{{ $detailUrl }}"
+                                data-item-id="{{ $item->id }}"
+                                data-qv-register-no="{{ $item->register_no ?: '-' }}">
+                            {{ $item->nama_dokumen }}
+                        </button>
+                    </div>
                     <div class="text-secondary arsip-break-anywhere mb-2">
                         {{ $item->nomor_dokumen }}@if($item->tahun_dokumen) · {{ $item->tahun_dokumen }}@endif · {{ $item->archiveType?->nama ?? '-' }}
                     </div>
@@ -195,13 +311,23 @@
                             <button type="button"
                                     class="btn btn-primary btn-sm arsip-touch-btn js-quick-scan-btn"
                                     data-upload-url="{{ route('elabel.dynamic.items.versions.store', $item) }}"
-                                    data-detail-upload-url="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}#uploadNewVersionFile"
+                                    data-detail-upload-url="{{ $detailUrl }}#uploadNewVersionFile"
                                     data-register-no="{{ $item->register_no }}"
                                     data-item-name="{{ $item->nama_dokumen }}">
                                 <i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>Unggah Scan
                             </button>
                         @endif
-                        <a href="{{ route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $detailParams)) }}" class="btn btn-outline-primary btn-sm arsip-touch-btn">Buka Detail</a>
+                        <div class="d-flex gap-2">
+                            <button type="button"
+                                    class="btn btn-outline-secondary btn-sm arsip-touch-btn flex-fill js-catalog-quick-view-btn"
+                                    data-quick-view-url="{{ $quickViewUrl }}"
+                                    data-detail-url="{{ $detailUrl }}"
+                                    data-item-id="{{ $item->id }}"
+                                    data-qv-register-no="{{ $item->register_no ?: '-' }}">
+                                <i class="bi bi-eye me-1" aria-hidden="true"></i>Lihat Ringkas
+                            </button>
+                            <a href="{{ $detailUrl }}" class="btn btn-outline-primary btn-sm arsip-touch-btn flex-fill">Buka Detail</a>
+                        </div>
                     </div>
                 </div>
             @empty
@@ -212,6 +338,21 @@
         @if($items->hasPages())
             <div class="card-footer bg-white border-0">{{ $items->links() }}</div>
         @endif
+    </div>
+</div>
+
+<div class="modal fade" id="modalCatalogQuickView" tabindex="-1" aria-labelledby="modalCatalogQuickViewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content border-0 shadow rounded-4" id="catalogQuickViewContent">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold text-navy fs-6" id="modalCatalogQuickViewTitle">Ringkasan Dokumen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body py-5 text-center text-secondary">
+                <div class="spinner-border spinner-border-sm text-primary me-2" role="status" aria-hidden="true"></div>
+                Memuat ringkasan dokumen...
+            </div>
+        </div>
     </div>
 </div>
 
@@ -291,9 +432,171 @@ document.addEventListener('DOMContentLoaded', function () {
     const submitBtn = document.getElementById('quickScanSubmitBtn');
     let lastTriggerBtn = null;
 
+    const quickViewModalEl = document.getElementById('modalCatalogQuickView');
+    const quickViewContentEl = document.getElementById('catalogQuickViewContent');
+    let quickViewController = null;
+    let quickViewSeq = 0;
+    let lastQuickViewTrigger = null;
+
+    const escapeHtml = function (str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    };
+
+    const renderQuickViewLoading = function (regNo) {
+        if (!quickViewContentEl) return;
+        quickViewContentEl.innerHTML =
+            '<div class="modal-header border-bottom px-4 py-3">' +
+                '<div>' +
+                    '<div class="small text-secondary font-monospace">' + escapeHtml(regNo || '-') + '</div>' +
+                    '<h5 class="modal-title fw-bold text-navy fs-6 mb-0" id="modalCatalogQuickViewTitle">Memuat Ringkasan Dokumen...</h5>' +
+                '</div>' +
+                '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>' +
+            '</div>' +
+            '<div class="modal-body py-5 text-center text-secondary">' +
+                '<div class="spinner-border text-primary mb-2" role="status" aria-hidden="true"></div>' +
+                '<div class="small">Mengambil rincian dokumen dari server...</div>' +
+            '</div>';
+    };
+
+    const renderQuickViewError = function (title, message, detailUrl) {
+        if (!quickViewContentEl) return;
+        const safeDetailBtn = detailUrl
+            ? '<a href="' + escapeHtml(detailUrl) + '" class="btn btn-outline-primary btn-sm">Buka Halaman Detail</a>'
+            : '';
+        quickViewContentEl.innerHTML =
+            '<div class="modal-header border-bottom px-4 py-3">' +
+                '<h5 class="modal-title fw-bold text-danger fs-6 mb-0" id="modalCatalogQuickViewTitle">' + escapeHtml(title) + '</h5>' +
+                '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>' +
+            '</div>' +
+            '<div class="modal-body p-4">' +
+                '<div class="alert alert-danger border-0 bg-danger-subtle text-danger-emphasis rounded-3 small mb-0">' +
+                    '<i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>' + escapeHtml(message) +
+                '</div>' +
+            '</div>' +
+            '<div class="modal-footer border-top">' +
+                safeDetailBtn +
+                '<button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Tutup</button>' +
+            '</div>';
+    };
+
+    if (quickViewModalEl && quickViewContentEl) {
+        document.querySelectorAll('.js-catalog-quick-view-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const url = btn.dataset.quickViewUrl || '';
+                const detailUrl = btn.dataset.detailUrl || '';
+                const regNo = btn.dataset.qvRegisterNo || '';
+                if (!url) return;
+
+                if (modalEl) {
+                    const existingScanModal = bootstrap.Modal.getInstance(modalEl);
+                    if (existingScanModal) existingScanModal.hide();
+                }
+
+                lastQuickViewTrigger = btn;
+                if (quickViewController) {
+                    quickViewController.abort();
+                }
+                quickViewController = new AbortController();
+                const currentSeq = ++quickViewSeq;
+
+                renderQuickViewLoading(regNo);
+                bootstrap.Modal.getOrCreateInstance(quickViewModalEl).show();
+
+                fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'text/html'
+                    },
+                    credentials: 'same-origin',
+                    signal: quickViewController.signal
+                }).then(function (resp) {
+                    if (currentSeq !== quickViewSeq) return null;
+                    if (!resp.ok) {
+                        if (resp.status === 401 || resp.status === 403) {
+                            renderQuickViewError(
+                                'Akses Ditolak',
+                                'Anda tidak memiliki izin untuk melihat rincian dokumen ini pada unit aktif saat ini.',
+                                ''
+                            );
+                        } else if (resp.status === 404) {
+                            renderQuickViewError(
+                                'Dokumen Tidak Ditemukan',
+                                'Dokumen sudah tidak tersedia atau telah berpindah.',
+                                ''
+                            );
+                        } else {
+                            renderQuickViewError(
+                                'Gagal Memuat Ringkasan',
+                                'Server tidak dapat menampilkan ringkasan dokumen saat ini (HTTP ' + resp.status + ').',
+                                detailUrl
+                            );
+                        }
+                        return null;
+                    }
+                    return resp.text();
+                }).then(function (html) {
+                    if (html === null || currentSeq !== quickViewSeq) return;
+                    quickViewContentEl.innerHTML = html;
+                }).catch(function (err) {
+                    if (err && err.name === 'AbortError') return;
+                    if (currentSeq !== quickViewSeq) return;
+                    renderQuickViewError(
+                        'Koneksi Terputus',
+                        'Gagal menghubungi server. Periksa koneksi jaringan Anda lalu coba lagi.',
+                        detailUrl
+                    );
+                });
+            });
+        });
+
+        quickViewContentEl.addEventListener('click', function (ev) {
+            const copyBtn = ev.target.closest('.js-qv-copy-register');
+            if (!copyBtn) return;
+            const text = copyBtn.getAttribute('data-copy-text') || '';
+            if (!text || !navigator.clipboard) return;
+            navigator.clipboard.writeText(text).then(function () {
+                const icon = copyBtn.querySelector('i');
+                if (icon) {
+                    icon.className = 'bi bi-check2';
+                    window.setTimeout(function () {
+                        icon.className = 'bi bi-clipboard';
+                    }, 1500);
+                }
+            }).catch(function () {});
+        });
+
+        quickViewModalEl.addEventListener('hidden.bs.modal', function () {
+            if (quickViewController) {
+                quickViewController.abort();
+                quickViewController = null;
+            }
+            quickViewSeq++;
+            quickViewContentEl.innerHTML = '';
+            if (lastQuickViewTrigger && document.body.contains(lastQuickViewTrigger) && typeof lastQuickViewTrigger.focus === 'function') {
+                lastQuickViewTrigger.focus({ preventScroll: true });
+            } else {
+                const fallbackHeading = document.querySelector('h4');
+                if (fallbackHeading) {
+                    fallbackHeading.setAttribute('tabindex', '-1');
+                    fallbackHeading.focus({ preventScroll: true });
+                }
+            }
+        });
+    }
+
     if (modalEl && formEl && fileInput) {
         document.querySelectorAll('.js-quick-scan-btn').forEach(function (btn) {
             btn.addEventListener('click', function () {
+                if (quickViewModalEl) {
+                    const existingQvModal = bootstrap.Modal.getInstance(quickViewModalEl);
+                    if (existingQvModal) existingQvModal.hide();
+                }
                 lastTriggerBtn = btn;
                 formEl.setAttribute('action', btn.dataset.uploadUrl || '#');
                 fileInput.value = '';

@@ -12,19 +12,22 @@
         <div class="d-flex flex-wrap gap-2">
             @if(($item->lifecycle ?? 'aktif') !== 'keluar')
                 @can('loan', $item)
-                    <a href="{{ route('elabel.dynamic.services.index', ['item_id' => $item->id]) }}" class="btn btn-outline-primary btn-sm">
+                    <a href="{{ route('elabel.dynamic.services.index', ['item_id' => $item->id]) }}"
+                       class="btn btn-outline-primary btn-sm js-open-show-service-modal">
                         <i class="bi bi-inbox me-1" aria-hidden="true"></i>Ajukan Layanan
                     </a>
                 @endcan
                 @if($item->medium !== 'elektronik')
                     @can('edit', $item)
-                        <a href="{{ route('elabel.dynamic.movements.index', ['item_id' => $item->id]) }}" class="btn btn-outline-secondary btn-sm">
+                        <a href="{{ route('elabel.dynamic.movements.index', ['item_id' => $item->id]) }}"
+                           class="btn btn-outline-secondary btn-sm js-open-show-movement-modal">
                             <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>Pindahkan
                         </a>
                     @endcan
                 @endif
                 @can('edit', $item)
-                    <a href="#form-exit-arsip" class="btn btn-outline-danger btn-sm">
+                    <a href="#form-exit-arsip"
+                       class="btn btn-outline-danger btn-sm js-open-show-exit-modal">
                         <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan Arsip
                     </a>
                 @endcan
@@ -32,6 +35,8 @@
             <a href="{{ $backToCatalogUrl ?? route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Kembali ke Katalog</a>
         </div>
     </div>
+
+    @include('elabel.dynamic.catalog.partials.grant-review-card', ['expectedItemId' => $item->id])
 
     <div class="row g-3">
         <div class="col-12 col-lg-7">
@@ -115,17 +120,33 @@
 
             @if(($item->lifecycle ?? 'aktif') !== 'keluar')
             <div id="form-exit-arsip" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
-                <h6 class="fw-bold text-danger mb-2">Keluarkan Arsip dari Katalog Aktif</h6>
-                <p class="small text-secondary mb-2">Arsip keluar melepas slot box fisik tanpa menghapus riwayat atau berkas digitalnya.</p>
-                <form method="POST" action="{{ route('elabel.dynamic.items.exit', $item) }}">
-                    @csrf
-                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                    <div class="mb-2">
-                        <label for="exitReasonInput" class="form-label small fw-semibold">Alasan Pengeluaran</label>
-                        <textarea id="exitReasonInput" name="reason" rows="2" class="form-control form-control-sm" required maxlength="1000" placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara"></textarea>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h6 class="fw-bold text-danger mb-1">Keluarkan Arsip dari Katalog Aktif</h6>
+                        <p class="small text-secondary mb-0">Arsip keluar melepas slot box fisik tanpa menghapus riwayat atau berkas digitalnya.</p>
                     </div>
-                    <button type="submit" class="btn btn-outline-danger btn-sm">Catat sebagai Arsip Keluar</button>
-                </form>
+                    <button type="button"
+                            class="btn btn-outline-danger btn-sm js-open-show-exit-modal"
+                            @disabled(!empty($hasActivePhysicalLoan))>
+                        <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan Arsip
+                    </button>
+                </div>
+                @if(!empty($hasActivePhysicalLoan))
+                    <div class="alert alert-danger border-0 bg-danger-subtle text-danger-emphasis small py-2 mt-2 mb-0">
+                        <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Dokumen sedang dipinjam secara fisik dan tidak dapat dikeluarkan sampai dikembalikan.
+                    </div>
+                @endif
+                <noscript>
+                    <form method="POST" action="{{ route('elabel.dynamic.items.exit', $item) }}" class="mt-3">
+                        @csrf
+                        <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                        <div class="mb-2">
+                            <label for="exitReasonInput" class="form-label small fw-semibold">Alasan Pengeluaran</label>
+                            <textarea id="exitReasonInput" name="reason" rows="2" class="form-control form-control-sm" required maxlength="1000" placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Catat sebagai Arsip Keluar</button>
+                    </form>
+                </noscript>
             </div>
             @endif
             @endcan
@@ -148,7 +169,9 @@
                         </div>
                         <div class="d-inline-flex gap-1 flex-shrink-0">
                             @if($canPreviewFormat)
-                                @can('preview', $item)
+                                @include('elabel.dynamic.catalog.partials.show-operation-modals')
+
+@can('preview', $item)
                                     <button type="button"
                                             class="btn btn-sm btn-outline-secondary js-archive-preview-btn"
                                             data-preview-url="{{ route('elabel.dynamic.items.versions.preview', [$item, $ver]) }}"
@@ -186,13 +209,30 @@
             </div>
 
             @can('manageGrants', $item)
+            @php
+                $showAbilityLabels = [
+                    'view_metadata' => 'Lihat Metadata',
+                    'read_file' => 'Baca Berkas',
+                    'download' => 'Unduh Berkas',
+                    'edit' => 'Sunting',
+                    'loan' => 'Layanan / Pinjam',
+                ];
+                $showGrantsMap = [];
+                foreach (($activeGrantsByUser ?? []) as $uid => $abList) {
+                    $showGrantsMap[(string) $uid] = array_values((array) $abList);
+                }
+            @endphp
             <div class="card border-0 shadow-sm rounded-4 p-3">
                 <h6 class="fw-bold text-navy mb-2">Hak Akses Per Objek (Dokumen Sensitif)</h6>
                 <p class="small text-secondary mb-3">Atur kemampuan spesifik (lihat metadata, baca, unduh, sunting, pinjam) per petugas pada unit ini.</p>
-                <form method="POST" action="{{ route('elabel.dynamic.items.grants.sync', $item) }}" class="js-grant-form" data-register-no="{{ $item->register_no }}">
+                <form id="showDetailGrantForm" method="POST" action="{{ route('elabel.dynamic.items.grants.sync', $item) }}" class="js-grant-form" data-register-no="{{ $item->register_no }}">
                     @csrf
                     @method('PUT')
                     <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                    <input type="hidden" name="grant_snapshot_token" value="{{ $grantSnapshotToken ?? '' }}">
+                    <input type="hidden" id="showGrantKnownActivePresent" name="known_active_present" value="1" disabled>
+                    <input type="hidden" id="showGrantRevocationConfirmed" name="revocation_confirmed" value="1" disabled>
+                    <div id="showGrantKnownActiveContainer"></div>
                     <div class="mb-2">
                         <label for="grantUserSelect" class="form-label small fw-semibold">Petugas Penerima Izin</label>
                         <select id="grantUserSelect" name="user_id" class="form-select form-select-sm js-grant-user-select" required>
@@ -207,19 +247,28 @@
                             @endforeach
                         </select>
                     </div>
+                    <div id="showGrantCurrentBox" class="border rounded-3 p-2 mb-2 small bg-body-tertiary d-none">
+                        <div class="text-secondary fw-semibold mb-1" style="font-size: 0.75rem;">Hak Akses Saat Ini</div>
+                        <div id="showGrantCurrentText" class="text-body">-</div>
+                        <div id="showGrantExpiryNote" class="text-warning-emphasis mt-1 d-none" style="font-size: 0.75rem;"></div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold d-block">Kemampuan (Abilities)</label>
                         @foreach(\App\Models\Elabel\Dynamic\ArchiveItemGrant::ABILITIES as $ability)
                             <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="checkbox" name="abilities[]" value="{{ $ability }}" id="grant-{{ $ability }}">
-                                <label class="form-check-label small" for="grant-{{ $ability }}">{{ $ability }}</label>
+                                <input class="form-check-input js-show-grant-ability-cb" type="checkbox" name="abilities[]" value="{{ $ability }}" id="grant-{{ $ability }}">
+                                <label class="form-check-label small" for="grant-{{ $ability }}">{{ $showAbilityLabels[$ability] ?? $ability }}</label>
                             </div>
                         @endforeach
                     </div>
+                    <div id="showGrantDiffBox" class="rounded-3 p-2 mb-3 small border d-none">
+                        <div class="fw-bold mb-1" style="font-size: 0.75rem;">Ringkasan Perubahan</div>
+                        <div id="showGrantDiffContent"></div>
+                    </div>
                     <div class="d-flex flex-wrap gap-2">
-                        <button type="submit" class="btn btn-sm btn-outline-primary">Simpan Hak Akses</button>
+                        <button type="submit" id="showGrantSaveBtn" class="btn btn-sm btn-outline-primary">Simpan Hak Akses</button>
                         <button type="submit" name="revoke_all" value="1" class="btn btn-sm btn-outline-danger js-revoke-all-btn">
-                            <i class="bi bi-shield-x me-1"></i>Cabut Semua Izin
+                            <i class="bi bi-shield-x me-1" aria-hidden="true"></i>Cabut Semua Izin
                         </button>
                     </div>
                 </form>
@@ -228,6 +277,8 @@
         </div>
     </div>
 </div>
+
+@include('elabel.dynamic.catalog.partials.show-operation-modals')
 
 @can('preview', $item)
 <div class="modal fade" id="modalArchivePreview" tabindex="-1" aria-labelledby="modalArchivePreviewTitle" aria-hidden="true">
@@ -313,44 +364,253 @@ document.addEventListener('DOMContentLoaded', function () {
 @can('manageGrants', $item)
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.js-grant-form').forEach(function (form) {
-        const revokeBtn = form.querySelector('.js-revoke-all-btn');
-        if (!revokeBtn) return;
+    const form = document.getElementById('showDetailGrantForm');
+    if (!form) return;
+
+    const grantsMap = @json($showGrantsMap ?? []);
+    const expiriesMap = @json($activeGrantExpiriesByUser ?? []);
+    const abilityLabels = @json($showAbilityLabels ?? []);
+
+    const select = form.querySelector('#grantUserSelect');
+    const knownPresentInput = form.querySelector('#showGrantKnownActivePresent');
+    const revocationConfirmedInput = form.querySelector('#showGrantRevocationConfirmed');
+    const knownContainer = form.querySelector('#showGrantKnownActiveContainer');
+    const currentBox = form.querySelector('#showGrantCurrentBox');
+    const currentText = form.querySelector('#showGrantCurrentText');
+    const expiryNote = form.querySelector('#showGrantExpiryNote');
+    const diffBox = form.querySelector('#showGrantDiffBox');
+    const diffContent = form.querySelector('#showGrantDiffContent');
+    const saveBtn = form.querySelector('#showGrantSaveBtn');
+    const revokeBtn = form.querySelector('.js-revoke-all-btn');
+    const checkboxes = Array.from(form.querySelectorAll('.js-show-grant-ability-cb'));
+
+    if (!select) return;
+
+    let isSubmitting = false;
+    let previousUserId = '';
+
+    const getBeforeFor = function (uid) {
+        if (!uid) return [];
+        return Array.isArray(grantsMap[uid]) ? grantsMap[uid] : [];
+    };
+
+    const getSelected = function () {
+        return checkboxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; });
+    };
+
+    const computeDiffFor = function (uid) {
+        if (!uid) return { before: [], after: [], added: [], removed: [] };
+        const before = getBeforeFor(uid);
+        const after = getSelected();
+        const added = after.filter(function (ab) { return before.indexOf(ab) === -1; });
+        const removed = before.filter(function (ab) { return after.indexOf(ab) === -1; });
+        return { before: before, after: after, added: added, removed: removed };
+    };
+
+    const formatList = function (arr) {
+        return arr.map(function (ab) { return abilityLabels[ab] || ab; }).join(', ');
+    };
+
+    const syncKnownInputs = function (uid, abilities) {
+        if (knownPresentInput) {
+            knownPresentInput.disabled = !uid;
+        }
+        if (!knownContainer) return;
+        knownContainer.innerHTML = '';
+        abilities.forEach(function (ab) {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'known_active_abilities[]';
+            inp.value = ab;
+            knownContainer.appendChild(inp);
+        });
+    };
+
+    const updateUi = function () {
+        const uid = select.value;
+        if (!uid) {
+            if (currentBox) currentBox.classList.add('d-none');
+            if (diffBox) diffBox.classList.add('d-none');
+            if (saveBtn) saveBtn.disabled = true;
+            if (revokeBtn) revokeBtn.disabled = true;
+            return;
+        }
+
+        const diff = computeDiffFor(uid);
+        const hasChanges = diff.added.length > 0 || diff.removed.length > 0;
+
+        if (currentBox && currentText) {
+            currentBox.classList.remove('d-none');
+            currentText.textContent = diff.before.length > 0 ? formatList(diff.before) : 'Belum memiliki izin aktif pada dokumen ini.';
+        }
+
+        const userExps = expiriesMap[uid] || {};
+        const expParts = Object.keys(userExps).map(function (ab) {
+            return (abilityLabels[ab] || ab) + ' s.d. ' + userExps[ab];
+        });
+        if (expiryNote) {
+            if (expParts.length > 0) {
+                expiryNote.textContent = 'Batas waktu aktif dipertahankan otomatis: ' + expParts.join('; ') + '.';
+                expiryNote.classList.remove('d-none');
+            } else {
+                expiryNote.textContent = '';
+                expiryNote.classList.add('d-none');
+            }
+        }
+
+        if (saveBtn) saveBtn.disabled = !hasChanges || isSubmitting;
+        if (revokeBtn) revokeBtn.disabled = diff.before.length === 0 || isSubmitting;
+
+        if (diffBox && diffContent) {
+            diffBox.classList.remove('d-none', 'bg-body-tertiary', 'bg-warning-subtle', 'border-warning-subtle', 'bg-danger-subtle', 'border-danger-subtle', 'bg-success-subtle', 'border-success-subtle');
+            diffContent.innerHTML = '';
+            if (!hasChanges) {
+                diffBox.classList.add('bg-body-tertiary');
+                diffContent.textContent = 'Tidak ada perubahan hak akses.';
+            } else {
+                if (diff.removed.length > 0 && diff.after.length === 0) {
+                    diffBox.classList.add('bg-danger-subtle', 'border-danger-subtle');
+                } else if (diff.removed.length > 0) {
+                    diffBox.classList.add('bg-warning-subtle', 'border-warning-subtle');
+                } else {
+                    diffBox.classList.add('bg-success-subtle', 'border-success-subtle');
+                }
+                if (diff.added.length > 0) {
+                    const el = document.createElement('div');
+                    el.className = 'text-success-emphasis';
+                    el.textContent = '+ Ditambahkan: ' + formatList(diff.added);
+                    diffContent.appendChild(el);
+                }
+                if (diff.removed.length > 0) {
+                    const el = document.createElement('div');
+                    el.className = 'text-danger-emphasis fw-semibold';
+                    el.textContent = '− Dicabut: ' + formatList(diff.removed);
+                    diffContent.appendChild(el);
+                }
+            }
+        }
+    };
+
+    const confirmAction = function (title, text, onConfirm) {
+        if (typeof window.Swal !== 'undefined') {
+            window.Swal.fire({
+                title: title,
+                text: text,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc2626',
+                confirmButtonText: 'Ya, Lanjutkan',
+                cancelButtonText: 'Batal',
+                reverseButtons: true,
+            }).then(function (result) {
+                if (result.isConfirmed) onConfirm();
+            });
+        } else if (window.confirm(text)) {
+            onConfirm();
+        }
+    };
+
+    select.addEventListener('change', function () {
+        const nextUid = select.value;
+        if (previousUserId !== '' && previousUserId !== nextUid) {
+            const prevDiff = computeDiffFor(previousUserId);
+            if (prevDiff.added.length > 0 || prevDiff.removed.length > 0) {
+                if (!window.confirm('Ada perubahan izin yang belum disimpan untuk petugas sebelumnya. Ganti petugas dan buang perubahan?')) {
+                    select.value = previousUserId;
+                    return;
+                }
+            }
+        }
+        previousUserId = nextUid;
+        const before = getBeforeFor(nextUid);
+        syncKnownInputs(nextUid, before);
+        checkboxes.forEach(function (cb) {
+            cb.checked = before.indexOf(cb.value) !== -1;
+        });
+        updateUi();
+    });
+
+    checkboxes.forEach(function (cb) {
+        cb.addEventListener('change', updateUi);
+    });
+
+    if (revokeBtn) {
         revokeBtn.addEventListener('click', function (e) {
-            const select = form.querySelector('.js-grant-user-select');
-            const selectedOption = select ? select.options[select.selectedIndex] : null;
-            if (!select || !select.value) {
+            if (!select.value || isSubmitting) {
+                e.preventDefault();
                 return;
             }
+            const selectedOption = select.options[select.selectedIndex];
             const userName = selectedOption?.getAttribute('data-user-name') || selectedOption?.textContent?.trim() || 'petugas terpilih';
             const regNo = form.getAttribute('data-register-no') || '';
-            const promptText = 'Cabut semua izin untuk ' + userName + ' pada dokumen ' + regNo + '?';
-            if (typeof window.Swal !== 'undefined') {
-                e.preventDefault();
-                window.Swal.fire({
-                    title: 'Cabut Semua Izin?',
-                    text: promptText,
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#dc2626',
-                    confirmButtonText: 'Ya, Cabut Semua Izin',
-                    cancelButtonText: 'Batal',
-                    reverseButtons: true,
-                }).then(function (result) {
-                    if (result.isConfirmed) {
-                        const hidden = document.createElement('input');
-                        hidden.type = 'hidden';
-                        hidden.name = 'revoke_all';
-                        hidden.value = '1';
-                        form.appendChild(hidden);
-                        form.submit();
-                    }
-                });
-            } else if (!window.confirm(promptText)) {
-                e.preventDefault();
-            }
+            const before = getBeforeFor(select.value);
+            const promptText = 'Cabut semua izin (' + formatList(before) + ') untuk ' + userName + ' pada dokumen ' + regNo + '?';
+            e.preventDefault();
+            confirmAction('Cabut Semua Izin?', promptText, function () {
+                isSubmitting = true;
+                if (saveBtn) saveBtn.disabled = true;
+                revokeBtn.disabled = true;
+                if (revocationConfirmedInput) revocationConfirmedInput.disabled = false;
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = 'revoke_all';
+                hidden.value = '1';
+                form.appendChild(hidden);
+                form.submit();
+            });
         });
+    }
+
+    form.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+            const diff = computeDiffFor(select.value);
+            if (!select.value || (diff.added.length === 0 && diff.removed.length === 0)) {
+                ev.preventDefault();
+            }
+        }
     });
+
+    form.addEventListener('submit', function (ev) {
+        if (isSubmitting) {
+            ev.preventDefault();
+            return;
+        }
+        const diff = computeDiffFor(select.value);
+        if (!select.value || (diff.added.length === 0 && diff.removed.length === 0)) {
+            ev.preventDefault();
+            updateUi();
+            return;
+        }
+        if (diff.removed.length > 0) {
+            ev.preventDefault();
+            const selectedOption = select.options[select.selectedIndex];
+            const userName = selectedOption?.getAttribute('data-user-name') || selectedOption?.textContent?.trim() || 'petugas terpilih';
+            const regNo = form.getAttribute('data-register-no') || '';
+            const isAll = diff.after.length === 0;
+            const title = isAll ? 'Konfirmasi Pencabutan Semua Izin' : 'Konfirmasi Perubahan Izin';
+            const promptText = (isAll ? 'Semua izin (' : 'Izin (') + formatList(diff.removed) + ') untuk ' + userName + ' pada dokumen ' + regNo + ' akan dicabut. Lanjutkan?';
+            confirmAction(title, promptText, function () {
+                isSubmitting = true;
+                if (saveBtn) saveBtn.disabled = true;
+                if (revokeBtn) revokeBtn.disabled = true;
+                if (revocationConfirmedInput) revocationConfirmedInput.disabled = false;
+                if (isAll) {
+                    const hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'revoke_all';
+                    hidden.value = '1';
+                    form.appendChild(hidden);
+                }
+                form.submit();
+            });
+            return;
+        }
+        isSubmitting = true;
+        if (saveBtn) saveBtn.disabled = true;
+        if (revokeBtn) revokeBtn.disabled = true;
+    });
+
+    updateUi();
 });
 </script>
 @endcan

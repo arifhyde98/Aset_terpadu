@@ -9,8 +9,11 @@ use App\Http\Requests\Elabel\Dynamic\UpdateArchiveItemRequest;
 use App\Http\Requests\Elabel\Dynamic\UploadArchiveVersionRequest;
 use App\Models\Elabel\Dynamic\ArchiveAttachment;
 use App\Models\Elabel\Dynamic\ArchiveBox;
+use App\Models\Elabel\Dynamic\ArchiveExit;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveItemGrant;
+use App\Models\Elabel\Dynamic\ArchiveLoan;
+use App\Models\Elabel\Dynamic\ArchiveMovement;
 use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\Opd;
@@ -25,12 +28,14 @@ use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Controller Registrasi (Menu 01), Katalog Terotorisasi (Menu 04),
@@ -296,7 +301,7 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             ->with('success', "Dokumen {$item->register_no} berhasil didaftarkan.");
     }
 
-    public function show(Request $request, ArchiveItem $item): View|JsonResponse
+    public function show(Request $request, ArchiveItem $item): View|JsonResponse|Response
     {
         $unit = $this->activeUnit($request);
         if ((int) $item->unit_id !== (int) $unit->id) {
@@ -305,7 +310,7 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
 
         Gate::authorize('viewMetadata', $item);
 
-        $item->load(['archiveType', 'typeVersion', 'box', 'folder', 'opd', 'primaryVersions', 'attachments']);
+        $item->load(['archiveType', 'typeVersion', 'box.rack.room', 'folder', 'opd', 'primaryVersions', 'attachments']);
 
         if ($item->isSensitive()) {
             $this->events->log(
@@ -319,6 +324,58 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             );
         }
 
+        $backParams = [];
+        foreach (['q', 'type_id', 'tahun', 'medium', 'access_level', 'digital', 'page'] as $key) {
+            $val = $request->query($key);
+            if ($val !== null && $val !== '') {
+                $backParams[$key] = $val;
+            }
+        }
+
+        if ($request->query('format') === 'quick_view') {
+            $user = $request->user();
+            $canReadFile = Gate::forUser($user)->allows('readFile', $item);
+            $canDownload = Gate::forUser($user)->allows('download', $item);
+
+            $recentMovements = ArchiveMovement::query()
+                ->where('archive_item_id', $item->id)
+                ->with(['fromBox:id,nomor_box', 'toBox:id,nomor_box', 'actor:id,name'])
+                ->orderByDesc('moved_at')
+                ->limit(5)
+                ->get();
+
+            $recentLoans = ArchiveLoan::query()
+                ->where('archive_item_id', $item->id)
+                ->orderByDesc('id')
+                ->limit(5)
+                ->get(['id', 'archive_item_id', 'jenis_layanan', 'status_persetujuan', 'requester_name', 'keperluan', 'created_at']);
+
+            $latestExit = ArchiveExit::query()
+                ->where('archive_item_id', $item->id)
+                ->with('exiter:id,name')
+                ->orderByDesc('exited_at')
+                ->first();
+
+            $detailUrl = route('elabel.dynamic.catalog.show', array_merge(['item' => $item], $backParams));
+
+            return response()
+                ->view('elabel.dynamic.catalog.partials.quick-view-modal-body', [
+                    'unit' => $unit,
+                    'item' => $item,
+                    'digitalCondition' => $this->catalog->digitalCondition($item),
+                    'lifecycleMeta' => $this->catalog->lifecycleMeta($item),
+                    'locationLabel' => $this->catalog->locationLabel($item),
+                    'schemaFields' => $item->typeVersion?->schema_fields ?? ($item->archiveType?->schema_fields ?? []),
+                    'canReadFile' => $canReadFile,
+                    'canDownload' => $canDownload,
+                    'recentMovements' => $recentMovements,
+                    'recentLoans' => $recentLoans,
+                    'latestExit' => $latestExit,
+                    'detailUrl' => $detailUrl,
+                ])
+                ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+        }
+
         if ($request->expectsJson()) {
             return response()->json([
                 'data' => $item,
@@ -330,19 +387,52 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             ? $this->eligibleUnitMembers($unit)
             : collect();
 
-        $activeGrantsByUser = $item->activeGrants()
-            ->get()
+        $activeGrantRows = $item->activeGrants()->get();
+        $activeGrantsByUser = $activeGrantRows
             ->groupBy('user_id')
             ->map(static fn ($rows) => $rows->pluck('ability')->all());
 
-        $backParams = [];
-        foreach (['q', 'type_id', 'tahun', 'medium', 'access_level', 'digital', 'page'] as $key) {
-            $val = $request->query($key);
-            if ($val !== null && $val !== '') {
-                $backParams[$key] = $val;
+        $activeGrantExpiriesByUser = [];
+        foreach ($activeGrantRows->groupBy('user_id') as $uid => $rows) {
+            $expMap = [];
+            foreach ($rows as $row) {
+                if ($row->expires_at) {
+                    $expMap[$row->ability] = $row->expires_at->timezone('Asia/Makassar')->format('d/m/Y H:i').' WITA';
+                }
+            }
+            if (! empty($expMap)) {
+                $activeGrantExpiriesByUser[(string) $uid] = $expMap;
             }
         }
+
+        $grantSnapshotToken = Gate::allows('manageGrants', $item)
+            ? $this->grants->buildSnapshotToken((int) $unit->id, (int) $item->id, $activeGrantsByUser->all())
+            : '';
+
         $backToCatalogUrl = route('elabel.dynamic.catalog.index', $backParams).'#catalog-item-'.$item->id;
+
+        $isNotExited = ($item->lifecycle ?? 'aktif') !== 'keluar';
+        $canEditItem = Gate::allows('edit', $item);
+        $movementBoxes = ($isNotExited && $item->medium !== 'elektronik' && $canEditItem)
+            ? ArchiveBox::forUnit($unit->id)
+                ->where('active', true)
+                ->where('archive_type_id', $item->archive_type_id)
+                ->with('activeFolders:id,archive_box_id,kode,nama')
+                ->withCount(['items as visible_active_count' => function ($q) use ($request, $unit): void {
+                    $this->catalog->applyVisibilityScope($q, $request->user(), $unit)
+                        ->where('lifecycle', '!=', 'keluar');
+                }])
+                ->orderBy('nomor_box')
+                ->get()
+            : collect();
+
+        $hasActivePhysicalLoan = ($isNotExited && $canEditItem)
+            ? ArchiveLoan::query()
+                ->where('archive_item_id', $item->id)
+                ->where('jenis_layanan', 'pinjam_fisik')
+                ->where('status_persetujuan', 'approved')
+                ->exists()
+            : false;
 
         return view('elabel.dynamic.catalog.show', [
             'unit' => $unit,
@@ -352,7 +442,11 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             'schemaFields' => $item->typeVersion?->schema_fields ?? ($item->archiveType?->schema_fields ?? []),
             'unitMembers' => $unitMembers,
             'activeGrantsByUser' => $activeGrantsByUser,
+            'activeGrantExpiriesByUser' => $activeGrantExpiriesByUser,
+            'grantSnapshotToken' => $grantSnapshotToken,
             'backToCatalogUrl' => $backToCatalogUrl,
+            'movementBoxes' => $movementBoxes,
+            'hasActivePhysicalLoan' => $hasActivePhysicalLoan,
         ]);
     }
 
@@ -391,10 +485,20 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             ]);
         }
 
+        $grantSnapshotTokensByItem = [];
+        foreach ($items as $it) {
+            $byUser = $it->activeGrants
+                ->groupBy('user_id')
+                ->map(static fn ($rows) => $rows->pluck('ability')->values()->all())
+                ->all();
+            $grantSnapshotTokensByItem[(string) $it->id] = $this->grants->buildSnapshotToken((int) $unit->id, (int) $it->id, $byUser);
+        }
+
         return view('elabel.dynamic.catalog.sensitive-grants', [
             'unit' => $unit,
             'items' => $items,
             'unitMembers' => $unitMembers,
+            'grantSnapshotTokensByItem' => $grantSnapshotTokensByItem,
         ]);
     }
 
@@ -608,27 +712,117 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
 
         $validated = $request->validated();
         $targetUser = User::findOrFail((int) $validated['user_id']);
-        $result = $this->grants->syncUserGrants(
-            $item,
-            $targetUser,
-            $validated['abilities'],
-            $request->user(),
-            $validated['expires_at'] ?? null
-        );
+        $expiresAtProvided = $request->exists('expires_at');
+
+        $knownActiveAbilities = null;
+        if ($request->boolean('known_active_present') || $request->exists('known_active_abilities')) {
+            $knownActiveAbilities = array_values((array) ($validated['known_active_abilities'] ?? []));
+        } elseif (! empty($validated['grant_snapshot_token'])) {
+            $knownActiveAbilities = $this->grants->resolveSnapshotForUser(
+                (string) $validated['grant_snapshot_token'],
+                (int) $unit->id,
+                (int) $item->id,
+                (int) $targetUser->id
+            );
+        }
+
+        // Jalur formulir HTML tanpa JS: jika penyimpanan akan mencabut hak aktif apa pun (termasuk Cabut Semua)
+        // dan belum melalui konfirmasi eksplisit (revocation_confirmed=1), tampilkan tahap tinjau terlebih dahulu
+        // tanpa mengubah izin atau menulis audit sukses.
+        if (! $request->expectsJson() && ! $request->boolean('revocation_confirmed') && $knownActiveAbilities !== null) {
+            $targetAbilities = array_values(array_unique(array_intersect(
+                (array) ($validated['abilities'] ?? []),
+                ArchiveItemGrant::ABILITIES
+            )));
+            $currentActive = $item->activeGrants()
+                ->where('user_id', $targetUser->id)
+                ->pluck('ability')
+                ->values()
+                ->all();
+            sort($currentActive);
+
+            $addedSinceOpen = array_values(array_diff($currentActive, $knownActiveAbilities));
+            $wouldSilentlyRevokeNew = array_values(array_diff($addedSinceOpen, $targetAbilities));
+
+            // Jika bukan konflik dua tab (biarkan konflik ditolak 409 di bawah), cek apakah ada pencabutan hak aktif
+            if (empty($wouldSilentlyRevokeNew)) {
+                $willRevoke = array_values(array_diff($currentActive, $targetAbilities));
+                if (! empty($willRevoke)) {
+                    $effectiveAdded = array_values(array_filter(
+                        array_diff($targetAbilities, $currentActive),
+                        static fn (string $ab): bool => ! in_array($ab, $knownActiveAbilities, true)
+                    ));
+                    $keptAbilities = array_values(array_intersect($currentActive, $targetAbilities));
+                    $addOnlyAbilities = array_values(array_unique(array_merge($currentActive, $effectiveAdded)));
+
+                    return redirect()->back()->with('grant_review', [
+                        'item_id' => (int) $item->id,
+                        'register_no' => (string) $item->register_no,
+                        'action_url' => route('elabel.dynamic.items.grants.sync', $item),
+                        'unit_id' => (int) $unit->id,
+                        'target_user_id' => (int) $targetUser->id,
+                        'target_user_name' => (string) $targetUser->name,
+                        'target_user_email' => (string) $targetUser->email,
+                        'current_abilities' => $currentActive,
+                        'added_abilities' => $effectiveAdded,
+                        'revoked_abilities' => $willRevoke,
+                        'kept_abilities' => $keptAbilities,
+                        'target_abilities' => $targetAbilities,
+                        'add_only_abilities' => $addOnlyAbilities,
+                        'revoke_all' => $request->boolean('revoke_all') || empty($targetAbilities),
+                        'grant_snapshot_token' => (string) ($validated['grant_snapshot_token'] ?? ''),
+                        'known_active_present' => $request->boolean('known_active_present'),
+                        'known_active_abilities' => $knownActiveAbilities,
+                    ]);
+                }
+            }
+        }
+
+        try {
+            $result = $this->grants->syncUserGrants(
+                $item,
+                $targetUser,
+                $validated['abilities'],
+                $request->user(),
+                $validated['expires_at'] ?? null,
+                $expiresAtProvided,
+                $knownActiveAbilities
+            );
+        } catch (ConflictHttpException $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $e->getMessage()], 409);
+            }
+
+            return redirect()->back()->with('error', $e->getMessage());
+        }
 
         if ($request->expectsJson()) {
             return response()->json(['data' => $result]);
         }
 
+        $changed = ! empty($result['granted']) || ! empty($result['revoked']);
+        $flashKey = $changed ? 'success' : 'warning';
+        $flashMsg = $changed
+            ? (Gate::forUser($request->user())->allows('viewMetadata', $item)
+                ? 'Hak akses per objek berhasil diperbarui.'
+                : "Hak akses untuk {$item->register_no} berhasil diperbarui.")
+            : 'Tidak ada perubahan hak akses yang diterapkan. Muat ulang halaman untuk memastikan status izin terbaru.';
+
         if (Gate::forUser($request->user())->allows('viewMetadata', $item)) {
             return redirect()
                 ->route('elabel.dynamic.catalog.show', $item)
-                ->with('success', 'Hak akses per objek berhasil diperbarui.');
+                ->with($flashKey, $flashMsg);
+        }
+
+        if ($request->user()?->role === \App\Enums\UserRole::SUPERADMIN) {
+            return redirect()
+                ->route('elabel.dynamic.sensitive-grants.index')
+                ->with($flashKey, $flashMsg);
         }
 
         return redirect()
-            ->route('elabel.dynamic.sensitive-grants.index')
-            ->with('success', "Hak akses untuk {$item->register_no} berhasil diperbarui.");
+            ->route('elabel.dynamic.catalog.index')
+            ->with($flashKey, $flashMsg);
     }
 
     /**

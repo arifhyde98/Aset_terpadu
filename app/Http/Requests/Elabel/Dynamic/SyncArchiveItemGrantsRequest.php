@@ -29,8 +29,13 @@ class SyncArchiveItemGrantsRequest extends FormRequest
         return [
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'revoke_all' => ['sometimes', 'boolean'],
+            'revocation_confirmed' => ['sometimes', 'boolean'],
             'abilities' => ['present', 'array'],
             'abilities.*' => ['string', Rule::in(ArchiveItemGrant::ABILITIES)],
+            'known_active_present' => ['sometimes', 'boolean'],
+            'known_active_abilities' => ['sometimes', 'array'],
+            'known_active_abilities.*' => ['string', Rule::in(ArchiveItemGrant::ABILITIES)],
+            'grant_snapshot_token' => ['sometimes', 'nullable', 'string', 'max:16384'],
             'expires_at' => ['nullable', 'date'],
         ];
     }

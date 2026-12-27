@@ -349,7 +349,15 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
             return response()->json(['unit_id' => $unit->id, 'total' => $exits->total(), 'data' => $exits->items()]);
         }
 
-        $boxes = ArchiveBox::forUnit($unit->id)->where('active', true)->orderBy('nomor_box')->get();
+        $boxes = ArchiveBox::forUnit($unit->id)
+            ->where('active', true)
+            ->with('activeFolders:id,archive_box_id,kode,nama')
+            ->withCount(['items as visible_active_count' => function ($q) use ($user, $unit): void {
+                $this->catalog->applyVisibilityScope($q, $user, $unit)
+                    ->where('lifecycle', '!=', 'keluar');
+            }])
+            ->orderBy('nomor_box')
+            ->get();
         $state = (string) $request->query('state', 'all');
 
         return view('elabel.dynamic.operations.exits', compact('unit', 'exits', 'boxes', 'state'));
