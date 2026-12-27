@@ -393,17 +393,25 @@ document.addEventListener('DOMContentLoaded', function () {
     let refreshSeq = 0;
     let refreshController = null;
     let requiresLostFolderDecision = false;
+    let pendingLostFolderBoxId = '';
+    let pendingLostFolderId = '';
 
     const clearLostFolderGate = function () {
         requiresLostFolderDecision = false;
+        pendingLostFolderBoxId = '';
+        pendingLostFolderId = '';
         if (lostFolderGate) lostFolderGate.classList.add('d-none');
         if (confirmWithoutLostFolder) confirmWithoutLostFolder.checked = false;
     };
 
-    const showLostFolderGate = function () {
+    const showLostFolderGate = function (boxId, folderId, preserveCheckState) {
         requiresLostFolderDecision = true;
+        pendingLostFolderBoxId = String(boxId || '');
+        pendingLostFolderId = String(folderId || '');
         if (lostFolderGate) lostFolderGate.classList.remove('d-none');
-        if (confirmWithoutLostFolder) confirmWithoutLostFolder.checked = false;
+        if (confirmWithoutLostFolder && !preserveCheckState) {
+            confirmWithoutLostFolder.checked = false;
+        }
     };
 
     const abortPendingRefresh = function () {
@@ -633,8 +641,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (!matchedBox) {
             boxSelect.value = '';
+            clearLostFolderGate();
             rebuildFolders('', '');
         } else {
+            if (requiresLostFolderDecision && String(matchedBox.id) !== pendingLostFolderBoxId) {
+                clearLostFolderGate();
+            }
             const keepFolder = preferredFolderId !== undefined ? preferredFolderId : (folderSelect ? folderSelect.value : '');
             rebuildFolders(String(matchedBox.id), keepFolder);
         }
@@ -932,17 +944,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     const prevBoxId = boxSelect ? String(boxSelect.value || '') : '';
                     const prevFolderId = folderSelect ? String(folderSelect.value || '') : '';
+                    const hadPendingLost = requiresLostFolderDecision && pendingLostFolderBoxId !== '' && prevBoxId === pendingLostFolderBoxId;
+                    const desiredFolderId = prevFolderId !== '' ? prevFolderId : (hadPendingLost ? pendingLostFolderId : '');
 
                     roomsData = Array.isArray(payload.rooms) ? payload.rooms : [];
                     boxesData = Array.isArray(payload.boxes) ? payload.boxes : [];
                     populateRoomFilter(filterRoom ? filterRoom.value : '');
                     populateRackFilter(filterRoom ? filterRoom.value : '', filterRack ? filterRack.value : '');
-                    rebuildBoxes(prevBoxId, prevFolderId);
+                    rebuildBoxes(prevBoxId, desiredFolderId);
 
                     const nextBoxId = boxSelect ? String(boxSelect.value || '') : '';
                     const nextFolderId = folderSelect ? String(folderSelect.value || '') : '';
                     const lostBox = prevBoxId !== '' && nextBoxId !== prevBoxId;
-                    const lostFolder = !lostBox && prevFolderId !== '' && nextFolderId !== prevFolderId;
+                    const restoredPreviouslyLostFolder = !lostBox && hadPendingLost && pendingLostFolderId !== '' && nextFolderId === pendingLostFolderId;
+                    const stillMissingPendingFolder = !lostBox && hadPendingLost && nextFolderId === '';
+                    const newlyLostFolder = !lostBox && prevFolderId !== '' && nextFolderId !== prevFolderId;
 
                     if (lostBox) {
                         clearLostFolderGate();
@@ -951,8 +967,20 @@ document.addEventListener('DOMContentLoaded', function () {
                             refreshStatus.classList.add('text-warning-emphasis');
                             refreshStatus.textContent = 'Daftar lokasi diperbarui, tetapi box yang sebelumnya dipilih tidak lagi tersedia. Pilih box lain sebelum menyimpan.';
                         }
-                    } else if (lostFolder) {
-                        showLostFolderGate();
+                    } else if (restoredPreviouslyLostFolder) {
+                        clearLostFolderGate();
+                        if (refreshStatus) {
+                            refreshStatus.setAttribute('role', 'status');
+                            refreshStatus.classList.add('text-success');
+                            refreshStatus.textContent = 'Daftar lokasi diperbarui dan map yang sebelumnya dipilih kembali tersedia.';
+                        }
+                    } else if (newlyLostFolder || stillMissingPendingFolder) {
+                        // F02-R1: Pertahankan keputusan tertunda pada muat ulang berulang selama box sama dan map belum kembali
+                        showLostFolderGate(
+                            nextBoxId,
+                            newlyLostFolder ? prevFolderId : pendingLostFolderId,
+                            stillMissingPendingFolder
+                        );
                         if (refreshStatus) {
                             refreshStatus.setAttribute('role', 'alert');
                             refreshStatus.classList.add('text-warning-emphasis');

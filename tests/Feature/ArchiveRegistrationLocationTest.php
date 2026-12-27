@@ -440,9 +440,11 @@ class ArchiveRegistrationLocationTest extends TestCase
             ->assertSee('Lokasi perlu diatur ulang')
             // F06: Map aktif tersedia di HTML awal tanpa JS berlabel box & jenis
             ->assertSee('MAP-AKTIF — Map Aktif (Box: BOX-P2-RAK · SK Penghapusan)')
-            // F02: Gate konfirmasi kehilangan map tersedia
+            // F02 & F02-R1: Gate konfirmasi kehilangan map & pelindung muat ulang berulang tersedia
             ->assertSee('archiveLostFolderGate')
-            ->assertSee('confirmContinueWithoutLostFolder');
+            ->assertSee('confirmContinueWithoutLostFolder')
+            ->assertSee('pendingLostFolderBoxId')
+            ->assertSee('stillMissingPendingFolder');
 
         $jsonRes = $this->actingAs($officer)
             ->withHeaders(['X-Archive-Unit-Id' => (string) $unit1->id])
