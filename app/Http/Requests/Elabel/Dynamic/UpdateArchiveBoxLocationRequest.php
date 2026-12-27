@@ -58,15 +58,18 @@ class UpdateArchiveBoxLocationRequest extends FormRequest
     {
         $isDetach = $this->input('placement_mode') === 'detach';
 
+        $hasToken = $this->filled('expected_location_token');
+
         return [
             'placement_mode' => ['required', 'string', Rule::in(['rack', 'detach'])],
             'room_id' => $isDetach ? ['nullable', 'integer'] : ['nullable', 'integer', 'exists:archive_rooms,id'],
             'rack_id' => $isDetach ? ['nullable', 'integer'] : ['required', 'integer', 'exists:archive_racks,id'],
             'shelf_no' => $isDetach ? ['nullable', 'integer'] : ['required', 'integer', 'min:1', 'max:20'],
             'confirm_detach' => $isDetach ? ['accepted'] : ['nullable'],
-            'expected_rack_id' => ['present', 'nullable', 'integer'],
-            'expected_shelf_no' => ['present', 'nullable', 'integer'],
-            'expected_lokasi_rak' => ['present', 'nullable', 'string', 'max:255'],
+            'expected_location_token' => ['nullable', 'string', 'max:128'],
+            'expected_rack_id' => $hasToken ? ['nullable', 'integer'] : ['present', 'nullable', 'integer'],
+            'expected_shelf_no' => $hasToken ? ['nullable', 'integer'] : ['present', 'nullable', 'integer'],
+            'expected_lokasi_rak' => $hasToken ? ['nullable', 'string', 'max:255'] : ['present', 'nullable', 'string', 'max:255'],
 
             // Tolak manipulasi field identitas/kapasitas box selain lokasi
             'unit_id' => ['prohibited'],

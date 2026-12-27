@@ -10,11 +10,15 @@
     $reopenLocationBoxId = (int) session('location_edit_box_id', 0);
     $shouldAutoOpenLocationModal = $locationErrors->any() && $reopenLocationBoxId > 0;
 
-    $selectedTypeId = (string) old('archive_type_id', $isBoxReopen ? ($preservedBox['archive_type_id'] ?? '') : '');
-    $selectedRackId = (string) old('rack_id', $isBoxReopen ? ($preservedBox['rack_id'] ?? '') : '');
-    $selectedShelfNo = old('shelf_no', $isBoxReopen ? ($preservedBox['shelf_no'] ?? 1) : 1);
-    $selectedCapacity = old('kapasitas_maksimal', $isBoxReopen ? ($preservedBox['kapasitas_maksimal'] ?? $setting->capacity_default) : $setting->capacity_default);
-    $selectedTahun = old('tahun', $isBoxReopen ? ($preservedBox['tahun'] ?? date('Y')) : date('Y'));
+    // F03: Pulihkan old() pada formulir Tambah Box HANYA bila validasi Tambah Box (default bag) gagal.
+    // Kegagalan validasi Atur Lokasi (boxLocation bag) tidak boleh terbawa ke Tambah Box.
+    $useCreateOld = $defaultErrors->any();
+    $selectedTypeId = (string) ($useCreateOld ? old('archive_type_id', '') : ($isBoxReopen ? ($preservedBox['archive_type_id'] ?? '') : ''));
+    $selectedRackId = (string) ($useCreateOld ? old('rack_id', '') : ($isBoxReopen ? ($preservedBox['rack_id'] ?? '') : ''));
+    $selectedShelfNo = $useCreateOld ? old('shelf_no', 1) : ($isBoxReopen ? ($preservedBox['shelf_no'] ?? 1) : 1);
+    $selectedCapacity = $useCreateOld ? old('kapasitas_maksimal', $setting->capacity_default) : ($isBoxReopen ? ($preservedBox['kapasitas_maksimal'] ?? $setting->capacity_default) : $setting->capacity_default);
+    $selectedTahun = $useCreateOld ? old('tahun', date('Y')) : ($isBoxReopen ? ($preservedBox['tahun'] ?? date('Y')) : date('Y'));
+    $createNomorBox = $useCreateOld ? old('nomor_box', '') : '';
 
     $roomsPayload = $rooms->map(static function ($room): array {
         return [
@@ -33,12 +37,15 @@
     })->values()->all();
 
     $boxesLocationPayload = $boxes->mapWithKeys(static function ($box) use ($openInventoryBoxIds): array {
-        $hasRack = $box->rack !== null;
-        $prevLabel = $hasRack
-            ? trim(($box->rack->room?->kode ?? '-').' → '.$box->rack->kode.' → Tingkat '.($box->shelf_no ?? 1))
-            : (trim((string) ($box->lokasi_rak ?? '')) !== ''
-                ? trim((string) $box->lokasi_rak).' (keterangan lama, belum terhubung ke rak)'
-                : 'Belum ditempatkan');
+        $loc = $box->verified_location ?? [
+            'status' => 'unplaced',
+            'has_verified_rack' => false,
+            'room_id' => null,
+            'rack_id' => null,
+            'shelf_no' => null,
+            'previous_label' => 'Belum ditempatkan',
+        ];
+        $hasVerifiedRack = (bool) ($loc['has_verified_rack'] ?? false);
 
         return [
             (int) $box->id => [
@@ -49,11 +56,11 @@
                 'active' => (bool) $box->active,
                 'has_label' => (bool) ($box->qr_printable ?? false) || trim((string) ($box->barcode_code ?? '')) !== '',
                 'has_open_inventory' => isset($openInventoryBoxIds[(int) $box->id]),
-                'room_id' => $hasRack ? (int) $box->rack->room_id : null,
-                'rack_id' => $box->rack_id !== null ? (int) $box->rack_id : null,
-                'shelf_no' => $box->shelf_no !== null ? (int) $box->shelf_no : null,
-                'lokasi_rak' => $box->lokasi_rak,
-                'previous_label' => $prevLabel,
+                'room_id' => $hasVerifiedRack ? $loc['room_id'] : null,
+                'rack_id' => $hasVerifiedRack ? $loc['rack_id'] : null,
+                'shelf_no' => $hasVerifiedRack ? $loc['shelf_no'] : null,
+                'location_token' => (string) ($box->location_snapshot_token ?? ''),
+                'previous_label' => (string) ($loc['previous_label'] ?? 'Belum ditempatkan'),
             ],
         ];
     })->all();
@@ -105,7 +112,7 @@
             </div>
             <div class="col-12 col-md-4">
                 <label class="form-label small fw-semibold">Nomor Box</label>
-                <input type="text" name="nomor_box" value="{{ old('nomor_box') }}" class="form-control form-control-sm font-monospace" placeholder="BOX-ASET-001" required maxlength="100">
+                <input type="text" name="nomor_box" value="{{ $createNomorBox }}" class="form-control form-control-sm font-monospace" placeholder="BOX-ASET-001" required maxlength="100">
             </div>
             <div class="col-4 col-md-3">
                 <label class="form-label small fw-semibold">Tingkat Rak</label>
@@ -152,6 +159,7 @@
                             @php($printable = (bool) ($box->qr_printable ?? true))
                             @php($qrIssue = $box->qr_issue ?? null)
                             @php($hasOpenInventory = isset($openInventoryBoxIds[(int) $box->id]))
+                            @php($loc = $box->verified_location ?? ['status' => 'unplaced', 'summary' => 'Belum ditempatkan'])
                             <tr>
                                 <td class="ps-3 font-monospace fw-semibold text-break">
                                     {{ $box->nomor_box }}
@@ -171,10 +179,14 @@
                                 </td>
                                 <td class="small">{{ $box->archiveType?->nama ?? '-' }}</td>
                                 <td class="small font-monospace">
-                                    @if($box->rack)
-                                        {{ $box->rack->room?->kode }} / {{ $box->rack->kode }} / T{{ $box->shelf_no ?? 1 }}
-                                    @elseif(trim((string) ($box->lokasi_rak ?? '')) !== '')
-                                        <span>{{ $box->lokasi_rak }}</span>
+                                    @if(($loc['status'] ?? '') === 'verified')
+                                        {{ $loc['summary'] }}
+                                    @elseif(($loc['status'] ?? '') === 'inconsistent')
+                                        <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle font-sans">
+                                            <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>Lokasi perlu diatur ulang
+                                        </span>
+                                    @elseif(($loc['status'] ?? '') === 'legacy')
+                                        <span>{{ $loc['summary'] }}</span>
                                         <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1 font-sans">Belum di rak</span>
                                     @else
                                         <span class="text-body-secondary font-sans">Belum ditempatkan</span>
@@ -222,6 +234,7 @@
                     @php($printable = (bool) ($box->qr_printable ?? true))
                     @php($qrIssue = $box->qr_issue ?? null)
                     @php($hasOpenInventory = isset($openInventoryBoxIds[(int) $box->id]))
+                    @php($loc = $box->verified_location ?? ['status' => 'unplaced', 'summary' => 'Belum ditempatkan'])
                     <div class="border rounded-3 p-3 bg-body-tertiary">
                         <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                             <div>
@@ -270,10 +283,12 @@
                         @endif
                         <div class="small text-body-secondary">{{ $box->archiveType?->nama ?? '-' }}</div>
                         <div class="small text-body-secondary">
-                            @if($box->rack)
-                                {{ $box->rack->room?->kode }} / {{ $box->rack->kode }} / T{{ $box->shelf_no ?? 1 }}
-                            @elseif(trim((string) ($box->lokasi_rak ?? '')) !== '')
-                                {{ $box->lokasi_rak }} (belum di rak)
+                            @if(($loc['status'] ?? '') === 'verified')
+                                {{ $loc['summary'] }}
+                            @elseif(($loc['status'] ?? '') === 'inconsistent')
+                                <span class="text-danger-emphasis fw-semibold">Lokasi perlu diatur ulang</span>
+                            @elseif(($loc['status'] ?? '') === 'legacy')
+                                {{ $loc['summary'] }} (belum di rak)
                             @else
                                 Belum ditempatkan
                             @endif
@@ -302,17 +317,18 @@
                 @foreach($boxes as $box)
                     @if($box->active && ! isset($openInventoryBoxIds[(int) $box->id]))
                         @php($isTargetFallback = $reopenLocationBoxId === (int) $box->id)
+                        @php($fbLoc = $box->verified_location ?? ['status' => 'unplaced', 'has_verified_rack' => false, 'rack_id' => null, 'shelf_no' => null, 'previous_label' => 'Belum ditempatkan'])
+                        @php($fbRackVal = $isTargetFallback ? old('rack_id', $fbLoc['rack_id']) : $fbLoc['rack_id'])
+                        @php($fbShelfVal = $isTargetFallback ? old('shelf_no', $fbLoc['shelf_no']) : $fbLoc['shelf_no'])
                         <form method="POST" action="{{ route('elabel.dynamic.unit-boxes.location', $box->id) }}" class="border rounded-3 p-3 bg-body-tertiary">
                             @csrf
                             @method('PATCH')
                             <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                            <input type="hidden" name="expected_rack_id" value="{{ $box->rack_id ?? '' }}">
-                            <input type="hidden" name="expected_shelf_no" value="{{ $box->shelf_no ?? '' }}">
-                            <input type="hidden" name="expected_lokasi_rak" value="{{ $box->lokasi_rak ?? '' }}">
+                            <input type="hidden" name="expected_location_token" value="{{ $box->location_snapshot_token ?? '' }}">
                             <div class="small fw-semibold mb-2">
                                 <span class="font-monospace">{{ $box->nomor_box }}</span> · {{ $box->archiveType?->nama ?? '-' }}
                                 <span class="text-body-secondary fw-normal">
-                                    (Sebelumnya: {{ $box->rack ? ($box->rack->room?->kode.' / '.$box->rack->kode.' / T'.($box->shelf_no ?? 1)) : ($box->lokasi_rak ?: 'Belum ditempatkan') }})
+                                    (Sebelumnya: {{ $fbLoc['previous_label'] ?? 'Belum ditempatkan' }})
                                 </span>
                             </div>
                             <div class="row g-2 align-items-end">
@@ -328,7 +344,7 @@
                                     <select id="fbRack-{{ $box->id }}" name="rack_id" class="form-select form-select-sm">
                                         <option value="">-- Pilih Rak / Loker --</option>
                                         @foreach($racks as $rack)
-                                            <option value="{{ $rack->id }}" @selected((string) ($isTargetFallback ? old('rack_id', $box->rack_id) : $box->rack_id) === (string) $rack->id)>
+                                            <option value="{{ $rack->id }}" @selected((string) $fbRackVal === (string) $rack->id)>
                                                 {{ $rack->room?->kode }} / {{ $rack->kode }} (1–{{ $rack->levels }} tingkat)
                                             </option>
                                         @endforeach
@@ -336,7 +352,7 @@
                                 </div>
                                 <div class="col-6 col-md-2">
                                     <label for="fbShelf-{{ $box->id }}" class="form-label small fw-semibold">Tingkat</label>
-                                    <input id="fbShelf-{{ $box->id }}" type="number" name="shelf_no" value="{{ $isTargetFallback ? old('shelf_no', $box->shelf_no) : $box->shelf_no }}" class="form-control form-control-sm" min="1" max="20" placeholder="1–20">
+                                    <input id="fbShelf-{{ $box->id }}" type="number" name="shelf_no" value="{{ $fbShelfVal }}" class="form-control form-control-sm" min="1" max="20" placeholder="1–20">
                                 </div>
                                 <div class="col-6 col-md-3">
                                     <div class="form-check small mb-1">
@@ -411,7 +427,7 @@
                                    type="text"
                                    name="nomor_box"
                                    class="form-control form-control-sm font-monospace @error('nomor_box') is-invalid @enderror"
-                                   value="{{ old('nomor_box') }}"
+                                   value="{{ $createNomorBox }}"
                                    placeholder="BOX-ASET-001"
                                    required
                                    maxlength="100">
@@ -493,9 +509,7 @@
                 @csrf
                 @method('PATCH')
                 <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                <input type="hidden" id="locExpectedRackId" name="expected_rack_id" value="">
-                <input type="hidden" id="locExpectedShelfNo" name="expected_shelf_no" value="">
-                <input type="hidden" id="locExpectedLokasiRak" name="expected_lokasi_rak" value="">
+                <input type="hidden" id="locExpectedToken" name="expected_location_token" value="">
 
                 <div class="modal-body overflow-y-auto flex-grow-1">
                     @if($locationErrors->any())
@@ -686,9 +700,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const summaryNewEl = document.getElementById('locSummaryNew');
     const labelReprintNotice = document.getElementById('locLabelReprintNotice');
 
-    const expectedRackInput = document.getElementById('locExpectedRackId');
-    const expectedShelfInput = document.getElementById('locExpectedShelfNo');
-    const expectedLokasiInput = document.getElementById('locExpectedLokasiRak');
+    const expectedTokenInput = document.getElementById('locExpectedToken');
 
     const modeRackRadio = document.getElementById('locModeRack');
     const modeDetachRadio = document.getElementById('locModeDetach');
@@ -856,9 +868,7 @@ document.addEventListener('DOMContentLoaded', function () {
         summaryOldEl.textContent = info.previous_label;
         labelReprintNotice.classList.toggle('d-none', !info.has_label);
 
-        expectedRackInput.value = info.rack_id !== null ? String(info.rack_id) : '';
-        expectedShelfInput.value = info.shelf_no !== null ? String(info.shelf_no) : '';
-        expectedLokasiInput.value = info.lokasi_rak !== null ? String(info.lokasi_rak) : '';
+        expectedTokenInput.value = info.location_token || '';
 
         const targetMode = restoreOld ? reopenState.placementMode : 'rack';
         modeRackRadio.checked = targetMode !== 'detach';

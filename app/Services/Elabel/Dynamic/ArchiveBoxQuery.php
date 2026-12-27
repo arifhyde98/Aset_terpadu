@@ -40,7 +40,7 @@ class ArchiveBoxQuery
     public function forUnitWithVisibleCount(User $user, ArchiveUnit $unit, array $filters = [], string $orderBy = 'id_desc'): Collection
     {
         $query = ArchiveBox::forUnit($unit->id)
-            ->with(['archiveType:id,kode,nama', 'rack:id,room_id,kode,levels', 'rack.room:id,kode,nama'])
+            ->with(['archiveType:id,unit_id,kode,nama,is_active', 'rack:id,room_id,kode,levels,active', 'rack.room:id,unit_id,kode,nama,active'])
             ->withCount([
                 'items as visible_items_count' => function (Builder $itemQuery) use ($user, $unit): void {
                     $this->catalogQuery->applyVisibilityScope($itemQuery, $user, $unit);
@@ -70,9 +70,34 @@ class ArchiveBoxQuery
             $box->setAttribute('effective_barcode_code', $status['barcode_code']);
             $box->setAttribute('qr_printable', $status['qr_printable']);
             $box->setAttribute('qr_issue', $status['qr_issue']);
+            $box->setAttribute('verified_location', $this->resolveVerifiedLocation($box, (int) $unit->id));
         }
 
         return $boxes;
+    }
+
+    /**
+     * Muat ulang visible_items_count dengan cakupan visibilitas yang sama seperti daftar
+     * untuk satu box (digunakan pada respons PATCH lokasi agar tidak mengembalikan 0 palsu).
+     */
+    public function loadVisibleCountForBox(ArchiveBox $box, User $user, ArchiveUnit $unit): ArchiveBox
+    {
+        $box->loadMissing([
+            'archiveType:id,unit_id,kode,nama,is_active',
+            'rack:id,room_id,kode,levels,active',
+            'rack.room:id,unit_id,kode,nama,active',
+        ]);
+
+        $visibleCount = $box->items()
+            ->where(function (Builder $itemQuery) use ($user, $unit): void {
+                $this->catalogQuery->applyVisibilityScope($itemQuery, $user, $unit);
+            })
+            ->count();
+
+        $box->setAttribute('visible_items_count', $visibleCount);
+        $box->setAttribute('verified_location', $this->resolveVerifiedLocation($box, (int) $unit->id));
+
+        return $box;
     }
 
     /**
@@ -131,7 +156,7 @@ class ArchiveBoxQuery
 
         $boxes = ArchiveBox::query()
             ->whereIn('id', $uniqueIds)
-            ->with(['unit.opd:id,nama,singkatan', 'archiveType:id,kode,nama', 'rack:id,room_id,kode,levels', 'rack.room:id,kode,nama'])
+            ->with(['unit.opd:id,nama,singkatan', 'archiveType:id,unit_id,kode,nama,is_active', 'rack:id,room_id,kode,levels,active', 'rack.room:id,unit_id,kode,nama,active'])
             ->get()
             ->keyBy('id');
 
@@ -312,32 +337,159 @@ class ArchiveBoxQuery
     }
 
     /**
-     * @return array{room_label: string, rack_label: string, shelf_label: string, summary: string}
+     * Evaluasi integritas relasi lokasi fisik box di sisi server:
+     * - Terverifikasi hanya jika rack & room ada, room->unit_id == unit box/aktif,
+     *   rack & room keduanya aktif, serta shelf_no terisi dan berada dalam 1..rack->levels.
+     * - Tidak pernah menebak T1 untuk shelf_no kosong dan tidak pernah membocorkan
+     *   kode/nama ruangan/rak lintas unit maupun teks salinan pada relasi tidak konsisten.
+     *
+     * @return array{
+     *     status: string,
+     *     has_verified_rack: bool,
+     *     has_inconsistent_location: bool,
+     *     room_id: int|null,
+     *     room_kode: string|null,
+     *     room_nama: string|null,
+     *     rack_id: int|null,
+     *     rack_kode: string|null,
+     *     shelf_no: int|null,
+     *     legacy_location: string|null,
+     *     room_label: string,
+     *     rack_label: string,
+     *     shelf_label: string,
+     *     summary: string,
+     *     short_label: string,
+     *     path_label: string,
+     *     previous_label: string
+     * }
      */
-    private function formatLocation(ArchiveBox $box): array
+    public function resolveVerifiedLocation(ArchiveBox $box, ?int $expectedUnitId = null): array
     {
-        if ($box->rack) {
-            $roomKode = $box->rack->room?->kode ?? '-';
-            $roomNama = $box->rack->room?->nama;
-            $roomLabel = $roomNama ? "{$roomKode} — {$roomNama}" : $roomKode;
-            $rackLabel = $box->rack->kode;
-            $shelfLabel = 'Tingkat '.($box->shelf_no ?? 1);
+        $unitId = $expectedUnitId ?? (int) $box->unit_id;
+        $hasRackRef = $box->rack_id !== null;
 
+        if ($hasRackRef) {
+            $rack = $box->rack;
+            $room = $rack?->room;
+            $shelfNo = $box->shelf_no !== null ? (int) $box->shelf_no : null;
+            $isConsistent = $rack !== null
+                && $room !== null
+                && (int) $room->unit_id === $unitId
+                && (bool) $rack->active
+                && (bool) $room->active
+                && $shelfNo !== null
+                && $shelfNo >= 1
+                && $shelfNo <= (int) $rack->levels;
+
+            if ($isConsistent) {
+                $roomKode = (string) $room->kode;
+                $roomNama = (string) $room->nama;
+                $rackKode = (string) $rack->kode;
+                $summary = "{$roomKode} / {$rackKode} / T{$shelfNo}";
+
+                return [
+                    'status' => 'verified',
+                    'has_verified_rack' => true,
+                    'has_inconsistent_location' => false,
+                    'room_id' => (int) $room->id,
+                    'room_kode' => $roomKode,
+                    'room_nama' => $roomNama,
+                    'rack_id' => (int) $rack->id,
+                    'rack_kode' => $rackKode,
+                    'shelf_no' => $shelfNo,
+                    'legacy_location' => null,
+                    'room_label' => $roomNama !== '' ? "{$roomKode} — {$roomNama}" : $roomKode,
+                    'rack_label' => $rackKode,
+                    'shelf_label' => "Tingkat {$shelfNo}",
+                    'summary' => $summary,
+                    'short_label' => $summary,
+                    'path_label' => "{$roomKode} → {$rackKode} → Tingkat {$shelfNo} → {$box->nomor_box}",
+                    'previous_label' => "{$roomKode} → {$rackKode} → Tingkat {$shelfNo}",
+                ];
+            }
+
+            // Relasi rusak / lintas unit / rak atau ruangan nonaktif / tingkat di luar batas:
+            // tampilkan peringatan netral tanpa mengekspos detail lintas unit atau teks salinan.
             return [
-                'room_label' => $roomLabel,
-                'rack_label' => $rackLabel,
-                'shelf_label' => $shelfLabel,
-                'summary' => "{$roomKode} / {$rackLabel} / T".($box->shelf_no ?? 1),
+                'status' => 'inconsistent',
+                'has_verified_rack' => false,
+                'has_inconsistent_location' => true,
+                'room_id' => null,
+                'room_kode' => null,
+                'room_nama' => null,
+                'rack_id' => null,
+                'rack_kode' => null,
+                'shelf_no' => null,
+                'legacy_location' => null,
+                'room_label' => 'Lokasi perlu diatur ulang',
+                'rack_label' => '-',
+                'shelf_label' => '-',
+                'summary' => 'Lokasi perlu diatur ulang',
+                'short_label' => 'Lokasi perlu diatur ulang',
+                'path_label' => "Lokasi perlu diatur ulang → {$box->nomor_box}",
+                'previous_label' => 'Relasi lokasi tidak konsisten (perlu diatur ulang)',
             ];
         }
 
         $fallback = trim((string) ($box->lokasi_rak ?? ''));
+        if ($fallback !== '') {
+            return [
+                'status' => 'legacy',
+                'has_verified_rack' => false,
+                'has_inconsistent_location' => false,
+                'room_id' => null,
+                'room_kode' => null,
+                'room_nama' => null,
+                'rack_id' => null,
+                'rack_kode' => null,
+                'shelf_no' => null,
+                'legacy_location' => $fallback,
+                'room_label' => $fallback,
+                'rack_label' => '-',
+                'shelf_label' => '-',
+                'summary' => $fallback,
+                'short_label' => "Keterangan lama: {$fallback} (belum di rak)",
+                'path_label' => "Belum terhubung ke rak (keterangan lama: {$fallback}) → {$box->nomor_box}",
+                'previous_label' => "{$fallback} (keterangan lama, belum terhubung ke rak)",
+            ];
+        }
 
         return [
-            'room_label' => $fallback !== '' ? $fallback : 'Belum ditempatkan',
+            'status' => 'unplaced',
+            'has_verified_rack' => false,
+            'has_inconsistent_location' => false,
+            'room_id' => null,
+            'room_kode' => null,
+            'room_nama' => null,
+            'rack_id' => null,
+            'rack_kode' => null,
+            'shelf_no' => null,
+            'legacy_location' => null,
+            'room_label' => 'Belum ditempatkan',
             'rack_label' => '-',
             'shelf_label' => '-',
-            'summary' => $fallback !== '' ? $fallback : 'Belum ditempatkan',
+            'summary' => 'Belum ditempatkan',
+            'short_label' => 'Belum ditempatkan',
+            'path_label' => "Belum ditempatkan → {$box->nomor_box}",
+            'previous_label' => 'Belum ditempatkan',
+        ];
+    }
+
+    /**
+     * @return array{room_label: string, rack_label: string, shelf_label: string, summary: string}
+     */
+    private function formatLocation(ArchiveBox $box): array
+    {
+        $resolved = $box->getAttribute('verified_location');
+        if (! is_array($resolved)) {
+            $resolved = $this->resolveVerifiedLocation($box);
+        }
+
+        return [
+            'room_label' => $resolved['room_label'],
+            'rack_label' => $resolved['rack_label'],
+            'shelf_label' => $resolved['shelf_label'],
+            'summary' => $resolved['summary'],
         ];
     }
 }

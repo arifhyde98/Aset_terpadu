@@ -579,7 +579,17 @@ class ArchiveInventoryService
     {
         $lockVersion = $this->extractValidLockVersion($data);
 
+        if ((int) $inventory->unit_id !== (int) $unit->id) {
+            throw new AccessDeniedHttpException('Sesi Stock Opname berada di luar unit pengelola aktif Anda.');
+        }
+
         return DB::transaction(function () use ($unit, $inventory, $lockVersion, $actor, $data): ArchiveInventory {
+            // Urutan kunci konsisten dengan startSession & updateBoxLocation: ArchiveBox -> ArchiveInventory -> ArchiveItem
+            $initialBoxId = (int) $inventory->archive_box_id;
+            if ($initialBoxId > 0) {
+                ArchiveBox::whereKey($initialBoxId)->lockForUpdate()->first();
+            }
+
             $lockedInv = ArchiveInventory::whereKey($inventory->id)->lockForUpdate()->firstOrFail();
 
             if ((int) $lockedInv->unit_id !== (int) $unit->id) {
@@ -596,7 +606,10 @@ class ArchiveInventoryService
                 );
             }
 
-            ArchiveBox::whereKey($lockedInv->archive_box_id)->lockForUpdate()->first();
+            if ((int) $lockedInv->archive_box_id !== $initialBoxId) {
+                ArchiveBox::whereKey($lockedInv->archive_box_id)->lockForUpdate()->first();
+            }
+
             ArchiveItem::where('archive_box_id', $lockedInv->archive_box_id)
                 ->orderBy('id')->lockForUpdate()->get(['id']);
 
@@ -661,7 +674,17 @@ class ArchiveInventoryService
             $closingNotes = null;
         }
 
+        if ((int) $inventory->unit_id !== (int) $unit->id) {
+            throw new AccessDeniedHttpException('Sesi Stock Opname berada di luar unit pengelola aktif Anda.');
+        }
+
         return DB::transaction(function () use ($unit, $inventory, $lockVersion, $closingNotes, $actor): ArchiveInventory {
+            // Urutan kunci konsisten dengan startSession & updateBoxLocation: ArchiveBox -> ArchiveInventory -> ArchiveInventoryLine -> ArchiveItem
+            $initialBoxId = (int) $inventory->archive_box_id;
+            if ($initialBoxId > 0) {
+                ArchiveBox::whereKey($initialBoxId)->lockForUpdate()->first();
+            }
+
             $lockedInv = ArchiveInventory::whereKey($inventory->id)->lockForUpdate()->firstOrFail();
 
             if ((int) $lockedInv->unit_id !== (int) $unit->id) {
@@ -678,8 +701,9 @@ class ArchiveInventoryService
                 );
             }
 
-            // Kunci box dan seluruh baris + dokumen terkait secara konsisten untuk mencegah perubahan bersamaan
-            ArchiveBox::whereKey($lockedInv->archive_box_id)->lockForUpdate()->first();
+            if ((int) $lockedInv->archive_box_id !== $initialBoxId) {
+                ArchiveBox::whereKey($lockedInv->archive_box_id)->lockForUpdate()->first();
+            }
 
             $lines = ArchiveInventoryLine::query()
                 ->where('inventory_id', $lockedInv->id)

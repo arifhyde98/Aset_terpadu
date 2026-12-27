@@ -187,6 +187,9 @@ class ArchiveLocationController extends Controller implements HasMiddleware
             ->get();
         $racks = $rooms->flatMap(static fn (ArchiveRoom $room) => $room->racks->each(static fn (ArchiveRack $rack) => $rack->setRelation('room', $room)))->values();
         $boxes = $this->boxQuery->forUnitWithVisibleCount($request->user(), $unit, [], 'id_desc');
+        foreach ($boxes as $box) {
+            $box->setAttribute('location_snapshot_token', $this->storage->locationSnapshotToken($box));
+        }
         $setting = $this->storage->getSettingsForUnit($unit);
         $inventoryTabAvailable = app(ArchiveFeatureFlag::class)->isInventoryUnitEnabled($unit->id)
             && app(ArchiveSchemaReadiness::class)->isInventoryReady();
@@ -239,7 +242,7 @@ class ArchiveLocationController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'archive_type_id' => ['required', 'integer', 'exists:archive_types,id'],
             'rack_id' => ['nullable', 'integer', 'exists:archive_racks,id'],
-            'shelf_no' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'shelf_no' => ['nullable', 'required_with:rack_id', 'integer', 'min:1', 'max:20'],
             'nomor_box' => [
                 'bail',
                 'required',
@@ -310,10 +313,10 @@ class ArchiveLocationController extends Controller implements HasMiddleware
                     'unit_id' => $unit->id,
                     'archive_type_id' => $type->id,
                     'rack_id' => $rack?->id,
-                    'shelf_no' => $rack ? (! empty($validated['shelf_no']) ? (int) $validated['shelf_no'] : 1) : null,
+                    'shelf_no' => $rack ? (int) $validated['shelf_no'] : null,
                     'nomor_box' => $nomorBox,
                     'barcode_code' => $nomorBox,
-                    'lokasi_rak' => $rack ? trim(($rack->room?->kode ?? '').' / '.$rack->kode.' / T'.($validated['shelf_no'] ?? 1)) : null,
+                    'lokasi_rak' => $rack ? trim(($rack->room?->kode ?? '').' / '.$rack->kode.' / T'.(int) $validated['shelf_no']) : null,
                     'tahun' => $validated['tahun'] ?? null,
                     'kapasitas_maksimal' => (int) ($validated['kapasitas_maksimal'] ?? $setting->capacity_default ?? 100),
                     'keterangan' => $validated['keterangan'] ?? null,
@@ -393,7 +396,7 @@ class ArchiveLocationController extends Controller implements HasMiddleware
         }
 
         /** @var ArchiveBox $updated */
-        $updated = $result['box'];
+        $updated = $this->boxQuery->loadVisibleCountForBox($result['box'], $request->user(), $unit);
 
         if ($request->expectsJson()) {
             return response()->json([

@@ -32,7 +32,7 @@ class ArchiveBoxLocationTest extends TestCase
 
         config([
             'archives.enabled' => true,
-            'archives.inventory.enabled' => true,
+            'archives.features.inventory' => true,
         ]);
     }
 
@@ -172,6 +172,7 @@ class ArchiveBoxLocationTest extends TestCase
             ->assertJsonPath('changed', true)
             ->assertJsonPath('mode', 'placed')
             ->assertJsonPath('data.barcode_code', 'BOX-LAMA-01')
+            ->assertJsonPath('data.visible_items_count', 1)
             ->assertJsonPath('data.location.summary', 'R-03 / LOKER_1 / T1');
 
         $box->refresh();
@@ -219,7 +220,10 @@ class ArchiveBoxLocationTest extends TestCase
                 'expected_lokasi_rak' => 'R-03 / LOKER_1 / T16',
             ]);
 
-        $resNoop->assertOk()->assertJsonPath('changed', false)->assertJsonPath('mode', 'unchanged');
+        $resNoop->assertOk()
+            ->assertJsonPath('changed', false)
+            ->assertJsonPath('mode', 'unchanged')
+            ->assertJsonPath('data.visible_items_count', 1);
         $this->assertSame($auditCountBefore, ArchiveEvent::where('action', 'box_location_updated')->where('subject_id', $box->id)->count());
 
         // 4. Konsistensi tampilan Daftar Box, Detail/Lihat Ringkas, Label cetak, dan privasi (dokumen rahasia tidak bocor)
@@ -494,7 +498,7 @@ class ArchiveBoxLocationTest extends TestCase
         $box->refresh();
         $this->assertSame(3, (int) $box->shelf_no);
 
-        // Buka sesi Stock Opname pada box ini, lalu MATIKAN sakelar UI inventory
+        // Buka sesi Stock Opname pada box ini: uji saat sakelar inventory ON dan OFF (F07)
         $inventory = ArchiveInventory::create([
             'unit_id' => $unit->id,
             'archive_box_id' => $box->id,
@@ -507,7 +511,26 @@ class ArchiveBoxLocationTest extends TestCase
             'lock_version' => 1,
         ]);
 
-        config(['archives.inventory.enabled' => false]);
+        $flag = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class);
+        config(['archives.features.inventory' => true]);
+        $this->assertTrue($flag->isInventoryEnabled());
+
+        $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit->id])
+            ->patchJson(route('elabel.dynamic.unit-boxes.location', $box), [
+                '_archive_unit_id' => $unit->id,
+                'placement_mode' => 'rack',
+                'room_id' => $room->id,
+                'rack_id' => $rack->id,
+                'shelf_no' => 5,
+                'expected_rack_id' => $rack->id,
+                'expected_shelf_no' => 3,
+                'expected_lokasi_rak' => 'R-03 / LOKER_1 / T3',
+            ])
+            ->assertStatus(409);
+
+        config(['archives.features.inventory' => false]);
+        $this->assertFalse($flag->isInventoryEnabled());
 
         $this->actingAs($actor)
             ->withSession(['active_archive_unit_id' => $unit->id])
@@ -644,5 +667,135 @@ class ArchiveBoxLocationTest extends TestCase
         $response->assertRedirect(route('elabel.dynamic.unit-boxes.index'))
             ->assertSessionHas('location_edit_box_id', $box->id)
             ->assertSessionHasErrors(['shelf_no'], null, 'boxLocation');
+
+        // F03: Setelah redirect, formulir Tambah Box tidak boleh mewarisi rack_id dari Atur Lokasi
+        $page = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit->id])
+            ->get(route('elabel.dynamic.unit-boxes.index'));
+        $page->assertOk();
+        $html = $page->getContent();
+        $this->assertMatchesRegularExpression('/id="boxRackSelect"[^>]*>.*?<option value=""[^>]*>-- Tanpa Rak --<\/option>/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/id="boxRackSelect"[\s\S]*?<option value="'.$rack->id.'"[^>]*selected/i', $html);
+
+        // F03: Tambah Box dengan rack_id tanpa shelf_no ditolak (tidak diam-diam memakai tingkat 1)
+        $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit->id])
+            ->postJson(route('elabel.dynamic.unit-boxes.store'), [
+                '_archive_unit_id' => $unit->id,
+                'archive_type_id' => $fx['type1']->id,
+                'rack_id' => $rack->id,
+                'shelf_no' => '',
+                'nomor_box' => 'BOX-NO-SHELF',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['shelf_no']);
+    }
+
+    public function test_f01_inconsistent_cross_unit_rack_and_f04_trimmed_legacy_text_and_token(): void
+    {
+        $fx = $this->seedTwoUnitFixture();
+        $actor = $fx['adminArsip'];
+        $unit1 = $fx['unit1'];
+        $unit2 = $fx['unit2'];
+        $room1 = $fx['room1'];
+        $rack16 = $fx['rack16'];
+
+        // F04: Keterangan lama berspasi tepi tidak memicu 409 palsu saat TrimStrings berjalan
+        $spacedBox = ArchiveBox::create([
+            'unit_id' => $unit1->id,
+            'archive_type_id' => $fx['type1']->id,
+            'rack_id' => null,
+            'shelf_no' => null,
+            'nomor_box' => 'BOX-SPASI-01',
+            'barcode_code' => 'BOX-SPASI-01',
+            'lokasi_rak' => ' Lemari Lama ',
+            'kapasitas_maksimal' => 50,
+            'active' => true,
+        ]);
+
+        $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->patchJson(route('elabel.dynamic.unit-boxes.location', $spacedBox), [
+                '_archive_unit_id' => $unit1->id,
+                'placement_mode' => 'rack',
+                'room_id' => $room1->id,
+                'rack_id' => $rack16->id,
+                'shelf_no' => 2,
+                'expected_rack_id' => null,
+                'expected_shelf_no' => null,
+                'expected_lokasi_rak' => ' Lemari Lama ',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.location.summary', 'R-03 / LOKER_1 / T2');
+
+        // F01: Relasi lintas unit tidak boleh membocorkan kode ruangan/rak asing ke HTML atau JSON
+        $foreignRoom = ArchiveRoom::create([
+            'unit_id' => $unit2->id,
+            'kode' => 'R-ASING-99',
+            'nama' => 'Ruangan Unit Asing',
+            'active' => true,
+        ]);
+        $foreignRack = ArchiveRack::create([
+            'room_id' => $foreignRoom->id,
+            'kode' => 'RAK-ASING-99',
+            'levels' => 4,
+            'active' => true,
+        ]);
+
+        $corruptBox = ArchiveBox::create([
+            'unit_id' => $unit1->id,
+            'archive_type_id' => $fx['type1']->id,
+            'rack_id' => $foreignRack->id,
+            'shelf_no' => 1,
+            'nomor_box' => 'BOX-CORRUPT-U1',
+            'barcode_code' => 'BOX-CORRUPT-U1',
+            'lokasi_rak' => 'R-ASING-99 / RAK-ASING-99 / T1',
+            'kapasitas_maksimal' => 50,
+            'active' => true,
+        ]);
+
+        $htmlRes = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->get(route('elabel.dynamic.unit-boxes.index'));
+        $htmlRes->assertOk()
+            ->assertSee('Lokasi perlu diatur ulang')
+            ->assertDontSee('R-ASING-99')
+            ->assertDontSee('RAK-ASING-99')
+            ->assertDontSee('Ruangan Unit Asing');
+
+        $jsonRes = $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->getJson(route('elabel.dynamic.unit-boxes.index'));
+        $jsonRes->assertOk();
+        $corruptJson = collect($jsonRes->json('data'))->firstWhere('id', $corruptBox->id);
+        $this->assertSame('Lokasi perlu diatur ulang', $corruptJson['location']['summary']);
+
+        // Box dengan relasi rusak tetap bisa diperbaiki menggunakan expected_location_token
+        $token = app(ArchiveStorageService::class)->locationSnapshotToken($corruptBox);
+        $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->patchJson(route('elabel.dynamic.unit-boxes.location', $corruptBox), [
+                '_archive_unit_id' => $unit1->id,
+                'placement_mode' => 'rack',
+                'room_id' => $room1->id,
+                'rack_id' => $rack16->id,
+                'shelf_no' => 4,
+                'expected_location_token' => $token,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.location.summary', 'R-03 / LOKER_1 / T4');
+
+        // Token usang ditolak 409 walau pada detik yang sama
+        $this->actingAs($actor)
+            ->withSession(['active_archive_unit_id' => $unit1->id])
+            ->patchJson(route('elabel.dynamic.unit-boxes.location', $corruptBox), [
+                '_archive_unit_id' => $unit1->id,
+                'placement_mode' => 'rack',
+                'room_id' => $room1->id,
+                'rack_id' => $rack16->id,
+                'shelf_no' => 6,
+                'expected_location_token' => $token,
+            ])
+            ->assertStatus(409);
     }
 }

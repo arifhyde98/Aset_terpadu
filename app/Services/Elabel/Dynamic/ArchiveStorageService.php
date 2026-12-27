@@ -9,6 +9,8 @@ use App\Models\Elabel\Dynamic\ArchiveRoom;
 use App\Models\Elabel\Dynamic\ArchiveStorageSetting;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
 use App\Models\User;
+use Illuminate\Database\DeadlockException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
@@ -246,166 +248,208 @@ class ArchiveStorageService
         $targetRackId = ! $isDetach && ! empty($data['rack_id']) ? (int) $data['rack_id'] : null;
         $targetShelfNo = ! $isDetach && ! empty($data['shelf_no']) ? (int) $data['shelf_no'] : null;
 
-        $expectedRackId = $data['expected_rack_id'] !== null ? (int) $data['expected_rack_id'] : null;
-        $expectedShelfNo = $data['expected_shelf_no'] !== null ? (int) $data['expected_shelf_no'] : null;
-        $expectedLokasiRak = $data['expected_lokasi_rak'] !== null ? (string) $data['expected_lokasi_rak'] : null;
+        $expectedToken = ! empty($data['expected_location_token']) ? (string) $data['expected_location_token'] : null;
+        $expectedRackId = array_key_exists('expected_rack_id', $data) && $data['expected_rack_id'] !== null ? (int) $data['expected_rack_id'] : null;
+        $expectedShelfNo = array_key_exists('expected_shelf_no', $data) && $data['expected_shelf_no'] !== null ? (int) $data['expected_shelf_no'] : null;
+        $expectedLokasiRak = array_key_exists('expected_lokasi_rak', $data) && $data['expected_lokasi_rak'] !== null ? (string) $data['expected_lokasi_rak'] : null;
 
-        return DB::transaction(function () use (
-            $unit,
-            $box,
-            $actor,
-            $isDetach,
-            $targetRoomId,
-            $targetRackId,
-            $targetShelfNo,
-            $expectedRackId,
-            $expectedShelfNo,
-            $expectedLokasiRak
-        ): array {
-            // 1. Kunci rak tujuan terlebih dahulu (sebelum ArchiveBox) agar selaras dengan updateRack & bebas deadlock.
-            $lockedTargetRack = null;
-            if (! $isDetach) {
-                if (! $targetRackId) {
-                    throw ValidationException::withMessages([
-                        'rack_id' => ['Pilih rak / loker tujuan, atau pilih opsi Tanpa rak secara eksplisit.'],
-                    ]);
+        try {
+            return DB::transaction(function () use (
+                $unit,
+                $box,
+                $actor,
+                $isDetach,
+                $targetRoomId,
+                $targetRackId,
+                $targetShelfNo,
+                $expectedToken,
+                $expectedRackId,
+                $expectedShelfNo,
+                $expectedLokasiRak
+            ): array {
+                // 1. Kunci rak tujuan terlebih dahulu (sebelum ArchiveBox) agar selaras dengan updateRack & bebas deadlock.
+                $lockedTargetRack = null;
+                if (! $isDetach) {
+                    if (! $targetRackId) {
+                        throw ValidationException::withMessages([
+                            'rack_id' => ['Pilih rak / loker tujuan, atau pilih opsi Tanpa rak secara eksplisit.'],
+                        ]);
+                    }
+
+                    $lockedTargetRack = ArchiveRack::with('room')
+                        ->whereKey($targetRackId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $lockedTargetRack || ! $lockedTargetRack->room || (int) $lockedTargetRack->room->unit_id !== (int) $unit->id) {
+                        throw ValidationException::withMessages([
+                            'rack_id' => ['Rak tidak termasuk dalam unit pengelola aktif Anda.'],
+                        ]);
+                    }
+
+                    if ($targetRoomId !== null && (int) $lockedTargetRack->room_id !== $targetRoomId) {
+                        throw ValidationException::withMessages([
+                            'rack_id' => ['Rak yang dipilih tidak berada di dalam ruangan terpilih.'],
+                        ]);
+                    }
+
+                    if (! $lockedTargetRack->room->active) {
+                        throw ValidationException::withMessages([
+                            'room_id' => ['Ruangan tujuan sedang nonaktif sehingga tidak dapat digunakan untuk penempatan box.'],
+                        ]);
+                    }
+
+                    if (! $lockedTargetRack->active) {
+                        throw ValidationException::withMessages([
+                            'rack_id' => ['Rak tujuan sedang nonaktif sehingga tidak dapat digunakan untuk penempatan box.'],
+                        ]);
+                    }
+
+                    if (! $targetShelfNo || $targetShelfNo < 1 || $targetShelfNo > (int) $lockedTargetRack->levels) {
+                        throw ValidationException::withMessages([
+                            'shelf_no' => ["Tingkat rak harus berada di antara 1 sampai {$lockedTargetRack->levels} untuk rak {$lockedTargetRack->kode}."],
+                        ]);
+                    }
                 }
 
-                $lockedTargetRack = ArchiveRack::with('room')
-                    ->whereKey($targetRackId)
+                // 2. Kunci baris box dan periksa ulang akses, unit, status aktif, dan kesegaran snapshot lokasi.
+                $lockedBox = ArchiveBox::with(['rack.room'])
+                    ->whereKey($box->id)
                     ->lockForUpdate()
-                    ->first();
+                    ->firstOrFail();
 
-                if (! $lockedTargetRack || ! $lockedTargetRack->room || (int) $lockedTargetRack->room->unit_id !== (int) $unit->id) {
+                if ((int) $lockedBox->unit_id !== (int) $unit->id || ! Gate::forUser($actor)->allows('updateLocation', $lockedBox)) {
+                    throw new AccessDeniedHttpException('Akses Anda terhadap box pada unit ini sudah tidak berlaku.');
+                }
+
+                if (! $lockedBox->active) {
                     throw ValidationException::withMessages([
-                        'rack_id' => ['Rak tidak termasuk dalam unit pengelola aktif Anda.'],
+                        'box' => ['Box berstatus nonaktif sehingga lokasinya tidak dapat diubah.'],
                     ]);
                 }
 
-                if ($targetRoomId !== null && (int) $lockedTargetRack->room_id !== $targetRoomId) {
-                    throw ValidationException::withMessages([
-                        'rack_id' => ['Rak yang dipilih tidak berada di dalam ruangan terpilih.'],
-                    ]);
+                $currentRackId = $lockedBox->rack_id !== null ? (int) $lockedBox->rack_id : null;
+                $currentShelfNo = $lockedBox->shelf_no !== null ? (int) $lockedBox->shelf_no : null;
+                $currentLokasiRak = $lockedBox->lokasi_rak !== null ? (string) $lockedBox->lokasi_rak : null;
+
+                // Normalisasi spasi tepi untuk perbandingan snapshot agar tidak konflik palsu akibat TrimStrings
+                if ($expectedToken !== null) {
+                    if (! hash_equals($this->locationSnapshotToken($lockedBox), $expectedToken)) {
+                        throw new ConflictHttpException(
+                            'Lokasi box telah berubah oleh petugas lain sejak formulir dibuka. Muat ulang halaman Daftar Box terlebih dahulu sebelum menyimpan.'
+                        );
+                    }
+                } elseif (
+                    $currentRackId !== $expectedRackId
+                    || $currentShelfNo !== $expectedShelfNo
+                    || trim((string) ($currentLokasiRak ?? '')) !== trim((string) ($expectedLokasiRak ?? ''))
+                ) {
+                    throw new ConflictHttpException(
+                        'Lokasi box telah berubah oleh petugas lain sejak formulir dibuka. Muat ulang halaman Daftar Box terlebih dahulu sebelum menyimpan.'
+                    );
                 }
 
-                if (! $lockedTargetRack->room->active) {
-                    throw ValidationException::withMessages([
-                        'room_id' => ['Ruangan tujuan sedang nonaktif sehingga tidak dapat digunakan untuk penempatan box.'],
-                    ]);
+                // 3. Pengaman Stock Opname terbuka pada box ini (diperiksa di server bila skema tersedia, tanpa bergantung sakelar UI).
+                if ($this->hasOpenInventoryForBox((int) $lockedBox->id)) {
+                    throw new ConflictHttpException(
+                        'Lokasi box tidak dapat diubah selama sesi Stock Opname pada box ini masih terbuka. Selesaikan sesi Stock Opname terlebih dahulu.'
+                    );
                 }
 
-                if (! $lockedTargetRack->active) {
-                    throw ValidationException::withMessages([
-                        'rack_id' => ['Rak tujuan sedang nonaktif sehingga tidak dapat digunakan untuk penempatan box.'],
-                    ]);
+                $newRackId = $isDetach ? null : $lockedTargetRack->id;
+                $newShelfNo = $isDetach ? null : $targetShelfNo;
+                $newLokasiRak = $isDetach
+                    ? null
+                    : trim(($lockedTargetRack->room?->kode ?? '').' / '.$lockedTargetRack->kode.' / T'.$targetShelfNo);
+
+                $changed = $currentRackId !== $newRackId
+                    || $currentShelfNo !== $newShelfNo
+                    || ($currentLokasiRak ?? '') !== ($newLokasiRak ?? '');
+
+                if (! $changed) {
+                    return [
+                        'box' => $lockedBox,
+                        'changed' => false,
+                        'mode' => 'unchanged',
+                    ];
                 }
 
-                if (! $targetShelfNo || $targetShelfNo < 1 || $targetShelfNo > (int) $lockedTargetRack->levels) {
-                    throw ValidationException::withMessages([
-                        'shelf_no' => ["Tingkat rak harus berada di antara 1 sampai {$lockedTargetRack->levels} untuk rak {$lockedTargetRack->kode}."],
-                    ]);
-                }
-            }
-
-            // 2. Kunci baris box dan periksa ulang akses, unit, status aktif, dan kesegaran snapshot lokasi.
-            $lockedBox = ArchiveBox::with(['rack.room'])
-                ->whereKey($box->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ((int) $lockedBox->unit_id !== (int) $unit->id || ! Gate::forUser($actor)->allows('updateLocation', $lockedBox)) {
-                throw new AccessDeniedHttpException('Akses Anda terhadap box pada unit ini sudah tidak berlaku.');
-            }
-
-            if (! $lockedBox->active) {
-                throw ValidationException::withMessages([
-                    'box' => ['Box berstatus nonaktif sehingga lokasinya tidak dapat diubah.'],
-                ]);
-            }
-
-            $currentRackId = $lockedBox->rack_id !== null ? (int) $lockedBox->rack_id : null;
-            $currentShelfNo = $lockedBox->shelf_no !== null ? (int) $lockedBox->shelf_no : null;
-            $currentLokasiRak = $lockedBox->lokasi_rak !== null ? (string) $lockedBox->lokasi_rak : null;
-
-            if (
-                $currentRackId !== $expectedRackId
-                || $currentShelfNo !== $expectedShelfNo
-                || ($currentLokasiRak ?? '') !== ($expectedLokasiRak ?? '')
-            ) {
-                throw new ConflictHttpException(
-                    'Lokasi box telah berubah oleh petugas lain sejak formulir dibuka. Muat ulang halaman Daftar Box terlebih dahulu sebelum menyimpan.'
-                );
-            }
-
-            // 3. Pengaman Stock Opname terbuka pada box ini (diperiksa di server bila skema tersedia, tanpa bergantung sakelar UI).
-            if ($this->hasOpenInventoryForBox((int) $lockedBox->id)) {
-                throw new ConflictHttpException(
-                    'Lokasi box tidak dapat diubah selama sesi Stock Opname pada box ini masih terbuka. Selesaikan sesi Stock Opname terlebih dahulu.'
-                );
-            }
-
-            $newRackId = $isDetach ? null : $lockedTargetRack->id;
-            $newShelfNo = $isDetach ? null : $targetShelfNo;
-            $newLokasiRak = $isDetach
-                ? null
-                : trim(($lockedTargetRack->room?->kode ?? '').' / '.$lockedTargetRack->kode.' / T'.$targetShelfNo);
-
-            $changed = $currentRackId !== $newRackId
-                || $currentShelfNo !== $newShelfNo
-                || ($currentLokasiRak ?? '') !== ($newLokasiRak ?? '');
-
-            if (! $changed) {
-                return [
-                    'box' => $lockedBox,
-                    'changed' => false,
-                    'mode' => 'unchanged',
+                $before = [
+                    'rack_id' => $currentRackId,
+                    'room_id' => $lockedBox->rack?->room_id,
+                    'room_kode' => $lockedBox->rack?->room?->kode,
+                    'rack_kode' => $lockedBox->rack?->kode,
+                    'shelf_no' => $currentShelfNo,
+                    'lokasi_rak' => $currentLokasiRak,
                 ];
-            }
 
-            $before = [
-                'rack_id' => $currentRackId,
-                'room_id' => $lockedBox->rack?->room_id,
-                'room_kode' => $lockedBox->rack?->room?->kode,
-                'rack_kode' => $lockedBox->rack?->kode,
-                'shelf_no' => $currentShelfNo,
-                'lokasi_rak' => $currentLokasiRak,
-            ];
+                $lockedBox->rack_id = $newRackId;
+                $lockedBox->shelf_no = $newShelfNo;
+                $lockedBox->lokasi_rak = $newLokasiRak;
+                $lockedBox->save();
 
-            $lockedBox->rack_id = $newRackId;
-            $lockedBox->shelf_no = $newShelfNo;
-            $lockedBox->lokasi_rak = $newLokasiRak;
-            $lockedBox->save();
+                $actionMode = $isDetach
+                    ? 'detached'
+                    : ($currentRackId === null ? 'placed' : 'moved');
 
-            $actionMode = $isDetach
-                ? 'detached'
-                : ($currentRackId === null ? 'placed' : 'moved');
+                $after = [
+                    'rack_id' => $newRackId,
+                    'room_id' => $isDetach ? null : $lockedTargetRack->room_id,
+                    'room_kode' => $isDetach ? null : $lockedTargetRack->room?->kode,
+                    'rack_kode' => $isDetach ? null : $lockedTargetRack->kode,
+                    'shelf_no' => $newShelfNo,
+                    'lokasi_rak' => $newLokasiRak,
+                    'mode' => $actionMode,
+                ];
 
-            $after = [
-                'rack_id' => $newRackId,
-                'room_id' => $isDetach ? null : $lockedTargetRack->room_id,
-                'room_kode' => $isDetach ? null : $lockedTargetRack->room?->kode,
-                'rack_kode' => $isDetach ? null : $lockedTargetRack->kode,
-                'shelf_no' => $newShelfNo,
-                'lokasi_rak' => $newLokasiRak,
-                'mode' => $actionMode,
-            ];
+                $this->events->log(
+                    action: 'box_location_updated',
+                    subjectType: ArchiveBox::class,
+                    subjectId: $lockedBox->id,
+                    unitId: $unit->id,
+                    oldData: $before,
+                    newData: $after,
+                    actor: $actor
+                );
 
-            $this->events->log(
-                action: 'box_location_updated',
-                subjectType: ArchiveBox::class,
-                subjectId: $lockedBox->id,
-                unitId: $unit->id,
-                oldData: $before,
-                newData: $after,
-                actor: $actor
+                return [
+                    'box' => $lockedBox->fresh(['rack.room', 'archiveType']),
+                    'changed' => true,
+                    'mode' => $actionMode,
+                ];
+            }, 3);
+        } catch (DeadlockException $e) {
+            throw new ConflictHttpException(
+                'Perubahan lokasi box bersaing dengan operasi lain pada box yang sama. Muat ulang halaman Daftar Box dan coba lagi.',
+                $e
             );
+        } catch (QueryException $e) {
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            $driverCode = (int) ($e->errorInfo[1] ?? 0);
+            if ($sqlState === '40001' || $driverCode === 1213 || $driverCode === 1205) {
+                throw new ConflictHttpException(
+                    'Perubahan lokasi box bersaing dengan operasi lain pada box yang sama. Muat ulang halaman Daftar Box dan coba lagi.',
+                    $e
+                );
+            }
+            throw $e;
+        }
+    }
 
-            return [
-                'box' => $lockedBox->fresh(['rack.room', 'archiveType']),
-                'changed' => true,
-                'mode' => $actionMode,
-            ];
-        });
+    /**
+     * Buat token snapshot HMAC untuk kondisi lokasi box saat ini tanpa mengekspos teks mentah
+     * (mencegah kebocoran teks salinan lintas unit sekaligus kebal terhadap pemangkasan spasi).
+     */
+    public function locationSnapshotToken(ArchiveBox $box): string
+    {
+        $payload = implode('|', [
+            (int) $box->id,
+            $box->rack_id !== null ? (int) $box->rack_id : '',
+            $box->shelf_no !== null ? (int) $box->shelf_no : '',
+            trim((string) ($box->lokasi_rak ?? '')),
+        ]);
+
+        return hash_hmac('sha256', $payload, (string) config('app.key', 'archive-box-location'));
     }
 
     /**
