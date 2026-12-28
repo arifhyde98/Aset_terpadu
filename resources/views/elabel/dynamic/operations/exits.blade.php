@@ -20,17 +20,38 @@
     $oldRestoreBoxId = (string) old('archive_box_id', '');
     $oldRestoreFolderId = (string) old('folder_id', '');
     $shouldReopenRestoreModal = $errors->any() && $oldRestoreExitId !== '';
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+    $isOpenState = $state === 'open';
 @endphp
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="mb-3">
-        <h4 class="fw-bold text-navy mb-1">
-            <i class="bi bi-box-arrow-up-right me-2 text-primary" aria-hidden="true"></i>
-            {{ $state === 'open' ? 'Arsip Keluar' : 'Riwayat Pengeluaran' }}
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="mb-2">
+        <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4">
+            <i class="bi bi-box-arrow-up-right me-2 text-primary" aria-hidden="true"></i>Arsip Keluar
         </h4>
-        <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> (Berkas dan riwayat tetap tersimpan).</p>
+        <p class="text-secondary small mb-0 mt-1">
+            @unless($unitHeaderShown)
+                Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> ·
+            @endunless
+            Berkas dan riwayat tetap tersimpan dan dapat dipulihkan ke katalog aktif.
+        </p>
     </div>
 
     @include('elabel.dynamic.partials.local-nav', ['section' => 'catalog'])
+
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-3" role="group" aria-label="Filter status arsip keluar">
+        <a href="{{ route('elabel.dynamic.exits.index', ['state' => 'open']) }}"
+           class="btn btn-sm {{ $isOpenState ? 'btn-primary' : 'btn-outline-secondary' }}"
+           @if($isOpenState) data-filter-active="1" aria-current="true" @endif>
+            Masih keluar
+        </a>
+        <a href="{{ route('elabel.dynamic.exits.index') }}"
+           class="btn btn-sm {{ ! $isOpenState ? 'btn-primary' : 'btn-outline-secondary' }}"
+           @if(! $isOpenState) data-filter-active="1" aria-current="true" @endif>
+            Semua riwayat
+        </a>
+    </div>
 
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden" data-responsive-list="exits">
         <div class="d-none d-lg-flex align-items-center bg-light border-bottom px-3 py-2 small fw-semibold text-secondary">

@@ -68,17 +68,27 @@
             ],
         ];
     })->all();
+
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+    $inventoryReady = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isInventoryUnitEnabled($unit->id)
+        && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isInventoryReady();
 @endphp
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
-            <h4 class="fw-bold mb-1"><i class="bi bi-box-seam-fill me-2 text-primary" aria-hidden="true"></i>Box Arsip Unit &amp; Rak</h4>
-            <p class="text-body-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            <h4 class="fw-bold mb-0 fs-5 fs-md-4"><i class="bi bi-box-seam-fill me-2 text-primary" aria-hidden="true"></i>Box Arsip Unit &amp; Rak</h4>
+            @unless($unitHeaderShown)
+                <p class="text-body-secondary small mb-0 mt-1">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            @endunless
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{{ route('elabel.dynamic.labels.index') }}" class="btn btn-outline-primary btn-sm">
-                <i class="bi bi-qr-code me-1" aria-hidden="true"></i>Cetak Label QR Box
-            </a>
+            @if($inventoryReady)
+                <a href="{{ route('elabel.dynamic.inventories.index') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-clipboard2-check me-1" aria-hidden="true"></i>Cek Fisik Arsip
+                </a>
+            @endif
             <button type="button"
                     id="btnOpenCreateBoxModal"
                     class="btn btn-primary btn-sm"

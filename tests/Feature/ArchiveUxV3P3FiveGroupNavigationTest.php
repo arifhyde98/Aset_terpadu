@@ -41,7 +41,7 @@ class ArchiveUxV3P3FiveGroupNavigationTest extends TestCase
         app(ArchiveUnitService::class)->syncMembers($unit, [$admin->id, $adminArsip->id], $superadmin);
 
         $assertCounts = function (int $typeCount) use ($superadmin, $admin, $adminArsip, $unit): void {
-            foreach ([[$superadmin, 14], [$admin, 13], [$adminArsip, 13]] as [$user, $expectedMax]) {
+            foreach ([[$superadmin, 15], [$admin, 13], [$adminArsip, 13]] as [$user, $expectedMax]) {
                 $res = $this->actingAs($user)
                     ->withHeader('X-Archive-Unit-Id', (string) $unit->id)
                     ->get(route('elabel.dynamic.catalog.index'))

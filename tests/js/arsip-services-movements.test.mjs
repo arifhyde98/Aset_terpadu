@@ -167,6 +167,11 @@ test('P5.1 & P5.2 services.blade.php: electronic forces scan_digital, due_on onl
         classes: 'js-loan-decision-btn',
         dataset: { decision: 'approve', serviceCode: 'scan_digital', action: '/approve/1', register: 'REG-1', docName: 'Doc 1', requester: 'User', purpose: 'Scan', serviceType: 'Permintaan Scan Digital', due: 'Tidak berlaku (scan)' },
     });
+    const btnReject = new El('button', {
+        classes: 'js-loan-decision-btn',
+        dataset: { decision: 'reject', action: '/reject/1' },
+    });
+    jsDecisionGroup.appendChild(btnReject);
     jsDecisionGroup.appendChild(btnScanApprove);
 
     reqForm.appendChild(itemSelect);
@@ -222,7 +227,12 @@ test('P5.1 & P5.2 services.blade.php: electronic forces scan_digital, due_on onl
 
     // 4. Grup tombol modal JS dibuka (d-none dihapus) saat JS aktif, modal membedakan Selesaikan Scan, dan double submit keputusan dicegah
     assert.equal(jsDecisionGroup.classList.contains('d-none'), false, 'JS must reveal modal decision group');
+    btnReject.dispatchEvent({ type: 'click' });
+    assert.equal(noteEl.required, true);
+    noteEl.value = 'Alasan uji';
     btnScanApprove.dispatchEvent({ type: 'click' });
+    assert.equal(noteEl.required, false);
+    assert.equal(noteEl.value, '');
     assert.match(titleEl.textContent, /Selesaikan Permintaan Scan/);
     assert.match(submitBtn.textContent, /Selesaikan Scan/);
     const decSub1 = { type: 'submit', defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };

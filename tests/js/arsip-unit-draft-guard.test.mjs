@@ -341,8 +341,16 @@ async function runChromeHarness(html) {
         };
     } finally {
         const exited = new Promise((resolve) => chrome.once('exit', resolve));
-        chrome.kill();
-        await Promise.race([exited, sleep(1000)]);
+        // Let Chrome finish writing its profile before removing the temporary directory.
+        if (chrome.exitCode === null && chrome.signalCode === null) {
+            sid = undefined;
+            void call('Browser.close').catch(() => chrome.kill());
+            await Promise.race([exited, sleep(3000)]);
+            if (chrome.exitCode === null && chrome.signalCode === null) {
+                chrome.kill();
+                await exited;
+            }
+        }
         fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
 }

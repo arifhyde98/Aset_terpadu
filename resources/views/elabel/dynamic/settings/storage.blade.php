@@ -1,10 +1,17 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3">
-    <div class="mb-3">
-        <h4 class="fw-bold text-navy mb-1"><i class="bi bi-hdd-stack-fill me-2 text-primary"></i>Konfigurasi Penyimpanan</h4>
-        <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+@php
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+@endphp
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="mb-2">
+        <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4"><i class="bi bi-hdd-stack-fill me-2 text-primary" aria-hidden="true"></i>Konfigurasi Penyimpanan</h4>
+        @unless($unitHeaderShown)
+            <p class="text-secondary small mb-0 mt-1">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+        @endunless
     </div>
 
     @include('elabel.dynamic.partials.local-nav', ['section' => 'settings'])

@@ -424,31 +424,31 @@ class ArchiveUxV31RevisionTest extends TestCase
                 'query' => ['status' => 'returned'],
                 'title' => 'Arsip Dikembalikan',
                 'notSee' => 'permintaan scan yang telah selesai',
-                'activeTab' => 'Dikembalikan',
+                'activeTab' => 'Permintaan',
             ],
             [
                 'query' => ['overdue' => '1'],
                 'title' => 'Pinjaman Fisik Terlambat (WITA)',
                 'notSee' => null,
-                'activeTab' => 'Sedang Dipinjam',
+                'activeTab' => 'Permintaan',
             ],
             [
                 'query' => ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved', 'overdue' => '1'],
                 'title' => 'Pinjaman Fisik Terlambat (WITA)',
                 'notSee' => null,
-                'activeTab' => 'Sedang Dipinjam',
+                'activeTab' => 'Permintaan',
             ],
             [
                 'query' => ['jenis_layanan' => 'scan_digital', 'status' => 'pending'],
                 'title' => 'Permintaan Scan Menunggu',
                 'notSee' => null,
-                'activeTab' => 'Semua Permintaan',
+                'activeTab' => 'Permintaan',
             ],
             [
                 'query' => ['jenis_layanan' => 'scan_digital', 'date_from' => '2026-12-01', 'date_to' => '2026-12-26'],
                 'title' => 'Permintaan Scan Digital',
                 'notSee' => null,
-                'activeTab' => 'Semua Permintaan',
+                'activeTab' => 'Permintaan',
             ],
         ];
 

@@ -1,23 +1,27 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+@php
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+@endphp
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
-            <h4 class="fw-bold mb-1">
-                <i class="bi bi-cloud-arrow-up me-2 text-primary"></i>Upload Massal Berkas &amp; Ekspor Privat
+            <h4 class="fw-bold mb-0 fs-5 fs-md-4">
+                <i class="bi bi-cloud-arrow-up me-2 text-primary" aria-hidden="true"></i>Upload Massal Berkas &amp; Ekspor Privat
             </h4>
-            <p class="text-body-secondary small mb-0">
-                Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
-            </p>
+            @unless($unitHeaderShown)
+                <p class="text-body-secondary small mb-0 mt-1">
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
+                </p>
+            @endunless
         </div>
         <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalUploadGuide">
-                <i class="bi bi-question-circle me-1"></i>Panduan Penggunaan
+                <i class="bi bi-question-circle me-1" aria-hidden="true"></i>Panduan Penggunaan
             </button>
-            <a href="{{ route('elabel.dynamic.imports.index') }}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-file-earmark-arrow-up me-1"></i>Import Massal
-            </a>
         </div>
     </div>
 
@@ -34,7 +38,7 @@
         <div class="col-12 col-lg-7">
             <div class="card border-0 shadow-sm rounded-4 h-100 bg-body">
                 <div class="card-body">
-                    <h6 class="fw-bold mb-2"><i class="bi bi-files me-1 text-primary"></i>1. Unggah Massal Lampiran Dokumen</h6>
+                    <h6 class="fw-bold mb-2"><i class="bi bi-files me-1 text-primary" aria-hidden="true"></i>Unggah Massal Lampiran Dokumen</h6>
                     <p class="text-body-secondary small mb-3">
                         Pilih 1 hingga 50 berkas (PDF/JPG/PNG). Nama berkas tanpa ekstensi digunakan sebagai <code>register_no</code> tujuan.
                     </p>
@@ -102,7 +106,7 @@
         <div class="col-12 col-lg-5">
             <div class="card border-0 shadow-sm rounded-4 h-100 bg-body">
                 <div class="card-body">
-                    <h6 class="fw-bold mb-2"><i class="bi bi-file-earmark-arrow-down me-1 text-primary"></i>2. Ekspor Katalog Privat</h6>
+                    <h6 class="fw-bold mb-2"><i class="bi bi-file-earmark-arrow-down me-1 text-primary" aria-hidden="true"></i>Ekspor Katalog Privat (Mandiri)</h6>
                     <p class="text-body-secondary small mb-3">
                         Hasil ekspor hanya memuat dokumen yang berhak Anda lihat, disanitasi anti-formula, dan berlaku 24 jam khusus untuk akun Anda.
                     </p>

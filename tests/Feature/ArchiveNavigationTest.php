@@ -115,7 +115,7 @@ class ArchiveNavigationTest extends TestCase
         $localCatalog = app(ArchiveLocalNavigation::class)->forSection('catalog', request(), $unit->id);
         $activeLocal = array_values(array_filter($localCatalog['tabs'], static fn (array $t): bool => $t['active']));
         $this->assertCount(1, $activeLocal);
-        $this->assertSame('Belum Digitalisasi', $activeLocal[0]['label']);
+        $this->assertSame('Katalog', $activeLocal[0]['label']);
 
         // 2. Katalog Arsip dengan filter type_id aktif -> diakses melalui filter & tab lokal Seluruh Arsip
         $dynRes = $this->actingAs($superadmin)
@@ -145,7 +145,7 @@ class ArchiveNavigationTest extends TestCase
         $localSvc = app(ArchiveLocalNavigation::class)->forSection('services', request(), $unit->id);
         $activeSvcTabs = array_values(array_filter($localSvc['tabs'], static fn (array $t): bool => $t['active']));
         $this->assertCount(1, $activeSvcTabs);
-        $this->assertSame('Sedang Dipinjam', $activeSvcTabs[0]['label']);
+        $this->assertSame('Permintaan', $activeSvcTabs[0]['label']);
     }
 
     public function test_navigation_builder_avoids_type_queries_and_preserves_role_boundaries(): void
@@ -165,7 +165,8 @@ class ArchiveNavigationTest extends TestCase
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Katalog Sertifikat'));
         $this->assertGreaterThanOrEqual(3, substr_count($html, 'Surat Penyerahan'));
         $this->assertStringNotContainsString('Master Kategori &amp; Form', $html);
-        $this->assertStringNotContainsString('Unit &amp; Izin Sensitif', $html);
+        $this->assertStringNotContainsString('Unit Pengelola Arsip', $html);
+        $this->assertStringNotContainsString('Izin Dokumen Sensitif', $html);
     }
 
     public function test_navigation_builder_memoizes_per_request(): void
@@ -202,17 +203,17 @@ class ArchiveNavigationTest extends TestCase
         config(['archives.enabled' => true, 'archives.pilot_unit_ids' => [$unit->id]]);
 
         $cases = [
-            ['query' => [], 'expectedLocal' => 'Semua Permintaan'],
-            ['query' => ['jenis_layanan' => 'pinjam_fisik'], 'expectedLocal' => 'Peminjaman Fisik'],
-            ['query' => ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved'], 'expectedLocal' => 'Sedang Dipinjam'],
-            ['query' => ['status' => 'returned'], 'expectedLocal' => 'Dikembalikan'],
+            ['query' => [], 'expectedLocal' => 'Permintaan', 'expectedTitle' => 'Layanan &amp; Peminjaman'],
+            ['query' => ['jenis_layanan' => 'pinjam_fisik'], 'expectedLocal' => 'Permintaan', 'expectedTitle' => 'Peminjaman Fisik'],
+            ['query' => ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved'], 'expectedLocal' => 'Permintaan', 'expectedTitle' => 'Sedang Dipinjam'],
+            ['query' => ['status' => 'returned'], 'expectedLocal' => 'Permintaan', 'expectedTitle' => 'Arsip Dikembalikan'],
         ];
 
         foreach ($cases as $case) {
             $res = $this->actingAs($superadmin)
                 ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
                 ->get(route('elabel.dynamic.services.index', $case['query']));
-            $res->assertOk()->assertSee($case['expectedLocal']);
+            $res->assertOk()->assertSee($case['expectedTitle'], false);
 
             $groups = app(ArchiveNavigation::class)->groups(request(), [], $unit->id);
             $activeMain = array_values(array_filter(

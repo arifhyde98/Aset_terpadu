@@ -362,10 +362,9 @@ class ArchiveFormBuilderValidationTest extends TestCase
         $this->assertStringContainsString('8 kolom standar sudah otomatis ada secara default', $html);
         $this->assertStringNotContainsString('alert alert-info', $html);
 
-        // Struktur responsif desktop/mobile (col-12 + breakpoint + table-responsive)
-        $this->assertStringContainsString('col-12 col-xl-5', $html);
-        $this->assertStringContainsString('col-12 col-xl-7', $html);
-        $this->assertStringContainsString('table-responsive', $html);
+        // Struktur responsif desktop/mobile: formulir tambah lipat + daftar selebar konten
+        $this->assertStringContainsString('id="createArchiveTypePanel"', $html);
+        $this->assertStringContainsString('data-responsive-list="forms"', $html);
         $this->assertStringContainsString('Daftar Jenis Arsip Unit Ini', $html);
     }
 }

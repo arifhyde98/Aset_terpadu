@@ -450,10 +450,10 @@ class ArchiveDossierTemplateTest extends TestCase
         $this->flushHeaders();
         $this->actingAs($officerA)->get(route('elabel.dynamic.dossiers.index'))
             ->assertOk()
-            ->assertDontSee('Kelola Templat')
+            ->assertDontSee(route('elabel.dynamic.dossier-templates.index'), false)
             ->assertDontSee('Gunakan Templat');
 
-        // 2. Saat feature flag A6.2 ON -> halaman templat tampil dengan panduan, empty state A/B, & tombol Kelola Templat di daftar berkas
+        // 2. Saat feature flag A6.2 ON -> halaman templat tampil dengan panduan, empty state A/B, & tab Templat di daftar berkas
         config()->set('archives.features.dossier_template', true);
 
         $this->actingAs($officerA)->get(route('elabel.dynamic.dossier-templates.index'))
@@ -479,7 +479,8 @@ class ArchiveDossierTemplateTest extends TestCase
         $this->flushHeaders();
         $this->actingAs($officerA)->get(route('elabel.dynamic.dossiers.index'))
             ->assertOk()
-            ->assertSee('Kelola Templat')
+            ->assertSee('Templat Berkas Kegiatan')
+            ->assertSee(route('elabel.dynamic.dossier-templates.index'), false)
             ->assertSee('Buat Manual')
             ->assertSee('Gunakan Templat')
             ->assertSee('Pratinjau Persyaratan Templat')
@@ -511,7 +512,7 @@ class ArchiveDossierTemplateTest extends TestCase
             $this->flushHeaders();
             $this->actingAs($officerA)->get(route('elabel.dynamic.dossiers.index'))
                 ->assertOk()
-                ->assertDontSee('Kelola Templat')
+                ->assertDontSee(route('elabel.dynamic.dossier-templates.index'), false)
                 ->assertDontSee('Gunakan Templat');
         } finally {
             $this->app->scoped(ArchiveSchemaReadiness::class);

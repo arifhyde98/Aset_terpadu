@@ -8,28 +8,31 @@
     $selectedTemplateLockVersion = $isCreateOld && is_scalar(old('template_lock_version'))
         ? (string) old('template_lock_version', '')
         : '';
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
 @endphp
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
-            <h4 class="fw-bold mb-1">
-                <i class="bi bi-folder2-open me-2 text-primary"></i>Berkas Kegiatan Unit
+            <h4 class="fw-bold mb-0 fs-5 fs-md-4">
+                <i class="bi bi-folder2-open me-2 text-primary" aria-hidden="true"></i>Berkas Kegiatan Unit
             </h4>
-            <p class="text-body-secondary small mb-0">
-                Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
-            </p>
+            @unless($unitHeaderShown)
+                <p class="text-body-secondary small mb-0 mt-1">
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
+                </p>
+            @endunless
         </div>
         <div class="d-flex flex-wrap gap-2">
-            @if($dossierTemplateEnabled ?? false)
-                <a href="{{ route('elabel.dynamic.dossier-templates.index') }}" class="btn btn-outline-primary btn-sm">
-                    <i class="bi bi-collection me-1"></i>Kelola Templat
-                </a>
-            @endif
+            <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Kembali ke Katalog
+            </a>
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalDossierGuide">
-                <i class="bi bi-question-circle me-1"></i>Panduan Penggunaan
+                <i class="bi bi-question-circle me-1" aria-hidden="true"></i>Panduan Penggunaan
             </button>
             <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateDossier">
-                <i class="bi bi-plus-lg me-1"></i>Tambah Berkas Kegiatan
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Tambah Berkas Kegiatan
             </button>
         </div>
     </div>

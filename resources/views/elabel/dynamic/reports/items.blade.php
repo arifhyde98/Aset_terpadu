@@ -1,19 +1,34 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 overflow-hidden arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+@php
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+    $retentionReady = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isRetentionUnitEnabled($unit->id)
+        && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isRetentionReady();
+@endphp
+<div class="container-fluid py-2 py-md-3 overflow-hidden arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div class="min-w-0">
-            <h4 class="fw-bold mb-1">
-                <i class="bi bi-file-earmark-bar-graph me-2 text-primary"></i>Rekapitulasi Arsip Bidang
+            <h4 class="fw-bold mb-0 fs-5 fs-md-4">
+                <i class="bi bi-file-earmark-bar-graph me-2 text-primary" aria-hidden="true"></i>Rekapitulasi Arsip Bidang
             </h4>
-            <p class="text-body-secondary small mb-0">
-                Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> · Diperbarui: {{ $report['printed_at_wita'] }}
+            <p class="text-body-secondary small mb-0 mt-1">
+                @unless($unitHeaderShown)
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> ·
+                @endunless
+                Diperbarui: {{ $report['printed_at_wita'] }}
             </p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            @if($retentionReady)
+                <a href="{{ route('elabel.dynamic.retention-reviews.index') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-list-check me-1" aria-hidden="true"></i>Tinjauan Retensi
+                </a>
+            @endif
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalReportGuide">
-                <i class="bi bi-question-circle me-1"></i>Panduan
+                <i class="bi bi-question-circle me-1" aria-hidden="true"></i>Panduan
             </button>
             <a href="{{ route('elabel.dynamic.reports.items.export', array_merge($filters, ['format' => 'csv'])) }}" class="btn btn-outline-secondary btn-sm">
                 <i class="bi bi-filetype-csv me-1"></i>Unduh CSV

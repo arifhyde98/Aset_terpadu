@@ -137,7 +137,7 @@ class ArchiveUxSimplificationP1NavigationTest extends TestCase
         config(['archives.features' => array_fill_keys(array_keys(config('archives.features')), true)]);
         app(ArchiveUnitService::class)->syncMembers($unit, [$admin->id, $adminArsip->id], $superadmin);
 
-        foreach ([[$superadmin, 14], [$admin, 13], [$adminArsip, 13]] as [$user, $expectedCount]) {
+        foreach ([[$superadmin, 15], [$admin, 13], [$adminArsip, 13]] as [$user, $expectedCount]) {
             $res = $this->actingAs($user)
                 ->withHeader('X-Archive-Unit-Id', (string) $unit->id)
                 ->get(route('elabel.dynamic.register.create'))
@@ -171,13 +171,13 @@ class ArchiveUxSimplificationP1NavigationTest extends TestCase
             $this->assertContains(route('elabel.dynamic.imports.index'), $regUrls);
             $this->assertContains(route('elabel.dynamic.uploads.index'), $regUrls);
 
-            // Navigasi lokal penyimpanan & pengaturan ikut selaras
+            // Navigasi lokal penyimpanan & aksi kontekstual Cek Fisik di Box serta pengaturan ikut selaras
             $storageRes = $this->actingAs($user)
                 ->withHeader('X-Archive-Unit-Id', (string) $unit->id)
                 ->get(route('elabel.dynamic.unit-boxes.index'))
                 ->assertOk();
             $storageXpath = $this->parseXPath($storageRes->getContent());
-            $this->assertLinkPair($storageXpath, '//nav[@aria-label="Navigasi Penyimpanan Fisik"]//a', route('elabel.dynamic.inventories.index'), 'Cek Fisik Arsip');
+            $this->assertLinkPair($storageXpath, '//main//a', route('elabel.dynamic.inventories.index'), 'Cek Fisik Arsip');
 
             $settingsRes = $this->actingAs($user)
                 ->withHeader('X-Archive-Unit-Id', (string) $unit->id)

@@ -28,23 +28,42 @@
         ]];
     }
     $createNextIndex = count($createRows);
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+    $retentionReady = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isRetentionUnitEnabled($unit->id)
+        && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isRetentionReady();
 @endphp
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
-            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-sliders2-vertical me-2 text-primary"></i>Kelola Jenis Arsip</h4>
-            <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>. Menerbitkan versi baru tidak mengubah data dokumen pada versi lama.</p>
+            <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4"><i class="bi bi-sliders2-vertical me-2 text-primary" aria-hidden="true"></i>Kelola Jenis Arsip</h4>
+            <p class="text-secondary small mb-0 mt-1">
+                @unless($unitHeaderShown)
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> ·
+                @endunless
+                Menerbitkan versi baru tidak mengubah data dokumen pada versi lama.
+            </p>
         </div>
-        <button type="button" class="btn btn-outline-info btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#formBuilderGuideModal">
-            <i class="bi bi-question-circle me-1"></i>Panduan Pengisian
-        </button>
+        <div class="d-flex flex-wrap gap-2">
+            @if($retentionReady)
+                <a href="{{ route('elabel.dynamic.retention-rules.index') }}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Aturan Retensi (JRA)
+                </a>
+            @endif
+            <button type="button" class="btn btn-outline-info btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#formBuilderGuideModal">
+                <i class="bi bi-question-circle me-1" aria-hidden="true"></i>Panduan Pengisian
+            </button>
+        </div>
     </div>
 
     @include('elabel.dynamic.partials.local-nav', ['section' => 'settings'])
 
-    <div class="row g-3">
-        <div class="col-12 col-xl-5">
-            <form method="POST" action="{{ route('elabel.dynamic.forms.types.store') }}" class="card border-0 shadow-sm rounded-4 p-3 js-form-builder" data-preview-target="createTypePreview">
+    <details id="createArchiveTypePanel" class="arsip-collapsible-form-details mb-3" @if($isCreateOld) open @endif>
+        <summary class="btn btn-primary btn-sm arsip-touch-btn">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>Tambah Jenis Arsip Baru (v1)
+        </summary>
+        <form method="POST" action="{{ route('elabel.dynamic.forms.types.store') }}" class="card border-0 shadow-sm rounded-4 p-3 mt-2 js-form-builder" data-preview-target="createTypePreview">
                 @csrf
                 <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                 <input type="hidden" name="_form_context" value="create_type">
@@ -157,10 +176,9 @@
 
                 <button type="submit" class="btn btn-primary btn-sm">Buat Jenis Arsip (v1)</button>
             </form>
-        </div>
+    </details>
 
-        <div class="col-12 col-xl-7">
-            <div class="card border-0 shadow-sm rounded-4">
+    <div class="card border-0 shadow-sm rounded-4">
                 <div class="card-header bg-white border-bottom px-3 py-3 rounded-top-4">
                     <h6 class="fw-bold text-navy mb-1">Daftar Jenis Arsip Unit Ini</h6>
                     <p class="text-secondary small mb-0">
@@ -323,8 +341,6 @@
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
 </div>
 
 <div class="modal fade" id="formBuilderGuideModal" tabindex="-1" aria-labelledby="formBuilderGuideModalLabel" aria-hidden="true">

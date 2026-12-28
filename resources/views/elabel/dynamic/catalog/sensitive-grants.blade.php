@@ -31,13 +31,18 @@
         $grantsMapByItem[(string) $it->id] = $byUser;
         $grantExpiriesByItem[(string) $it->id] = $expByUser;
     }
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
 @endphp
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
-            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-shield-lock-fill me-2 text-primary" aria-hidden="true"></i>Izin Dokumen Sensitif</h4>
-            <p class="text-secondary small mb-0">
-                Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>.
+            <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4"><i class="bi bi-shield-lock-fill me-2 text-primary" aria-hidden="true"></i>Izin Dokumen Sensitif</h4>
+            <p class="text-secondary small mb-0 mt-1">
+                @unless($unitHeaderShown)
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>.
+                @endunless
                 Halaman ini hanya menampilkan nomor register dan tingkat akses tanpa mengungkap metadata atau berkas.
             </p>
         </div>

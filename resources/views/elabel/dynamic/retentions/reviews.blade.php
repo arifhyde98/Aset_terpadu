@@ -1,28 +1,32 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 overflow-hidden arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+@php
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+@endphp
+<div class="container-fluid py-2 py-md-3 overflow-hidden arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div class="min-w-0">
-            <h4 class="fw-bold mb-1">
-                <i class="bi bi-list-check me-2 text-primary"></i>Tinjauan Penyusutan Arsip (JRA)
+            <h4 class="fw-bold mb-0 fs-5 fs-md-4">
+                <i class="bi bi-list-check me-2 text-primary" aria-hidden="true"></i>Tinjauan Penyusutan Arsip (JRA)
             </h4>
-            <p class="text-body-secondary small mb-0">
-                Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
-            </p>
+            @unless($unitHeaderShown)
+                <p class="text-body-secondary small mb-0 mt-1">
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
+                </p>
+            @endunless
         </div>
         <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalRetentionGuide">
-                <i class="bi bi-question-circle me-1"></i>Panduan
+                <i class="bi bi-question-circle me-1" aria-hidden="true"></i>Panduan
             </button>
-            <a href="{{ route('elabel.dynamic.retention-rules.index') }}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-calendar-check me-1"></i>Aturan Retensi
-            </a>
             <form method="POST" action="{{ route('elabel.dynamic.retention-reviews.evaluate') }}">
                 @csrf
                 <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                 <button type="submit" class="btn btn-primary btn-sm">
-                    <i class="bi bi-arrow-repeat me-1"></i>Evaluasi Daftar Tinjau
+                    <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Evaluasi Daftar Tinjau
                 </button>
             </form>
         </div>

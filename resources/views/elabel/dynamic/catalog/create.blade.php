@@ -44,16 +44,33 @@
     $unitHeaderAlreadyShown = request()->routeIs('elabel.dynamic.*')
         && ! request()->routeIs('elabel.dynamic.dashboard')
         && auth()->check();
+    $batchReady = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isBatchUnitEnabled($unit->id)
+        && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isBatchReady();
 @endphp
 <div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
-    <div class="mb-2">
-        <h4 class="fw-bold text-navy mb-0 fs-5"><i class="bi bi-file-earmark-plus-fill me-2 text-primary" aria-hidden="true"></i>Registrasi Arsip Baru</h4>
-        @unless($unitHeaderAlreadyShown)
-            <p class="text-secondary small mb-0 mt-1">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
-        @endunless
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="min-w-0">
+            <h4 class="fw-bold text-navy mb-0 fs-5"><i class="bi bi-file-earmark-plus-fill me-2 text-primary" aria-hidden="true"></i>Registrasi Arsip Baru</h4>
+            @unless($unitHeaderAlreadyShown)
+                <p class="text-secondary small mb-0 mt-1">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            @endunless
+        </div>
+        @if($batchReady)
+            <details class="arsip-other-actions-menu" data-arsip-mass-actions="1">
+                <summary class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-layers me-1" aria-hidden="true"></i>Proses massal <i class="bi bi-chevron-down ms-1 small" aria-hidden="true"></i>
+                </summary>
+                <div class="arsip-other-actions-panel shadow-sm">
+                    <a href="{{ route('elabel.dynamic.imports.index') }}" class="arsip-other-actions-link text-body">
+                        <i class="bi bi-file-earmark-arrow-up me-2 text-primary" aria-hidden="true"></i>Impor data
+                    </a>
+                    <a href="{{ route('elabel.dynamic.uploads.index') }}" class="arsip-other-actions-link text-body">
+                        <i class="bi bi-cloud-arrow-up me-2 text-primary" aria-hidden="true"></i>Unggah lampiran
+                    </a>
+                </div>
+            </details>
+        @endif
     </div>
-
-    @include('elabel.dynamic.partials.local-nav', ['section' => 'registration'])
 
     @if($types->isEmpty())
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center">

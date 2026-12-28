@@ -34,33 +34,31 @@
     $editFormItems = $oldEditVersionMatches && is_array(old('items')) && ! empty(old('items'))
         ? array_values(old('items'))
         : ($recoveryTarget !== null ? ($recoveryTarget['items'] ?? []) : []);
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
 @endphp
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
-            <nav aria-label="breadcrumb" class="mb-1">
-                <ol class="breadcrumb small mb-0">
-                    <li class="breadcrumb-item"><a href="{{ route('elabel.dynamic.catalog.index') }}">Katalog Dokumen</a></li>
-                    <li class="breadcrumb-item"><a href="{{ route('elabel.dynamic.dossiers.index') }}">Berkas Kegiatan</a></li>
-                    <li class="breadcrumb-item active" aria-current="page">Templat Berkas Kegiatan</li>
-                </ol>
-            </nav>
-            <h4 class="fw-bold mb-1">
-                <i class="bi bi-collection me-2 text-primary"></i>Templat Berkas Kegiatan
+            <h4 class="fw-bold mb-0 fs-5 fs-md-4">
+                <i class="bi bi-collection me-2 text-primary" aria-hidden="true"></i>Templat Berkas Kegiatan
             </h4>
-            <p class="text-body-secondary small mb-0">
-                Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
-            </p>
+            @unless($unitHeaderShown)
+                <p class="text-body-secondary small mb-0 mt-1">
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
+                </p>
+            @endunless
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a href="{{ route('elabel.dynamic.dossiers.index') }}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-left me-1"></i>Kembali ke Berkas Kegiatan
+            <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Kembali ke Katalog
             </a>
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalTemplateGuide">
-                <i class="bi bi-question-circle me-1"></i>Panduan Templat
+                <i class="bi bi-question-circle me-1" aria-hidden="true"></i>Panduan Templat
             </button>
             <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateTemplate">
-                <i class="bi bi-plus-lg me-1"></i>Buat Templat Baru
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Buat Templat Baru
             </button>
         </div>
     </div>

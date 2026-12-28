@@ -594,10 +594,10 @@ class ArchiveDossierTest extends TestCase
         $ctx = $this->seedTwoUnits();
         $officer = $ctx['officerA'];
 
-        // Menu 04 menampilkan 2 tab saat A6.1 aktif dan skema siap
+        // Menu 04 menampilkan tautan Katalog & Berkas Kegiatan saat A6.1 aktif dan skema siap
         $this->actingAs($officer)->get(route('elabel.dynamic.catalog.index'))
             ->assertOk()
-            ->assertSee('Daftar Dokumen')
+            ->assertSee('Katalog Arsip')
             ->assertSee('Berkas Kegiatan')
             ->assertDontSee('Katalog BPKB')
             ->assertDontSee('Katalog Sertifikat')

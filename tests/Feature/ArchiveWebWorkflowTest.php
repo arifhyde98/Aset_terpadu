@@ -469,7 +469,7 @@ class ArchiveWebWorkflowTest extends TestCase
 
         $response->assertOk()
             ->assertSee('data-auto-dismiss="true"', false)
-            ->assertSee('Permintaan Dokumen')
+            ->assertSee('Layanan &amp; Peminjaman', false)
             ->assertSee($item->register_no)
             ->assertSee('Dokumen Uji Layanan')
             ->assertSee('Budi Pemohon')

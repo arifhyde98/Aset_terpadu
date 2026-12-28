@@ -163,15 +163,15 @@ class ArchiveBatchTest extends TestCase
         $this->actingAs($officerA)->get(route('elabel.dynamic.imports.index'))->assertNotFound();
         $this->actingAs($officerA)->get(route('elabel.dynamic.register.create'))
             ->assertOk()
-            ->assertDontSee('Import Massal')
-            ->assertDontSee('Upload Massal');
+            ->assertDontSee(route('elabel.dynamic.imports.index'), false)
+            ->assertDontSee(route('elabel.dynamic.uploads.index'), false);
 
         // 2. Saat sakelar batch ON -> tab lokal Import Massal & Upload Massal tampil di Registrasi & rute dapat diakses
         config()->set('archives.features.batch', true);
         $this->actingAs($officerA)->get(route('elabel.dynamic.register.create'))
             ->assertOk()
-            ->assertSee('Import Massal')
-            ->assertSee('Upload Massal');
+            ->assertSee('Impor data')
+            ->assertSee('Unggah lampiran');
         $this->actingAs($officerA)->get(route('elabel.dynamic.imports.index'))
             ->assertOk()
             ->assertSee('Import Massal Metadata Arsip');

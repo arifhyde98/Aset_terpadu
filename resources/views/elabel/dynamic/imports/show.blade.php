@@ -1,23 +1,30 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 overflow-hidden">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+@php
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+@endphp
+<div class="container-fluid py-2 py-md-3 overflow-hidden arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div class="min-w-0 flex-grow-1">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                 <h4 class="fw-bold mb-0 font-monospace text-break">{{ $batch->kode }}</h4>
                 <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $batch->stateLabel() }}</span>
             </div>
             <p class="text-body-secondary small mb-0 text-break">
-                Unit: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
+                @unless($unitHeaderShown)
+                    Unit: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong> ·
+                @endunless
                 @if($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_IMPORT_ITEMS)
-                    · Jenis: <strong>{{ $batch->archiveType?->nama ?? '-' }} (v{{ $batch->typeVersion?->version ?? 1 }})</strong>
+                    Jenis: <strong>{{ $batch->archiveType?->nama ?? '-' }} (v{{ $batch->typeVersion?->version ?? 1 }})</strong>
                     · Berkas: <span class="font-monospace">{{ $batch->source_filename ?? '-' }}</span>
                 @elseif($batch->kind === \App\Models\Elabel\Dynamic\ArchiveBatch::KIND_UPLOAD_FILES)
-                    · Jenis Batch: <strong>Upload Massal Berkas</strong>
+                    Jenis Batch: <strong>Upload Massal Berkas</strong>
                     · Berkas: <span class="font-monospace">{{ $batch->source_filename ?? '-' }}</span>
                 @else
-                    · Jenis Batch: <strong>Ekspor Katalog Privat</strong>
+                    Jenis Batch: <strong>Ekspor Katalog Privat</strong>
                 @endif
             </p>
         </div>

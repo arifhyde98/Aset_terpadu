@@ -7,12 +7,17 @@
     $shouldAutoOpenRackModal = $errors->any() || $isRackReopen;
     $selectedRoomId = (string) old('room_id', $isRackReopen ? ($preservedRack['room_id'] ?? '') : '');
     $selectedLevels = old('levels', $isRackReopen ? ($preservedRack['levels'] ?? 4) : 4);
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
 @endphp
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
-            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-bookshelf me-2 text-primary" aria-hidden="true"></i>Manajemen Rak</h4>
-            <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4"><i class="bi bi-bookshelf me-2 text-primary" aria-hidden="true"></i>Manajemen Rak</h4>
+            @unless($unitHeaderShown)
+                <p class="text-secondary small mb-0 mt-1">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            @endunless
         </div>
         <button type="button"
                 id="btnOpenCreateRackModal"
@@ -54,7 +59,7 @@
     </details>
 
     <div class="card border-0 shadow-sm rounded-4">
-        <div class="table-responsive">
+        <div class="table-responsive d-none d-lg-block">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -68,8 +73,8 @@
                 <tbody>
                     @forelse($racks as $rack)
                         <tr>
-                            <td class="ps-3">{{ $rack->room?->kode }} — {{ $rack->room?->nama }}</td>
-                            <td class="font-monospace fw-semibold">{{ $rack->kode }}</td>
+                            <td class="ps-3 arsip-break-anywhere">{{ $rack->room?->kode }} — {{ $rack->room?->nama }}</td>
+                            <td class="font-monospace fw-semibold arsip-break-anywhere">{{ $rack->kode }}</td>
                             <td>{{ $rack->levels }} tingkat</td>
                             <td>{{ $rack->boxes_count }}</td>
                             <td>
@@ -83,6 +88,25 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+        <div class="d-lg-none p-3 d-flex flex-column gap-2" data-mobile-list="racks">
+            @forelse($racks as $rack)
+                <div class="arsip-card-item small">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $rack->kode }}</span>
+                        <span class="badge {{ $rack->active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }} flex-shrink-0">
+                            {{ $rack->active ? 'Aktif' : 'Nonaktif' }}
+                        </span>
+                    </div>
+                    <div class="fw-semibold text-navy arsip-break-anywhere mb-1">{{ $rack->room?->kode }} — {{ $rack->room?->nama }}</div>
+                    <div class="d-flex flex-wrap gap-3 text-secondary">
+                        <span>Tingkat: <strong>{{ $rack->levels }}</strong></span>
+                        <span>Box: <strong>{{ $rack->boxes_count }}</strong></span>
+                    </div>
+                </div>
+            @empty
+                <div class="text-center text-secondary py-3">Belum ada rak. Klik <strong>Tambah Rak</strong> untuk menambahkan.</div>
+            @endforelse
         </div>
     </div>
 </div>

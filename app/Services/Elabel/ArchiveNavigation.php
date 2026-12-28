@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
  * untuk sidebar Classic, horizontal topbar, dan mobile bottom-nav (satu instance per permintaan).
  *
  * Tidak memuat daftar jenis arsip per tampilan menu sehingga jumlah tautan tetap stabil
- * (maksimum 14 tautan untuk Superadmin dan 13 tautan untuk Admin / Admin Arsip).
+ * (maksimum 15 tautan untuk Superadmin dan 13 tautan untuk Admin / Admin Arsip).
  */
 class ArchiveNavigation
 {
@@ -259,7 +259,7 @@ class ArchiveNavigation
     }
 
     /**
-     * Kelompok 5: Pengaturan Arsip (3 tautan Superadmin, 2 tautan Admin / Admin Arsip).
+     * Kelompok 5: Pengaturan Arsip (4 tautan Superadmin, 2 tautan Admin / Admin Arsip).
      *
      * @param  array<string, mixed>  $context
      * @return array<string, mixed>
@@ -283,10 +283,16 @@ class ArchiveNavigation
 
         if ($context['is_superadmin']) {
             $links[] = $this->link(
-                'Unit & Izin Sensitif',
+                'Unit Pengelola Arsip',
                 'bi-diagram-3',
                 'dynamic.units.index',
-                $request->routeIs('elabel.dynamic.units.*', 'elabel.dynamic.sensitive-grants.*')
+                $request->routeIs('elabel.dynamic.units.*')
+            );
+            $links[] = $this->link(
+                'Izin Dokumen Sensitif',
+                'bi-shield-lock',
+                'dynamic.sensitive-grants.index',
+                $request->routeIs('elabel.dynamic.sensitive-grants.*')
             );
         }
 

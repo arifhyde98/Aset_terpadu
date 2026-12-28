@@ -1,12 +1,22 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+@php
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+@endphp
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
-            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-tags-fill me-2 text-primary"></i>Jenis Arsip</h4>
-            <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4"><i class="bi bi-tags-fill me-2 text-primary" aria-hidden="true"></i>Jelajahi per Jenis Arsip</h4>
+            @unless($unitHeaderShown)
+                <p class="text-secondary small mb-0 mt-1">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            @endunless
         </div>
+        <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Kembali ke Katalog
+        </a>
     </div>
 
     @include('elabel.dynamic.partials.local-nav', ['section' => 'catalog'])

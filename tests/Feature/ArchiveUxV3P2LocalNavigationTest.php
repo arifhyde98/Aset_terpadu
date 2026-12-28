@@ -44,18 +44,37 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
         return [$superadmin, $petugas, $unit];
     }
 
-    private function assertSingleActiveLocalNav(string $html, string $section, string $expectedActiveLabel): void
+    private function createXPath(string $html): \DOMXPath
     {
         $dom = new \DOMDocument;
         @$dom->loadHTML($html);
-        $xpath = new \DOMXPath($dom);
+
+        return new \DOMXPath($dom);
+    }
+
+    private function assertSingleActiveLocalNav(string $html, string $section, string $expectedActiveLabel, ?int $expectedTabCount = null): void
+    {
+        $xpath = $this->createXPath($html);
 
         $navs = $xpath->query('//nav[@data-arsip-local-nav="'.$section.'"]');
         $this->assertSame(1, $navs->length, "Expected 1 local nav for section {$section}");
 
+        if ($expectedTabCount !== null) {
+            $allLinks = $xpath->query('//nav[@data-arsip-local-nav="'.$section.'"]//ul//a');
+            $this->assertSame($expectedTabCount, $allLinks->length, "Expected {$expectedTabCount} tabs in section {$section}");
+        }
+
         $activeLinks = $xpath->query('//nav[@data-arsip-local-nav="'.$section.'"]//a[@aria-current="page"]');
-        $this->assertSame(1, $activeLinks->length, "Expected exactly 1 active link in section {$section}");
+        $this->assertSame(1, $activeLinks->length, "Expected exactly 1 active page tab in section {$section}");
         $this->assertStringContainsString($expectedActiveLabel, trim($activeLinks->item(0)->textContent));
+    }
+
+    private function assertSingleActiveQuickFilter(string $html, string $expectedLabel): void
+    {
+        $xpath = $this->createXPath($html);
+        $activeFilters = $xpath->query('//a[@data-filter-active="1"]');
+        $this->assertSame(1, $activeFilters->length, "Expected exactly 1 active quick filter ({$expectedLabel})");
+        $this->assertStringContainsString($expectedLabel, trim($activeFilters->item(0)->textContent));
     }
 
     public function test_p2_all_sibling_sections_render_accessible_get_local_navigation(): void
@@ -65,72 +84,104 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
 
         $type = ArchiveType::create(['unit_id' => $unit->id, 'kode' => 'P2-ST', 'nama' => 'Surat Tugas', 'is_active' => true]);
 
-        // 1. Katalog & Arsip Keluar (pertahankan type_id antara Seluruh Arsip & Belum Digitalisasi)
+        // 1. Katalog & Arsip Keluar: 2 tab halaman (Katalog, Arsip Keluar) + filter cepat terpisah
         $catHtml = $this->actingAs($petugas)->withHeaders($headers)
-            ->get(route('elabel.dynamic.catalog.index', ['type_id' => $type->id, 'page' => 2]))
+            ->get(route('elabel.dynamic.catalog.index', [
+                'q' => 'SK-2026',
+                'type_id' => $type->id,
+                'medium' => 'fisik',
+                'tahun' => 2026,
+                'access_level' => 'internal',
+                'page' => 2,
+            ]))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($catHtml, 'catalog', 'Seluruh Arsip');
-        $this->assertStringContainsString(htmlspecialchars(route('elabel.dynamic.catalog.index', ['type_id' => $type->id, 'digital' => 'missing']), ENT_QUOTES), $catHtml);
+        $this->assertSingleActiveLocalNav($catHtml, 'catalog', 'Katalog', 2);
+        $this->assertSingleActiveQuickFilter($catHtml, 'Semua Dokumen');
+        $expectedMissingUrl = route('elabel.dynamic.catalog.index', [
+            'q' => 'SK-2026',
+            'type_id' => $type->id,
+            'medium' => 'fisik',
+            'tahun' => 2026,
+            'access_level' => 'internal',
+            'digital' => 'missing',
+        ]);
+        $this->assertStringContainsString(htmlspecialchars($expectedMissingUrl, ENT_QUOTES), $catHtml);
         $this->assertStringNotContainsString('page=2', $catHtml);
 
         $missingHtml = $this->actingAs($petugas)->withHeaders($headers)
-            ->get(route('elabel.dynamic.catalog.index', ['digital' => 'missing', 'type_id' => $type->id]))
+            ->get($expectedMissingUrl)
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($missingHtml, 'catalog', 'Belum Digitalisasi');
+        $this->assertSingleActiveLocalNav($missingHtml, 'catalog', 'Katalog', 2);
+        $this->assertSingleActiveQuickFilter($missingHtml, 'Belum Digitalisasi');
+
+        $missingXPath = $this->createXPath($missingHtml);
+        $this->assertSame(1, $missingXPath->query('//form[.//input[@name="q"]]//input[@name="access_level" and @value="internal"]')->length);
+        $this->assertSame(
+            str_replace('&digital=missing', '', $expectedMissingUrl),
+            $missingXPath->evaluate('string(//a[normalize-space(.)="Semua Dokumen"]/@href)')
+        );
 
         $categoriesHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.categories.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($categoriesHtml, 'catalog', 'Jenis Arsip');
+        $this->assertSingleActiveLocalNav($categoriesHtml, 'catalog', 'Katalog', 2);
+        $this->assertStringContainsString('Kembali ke Katalog', $categoriesHtml);
 
         $exitsOpenHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.exits.index', ['state' => 'open']))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($exitsOpenHtml, 'catalog', 'Arsip Keluar');
+        $this->assertSingleActiveLocalNav($exitsOpenHtml, 'catalog', 'Arsip Keluar', 2);
+        $this->assertSingleActiveQuickFilter($exitsOpenHtml, 'Masih keluar');
 
         $exitsAllHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.exits.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($exitsAllHtml, 'catalog', 'Riwayat Pengeluaran');
+        $this->assertSingleActiveLocalNav($exitsAllHtml, 'catalog', 'Arsip Keluar', 2);
+        $this->assertSingleActiveQuickFilter($exitsAllHtml, 'Semua riwayat');
 
-        // 2. Berkas & Templat
+        // 2. Berkas & Templat: Kembali ke Katalog + 2 tab (Berkas Kegiatan, Templat Berkas Kegiatan)
         $dossiersHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.dossiers.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($dossiersHtml, 'dossiers', 'Berkas Kegiatan');
+        $this->assertSingleActiveLocalNav($dossiersHtml, 'dossiers', 'Berkas Kegiatan', 2);
         $this->assertStringContainsString('Templat Berkas Kegiatan', $dossiersHtml);
-        $this->assertStringContainsString('Kelola Templat', $dossiersHtml);
+        $this->assertStringContainsString('Kembali ke Katalog', $dossiersHtml);
 
         $templatesHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.dossier-templates.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($templatesHtml, 'dossiers', 'Templat Berkas Kegiatan');
+        $this->assertSingleActiveLocalNav($templatesHtml, 'dossiers', 'Templat Berkas Kegiatan', 2);
+        $this->assertStringContainsString('Kembali ke Katalog', $templatesHtml);
 
-        // 3. Registrasi & Impor (+ detail batch sorot asal yang benar)
+        // 3. Registrasi & Impor: Tambah Arsip memakai menu Proses massal (bukan 3 tab); halaman massal & batch mempertahankan 3 tab
         $regHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.register.create'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($regHtml, 'registration', 'Tambah Arsip');
+        $regXpath = $this->createXPath($regHtml);
+        $this->assertSame(0, $regXpath->query('//nav[@data-arsip-local-nav="registration"]')->length);
+        $this->assertSame(1, $regXpath->query('//details[@data-arsip-mass-actions="1"]')->length);
+        $this->assertStringContainsString(route('elabel.dynamic.imports.index'), $regHtml);
+        $this->assertStringContainsString(route('elabel.dynamic.uploads.index'), $regHtml);
 
         $impHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.imports.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($impHtml, 'registration', 'Import Massal');
+        $this->assertSingleActiveLocalNav($impHtml, 'registration', 'Import Massal', 3);
 
         $uplHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.uploads.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($uplHtml, 'registration', 'Upload Massal');
+        $this->assertSingleActiveLocalNav($uplHtml, 'registration', 'Upload Massal', 3);
 
         $importBatch = ArchiveBatch::create([
             'unit_id' => $unit->id,
@@ -165,60 +216,65 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
         $this->assertSingleActiveLocalNav(
             $this->actingAs($petugas)->withHeaders($headers)->get(route('elabel.dynamic.batches.show', $importBatch))->assertOk()->getContent(),
             'registration',
-            'Import Massal'
+            'Import Massal',
+            3
         );
         $this->assertSingleActiveLocalNav(
             $this->actingAs($petugas)->withHeaders($headers)->get(route('elabel.dynamic.batches.show', $uploadBatch))->assertOk()->getContent(),
             'registration',
-            'Upload Massal'
+            'Upload Massal',
+            3
         );
 
-        // 4. Penyimpanan Fisik (5 halaman saudara)
+        // 4. Penyimpanan Fisik (5 tab halaman: Box, Map, Ruangan, Rak, Cetak Label; Cek Fisik kontekstual di Box)
         foreach ([
             ['elabel.dynamic.unit-boxes.index', 'Daftar Box'],
+            ['elabel.dynamic.folders.index', 'Map'],
             ['elabel.dynamic.rooms.index', 'Ruangan'],
             ['elabel.dynamic.racks.index', 'Rak'],
-            ['elabel.dynamic.folders.index', 'Map'],
             ['elabel.dynamic.labels.index', 'Cetak Label'],
         ] as [$routeName, $activeLabel]) {
             $html = $this->actingAs($petugas)->withHeaders($headers)->get(route($routeName))->assertOk()->getContent();
-            $this->assertSingleActiveLocalNav($html, 'storage', $activeLabel);
-            foreach (['Daftar Box', 'Ruangan', 'Rak', 'Map', 'Cetak Label'] as $sibling) {
+            $this->assertSingleActiveLocalNav($html, 'storage', $activeLabel, 5);
+            foreach (['Daftar Box', 'Map', 'Ruangan', 'Rak', 'Cetak Label'] as $sibling) {
                 $this->assertStringContainsString($sibling, $html);
             }
         }
 
-        // 5. Layanan & Peminjaman (5 tab termasuk Pengembalian & Dikembalikan)
+        // 5. Layanan & Peminjaman (2 tab halaman: Permintaan & Pengembalian; filter cepat terpisah)
         foreach ([
-            ['elabel.dynamic.services.index', [], 'Semua Permintaan'],
-            ['elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik'], 'Peminjaman Fisik'],
-            ['elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved'], 'Sedang Dipinjam'],
-            ['elabel.dynamic.services.index', ['status' => 'returned'], 'Dikembalikan'],
-            ['elabel.dynamic.returns.index', [], 'Pengembalian'],
-        ] as [$routeName, $query, $activeLabel]) {
+            ['elabel.dynamic.services.index', [], 'Permintaan', 'Semua'],
+            ['elabel.dynamic.services.index', ['status' => 'pending'], 'Permintaan', 'Menunggu'],
+            ['elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved'], 'Permintaan', 'Dipinjam'],
+            ['elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved', 'overdue' => 1], 'Permintaan', 'Terlambat'],
+            ['elabel.dynamic.returns.index', [], 'Pengembalian', null],
+        ] as [$routeName, $query, $activeLabel, $expectedQuickFilter]) {
             $html = $this->actingAs($petugas)->withHeaders($headers)->get(route($routeName, $query))->assertOk()->getContent();
-            $this->assertSingleActiveLocalNav($html, 'services', $activeLabel);
+            $this->assertSingleActiveLocalNav($html, 'services', $activeLabel, 2);
+            if ($expectedQuickFilter !== null) {
+                $this->assertSingleActiveQuickFilter($html, $expectedQuickFilter);
+            }
         }
 
-        // 6. Laporan & Retensi JRA
+        // 6. Laporan (4 tab) & Retensi JRA (2 tab)
         foreach ([
-            ['elabel.dynamic.reports.items', 'reports', 'Rekapitulasi Arsip'],
-            ['elabel.dynamic.reports.storage', 'reports', 'Laporan Penyimpanan'],
-            ['elabel.dynamic.reports.loans', 'reports', 'Laporan Peminjaman'],
-            ['elabel.dynamic.reports.activity', 'reports', 'Riwayat Aktivitas'],
-            ['elabel.dynamic.retention-reviews.index', 'retention', 'Tinjauan Retensi'],
-            ['elabel.dynamic.retention-rules.index', 'retention', 'Aturan Retensi (JRA)'],
-        ] as [$routeName, $section, $activeLabel]) {
+            ['elabel.dynamic.reports.items', 'reports', 'Rekapitulasi Arsip', 4],
+            ['elabel.dynamic.reports.storage', 'reports', 'Laporan Penyimpanan', 4],
+            ['elabel.dynamic.reports.loans', 'reports', 'Laporan Peminjaman', 4],
+            ['elabel.dynamic.reports.activity', 'reports', 'Riwayat Aktivitas', 4],
+            ['elabel.dynamic.retention-reviews.index', 'retention', 'Tinjauan Retensi', 2],
+            ['elabel.dynamic.retention-rules.index', 'retention', 'Aturan Retensi (JRA)', 2],
+        ] as [$routeName, $section, $activeLabel, $tabCount]) {
             $html = $this->actingAs($petugas)->withHeaders($headers)->get(route($routeName))->assertOk()->getContent();
-            $this->assertSingleActiveLocalNav($html, $section, $activeLabel);
+            $this->assertSingleActiveLocalNav($html, $section, $activeLabel, $tabCount);
         }
 
-        // 7. Pengaturan Arsip — non-superadmin TIDAK melihat Unit & Izin Sensitif; superadmin melihatnya
+        // 7. Pengaturan Arsip — non-superadmin (2 tab) TIDAK melihat Unit & Izin Sensitif; superadmin melihat 4 tab
         $formsPetugasHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.forms.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($formsPetugasHtml, 'settings', 'Kelola Jenis Arsip');
+        $this->assertSingleActiveLocalNav($formsPetugasHtml, 'settings', 'Kelola Jenis Arsip', 2);
         $this->assertStringNotContainsString(route('elabel.dynamic.units.index'), $formsPetugasHtml);
         $this->assertStringNotContainsString(route('elabel.dynamic.sensitive-grants.index'), $formsPetugasHtml);
 
@@ -226,14 +282,14 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             ->get(route('elabel.dynamic.units.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($unitsSuperHtml, 'settings', 'Unit Pengelola Arsip');
+        $this->assertSingleActiveLocalNav($unitsSuperHtml, 'settings', 'Unit Pengelola Arsip', 4);
         $this->assertStringContainsString(route('elabel.dynamic.sensitive-grants.index'), $unitsSuperHtml);
 
         $grantsSuperHtml = $this->actingAs($superadmin)->withHeaders($headers)
             ->get(route('elabel.dynamic.sensitive-grants.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($grantsSuperHtml, 'settings', 'Izin Dokumen Sensitif');
+        $this->assertSingleActiveLocalNav($grantsSuperHtml, 'settings', 'Izin Dokumen Sensitif', 4);
     }
 
     public function test_p2_retention_and_activity_remain_available_when_reports_disabled(): void
@@ -244,18 +300,21 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
 
         $headers = ['X-Archive-Unit-Id' => (string) $unit->id];
 
+        // Ketika hanya 1 tujuan (Riwayat Aktivitas) tersedia, cukup judul halaman tanpa baris tab tunggal
         $activityHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.reports.activity'))
             ->assertOk()
+            ->assertSee('Riwayat Aktivitas Arsip Unit')
             ->getContent();
-        $this->assertSingleActiveLocalNav($activityHtml, 'reports', 'Riwayat Aktivitas');
+        $activityXpath = $this->createXPath($activityHtml);
+        $this->assertSame(0, $activityXpath->query('//nav[@data-arsip-local-nav="reports"]')->length);
         $this->assertStringNotContainsString('Rekapitulasi Arsip', $activityHtml);
 
         $retHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.retention-reviews.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($retHtml, 'retention', 'Tinjauan Retensi');
+        $this->assertSingleActiveLocalNav($retHtml, 'retention', 'Tinjauan Retensi', 2);
         $this->assertStringContainsString('Aturan Retensi (JRA)', $retHtml);
     }
 }

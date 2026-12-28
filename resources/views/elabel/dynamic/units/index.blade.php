@@ -1,18 +1,18 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
-            <h4 class="fw-bold text-navy mb-1">
-                <i class="bi bi-diagram-3-fill me-2 text-primary"></i>Unit Pengelola Arsip
+            <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4">
+                <i class="bi bi-diagram-3-fill me-2 text-primary" aria-hidden="true"></i>Unit Pengelola Arsip
             </h4>
-            <p class="text-secondary small mb-0">
+            <p class="text-secondary small mb-0 mt-1">
                 Kelola unit pengelola arsip di bawah OPD induk dan penugasan petugas (Admin Aset / Admin Arsip).
             </p>
         </div>
         <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateArchiveUnit">
-            <i class="bi bi-plus-lg me-1"></i>Tambah Unit Pengelola
+            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Tambah Unit Pengelola
         </button>
     </div>
 

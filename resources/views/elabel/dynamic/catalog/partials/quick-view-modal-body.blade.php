@@ -122,7 +122,7 @@
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link text-nowrap" id="{{ $tabPrefix }}-history-tab" data-bs-toggle="tab" data-bs-target="#{{ $tabPrefix }}-history" type="button" role="tab" aria-controls="{{ $tabPrefix }}-history" aria-selected="false">
-                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Riwayat
+                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Riwayat Aktivitas
                 </button>
             </li>
         </ul>

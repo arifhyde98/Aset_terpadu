@@ -47,61 +47,30 @@ class ArchiveLocalNavigation
     }
 
     /**
-     * Navigasi lokal Katalog Arsip & Arsip Keluar.
+     * Navigasi lokal Katalog Arsip & Arsip Keluar (2 tab halaman: Katalog dan Arsip Keluar).
+     * Filter Belum Digitalisasi dan Masih keluar/Semua riwayat dikelola sebagai filter cepat di dalam halaman.
      *
      * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
      */
     private function catalogTabs(Request $request, ?int $unitId): array
     {
-        $isCatalog = $request->routeIs('elabel.dynamic.catalog.*');
-        $isMissing = $isCatalog && $request->query('digital') === 'missing';
-        $isCategories = $request->routeIs('elabel.dynamic.categories.*');
+        $isCatalogOrCategory = $request->routeIs('elabel.dynamic.catalog.*', 'elabel.dynamic.categories.*');
         $isExits = $request->routeIs('elabel.dynamic.exits.*');
-        $isExitsOpen = $isExits && $request->query('state') === 'open';
-
-        $typeFilter = $request->filled('type_id') ? ['type_id' => $request->integer('type_id')] : [];
 
         $tabs = [
             $this->tab(
-                'Seluruh Arsip',
+                'Katalog',
                 'bi-collection',
-                route('elabel.dynamic.catalog.index', $typeFilter),
-                $isCatalog && ! $isMissing
-            ),
-            $this->tab(
-                'Belum Digitalisasi',
-                'bi-file-earmark-excel',
-                route('elabel.dynamic.catalog.index', array_merge($typeFilter, ['digital' => 'missing'])),
-                $isMissing
-            ),
-            $this->tab(
-                'Jenis Arsip',
-                'bi-tags',
-                route('elabel.dynamic.categories.index'),
-                $isCategories
+                route('elabel.dynamic.catalog.index'),
+                $isCatalogOrCategory
             ),
             $this->tab(
                 'Arsip Keluar',
-                'bi-arrow-counterclockwise',
-                route('elabel.dynamic.exits.index', ['state' => 'open']),
-                $isExitsOpen
-            ),
-            $this->tab(
-                'Riwayat Pengeluaran',
                 'bi-box-arrow-up-right',
-                route('elabel.dynamic.exits.index'),
-                $isExits && ! $isExitsOpen
+                route('elabel.dynamic.exits.index', ['state' => 'open']),
+                $isExits
             ),
         ];
-
-        if ($this->features->isDossierUnitEnabled($unitId) && $this->schema->isDossierReady()) {
-            $tabs[] = $this->tab(
-                'Berkas Kegiatan',
-                'bi-folder2-open',
-                route('elabel.dynamic.dossiers.index'),
-                false
-            );
-        }
 
         return [
             'label' => 'Navigasi Katalog Arsip',
@@ -111,19 +80,13 @@ class ArchiveLocalNavigation
 
     /**
      * Navigasi lokal Berkas Kegiatan dan Templat Berkas Kegiatan.
+     * Tautan Kembali ke Katalog ditempatkan di kepala halaman.
      *
      * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
      */
     private function dossierTabs(Request $request, ?int $unitId): array
     {
-        $tabs = [
-            $this->tab(
-                'Daftar Dokumen',
-                'bi-file-earmark-text',
-                route('elabel.dynamic.catalog.index'),
-                false
-            ),
-        ];
+        $tabs = [];
 
         if ($this->features->isDossierUnitEnabled($unitId) && $this->schema->isDossierReady()) {
             $tabs[] = $this->tab(
@@ -197,8 +160,8 @@ class ArchiveLocalNavigation
     }
 
     /**
-     * Navigasi lokal Penyimpanan Fisik (Box, Ruangan, Rak, Map, Cetak Label).
-     * Pemindahan dan Stock Opname tetap terpisah sesuai rencana V3.
+     * Navigasi lokal Penyimpanan Fisik (Box, Map, Ruangan, Rak, Cetak Label).
+     * Cek Fisik Arsip tersedia di sidebar dan sebagai aksi kontekstual pada halaman Box.
      *
      * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
      */
@@ -210,6 +173,12 @@ class ArchiveLocalNavigation
                 'bi-box-seam',
                 route('elabel.dynamic.unit-boxes.index'),
                 $request->routeIs('elabel.dynamic.unit-boxes.*')
+            ),
+            $this->tab(
+                'Map',
+                'bi-folder',
+                route('elabel.dynamic.folders.index'),
+                $request->routeIs('elabel.dynamic.folders.*')
             ),
             $this->tab(
                 'Ruangan',
@@ -224,27 +193,12 @@ class ArchiveLocalNavigation
                 $request->routeIs('elabel.dynamic.racks.*')
             ),
             $this->tab(
-                'Map',
-                'bi-folder',
-                route('elabel.dynamic.folders.index'),
-                $request->routeIs('elabel.dynamic.folders.*')
-            ),
-            $this->tab(
                 'Cetak Label',
                 'bi-upc',
                 route('elabel.dynamic.labels.index'),
                 $request->routeIs('elabel.dynamic.labels.*')
             ),
         ];
-
-        if ($this->features->isInventoryUnitEnabled($unitId) && $this->schema->isInventoryReady() && $request->routeIs('elabel.dynamic.unit-boxes.*')) {
-            $tabs[] = $this->tab(
-                'Cek Fisik Arsip',
-                'bi-clipboard2-check',
-                route('elabel.dynamic.inventories.index'),
-                false
-            );
-        }
 
         return [
             'label' => 'Navigasi Penyimpanan Fisik',
@@ -253,23 +207,15 @@ class ArchiveLocalNavigation
     }
 
     /**
-     * Navigasi lokal Layanan & Peminjaman.
+     * Navigasi lokal Layanan & Peminjaman (2 tab halaman: Permintaan dan Pengembalian).
+     * Filter status/jenis/tanggal dikelola sebagai filter cepat & filter lainnya di halaman Permintaan.
      *
      * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
      */
     private function servicesTabs(Request $request): array
     {
-        $isServices = $request->routeIs('elabel.dynamic.services.index');
+        $isServices = $request->routeIs('elabel.dynamic.services.*');
         $isReturns = $request->routeIs('elabel.dynamic.returns.*');
-
-        $jenis = (string) $request->query('jenis_layanan', '');
-        $status = (string) $request->query('status', '');
-        $isOverdue = $isServices && $request->boolean('overdue');
-
-        $isReturned = $isServices && $status === 'returned' && ! $isOverdue;
-        $isActivePhysical = $isServices && ! $isReturned && ($isOverdue || ($jenis === 'pinjam_fisik' && $status === 'approved'));
-        $isPhysical = $isServices && ! $isReturned && ! $isActivePhysical && $jenis === 'pinjam_fisik';
-        $isAll = $isServices && ! $isReturned && ! $isActivePhysical && ! $isPhysical;
 
         $dateFilters = array_filter([
             'date_from' => $request->query('date_from'),
@@ -280,22 +226,10 @@ class ArchiveLocalNavigation
             'label' => 'Navigasi Layanan dan Peminjaman',
             'tabs' => [
                 $this->tab(
-                    'Semua Permintaan',
+                    'Permintaan',
                     'bi-inbox',
                     route('elabel.dynamic.services.index', $dateFilters),
-                    $isAll
-                ),
-                $this->tab(
-                    'Peminjaman Fisik',
-                    'bi-box-arrow-right',
-                    route('elabel.dynamic.services.index', array_merge($dateFilters, ['jenis_layanan' => 'pinjam_fisik'])),
-                    $isPhysical
-                ),
-                $this->tab(
-                    'Sedang Dipinjam',
-                    'bi-hourglass-split',
-                    route('elabel.dynamic.services.index', array_merge($dateFilters, ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved'])),
-                    $isActivePhysical
+                    $isServices
                 ),
                 $this->tab(
                     'Pengembalian',
@@ -303,18 +237,13 @@ class ArchiveLocalNavigation
                     route('elabel.dynamic.returns.index'),
                     $isReturns
                 ),
-                $this->tab(
-                    'Dikembalikan',
-                    'bi-clock-history',
-                    route('elabel.dynamic.services.index', array_merge($dateFilters, ['status' => 'returned'])),
-                    $isReturned
-                ),
             ],
         ];
     }
 
     /**
-     * Navigasi lokal Laporan Arsip.
+     * Navigasi lokal Laporan Arsip (maks. 4 tujuan laporan).
+     * Tinjauan Retensi ditautkan secara kontekstual pada halaman Rekapitulasi.
      *
      * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
      */
@@ -349,15 +278,6 @@ class ArchiveLocalNavigation
             route('elabel.dynamic.reports.activity'),
             $request->routeIs('elabel.dynamic.reports.activity')
         );
-
-        if ($this->features->isRetentionUnitEnabled($unitId) && $this->schema->isRetentionReady() && $request->routeIs('elabel.dynamic.reports.items*')) {
-            $tabs[] = $this->tab(
-                'Tinjauan Retensi',
-                'bi-list-check',
-                route('elabel.dynamic.retention-reviews.index'),
-                false
-            );
-        }
 
         return [
             'label' => 'Navigasi Laporan Arsip',
@@ -399,6 +319,7 @@ class ArchiveLocalNavigation
     /**
      * Navigasi lokal Pengaturan Arsip.
      * Tab tata kelola (Unit & Izin Sensitif) hanya tampil untuk Superadmin.
+     * Aturan Retensi (JRA) ditautkan secara kontekstual pada halaman Kelola Jenis Arsip.
      *
      * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
      */
@@ -418,15 +339,6 @@ class ArchiveLocalNavigation
                 $request->routeIs('elabel.dynamic.storage-settings.*')
             ),
         ];
-
-        if ($this->features->isRetentionUnitEnabled($unitId) && $this->schema->isRetentionReady() && $request->routeIs('elabel.dynamic.forms.*')) {
-            $tabs[] = $this->tab(
-                'Aturan Retensi (JRA)',
-                'bi-calendar-check',
-                route('elabel.dynamic.retention-rules.index'),
-                false
-            );
-        }
 
         if ($user->role === UserRole::SUPERADMIN) {
             $tabs[] = $this->tab(

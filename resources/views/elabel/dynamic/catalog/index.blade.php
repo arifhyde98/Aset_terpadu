@@ -72,46 +72,64 @@
         text-decoration: underline;
     }
 </style>
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <div>
-            <h4 class="fw-bold text-navy mb-1">
-                <i class="bi bi-collection-fill me-2 text-primary"></i>
-                {{ ($filters['digital'] ?? null) === 'missing' ? 'Dokumen Belum Digitalisasi' : 'Seluruh Arsip Unit' }}
+@php
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+    $isMissingDigital = ($filters['digital'] ?? null) === 'missing';
+    $catalogPreservedFilters = array_filter([
+        'q' => $filters['q'] ?? null,
+        'type_id' => $filters['type_id'] ?? null,
+        'medium' => $filters['medium'] ?? null,
+        'tahun' => $filters['tahun'] ?? null,
+        'access_level' => $filters['access_level'] ?? null,
+    ], static fn ($v): bool => $v !== null && $v !== '');
+    $catalogAllUrl = route('elabel.dynamic.catalog.index', $catalogPreservedFilters);
+    $catalogMissingUrl = route('elabel.dynamic.catalog.index', array_merge($catalogPreservedFilters, ['digital' => 'missing']));
+    $dossierReady = app(\App\Services\Elabel\Dynamic\ArchiveFeatureFlag::class)->isDossierUnitEnabled($unit->id)
+        && app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class)->isDossierReady();
+@endphp
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="min-w-0">
+            <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4">
+                <i class="bi bi-collection-fill me-2 text-primary" aria-hidden="true"></i>{{ $isMissingDigital ? 'Dokumen Belum Digitalisasi' : 'Katalog Arsip' }}
             </h4>
-            <p class="text-secondary small mb-0">
-                {{ ($filters['digital'] ?? null) === 'missing' ? 'Antrean Digitalisasi' : 'Daftar Dokumen' }} · Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
-            </p>
+            @unless($unitHeaderShown)
+                <p class="text-secondary small mb-0 mt-1">
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
+                </p>
+            @endunless
         </div>
-        <div class="d-flex flex-wrap gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="{{ route('elabel.dynamic.register.create') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Tambah Arsip
+            </a>
+            <a href="{{ route('elabel.dynamic.catalog.export', $filters) }}" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-download me-1" aria-hidden="true"></i>Ekspor CSV
+            </a>
             @if(file_exists(public_path('docs/panduan-pengguna-admin-arsip.pdf')))
-                <a href="{{ asset('docs/panduan-pengguna-admin-arsip.pdf') }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
-                    <i class="bi bi-book me-1"></i>Panduan PDF
+                <a href="{{ asset('docs/panduan-pengguna-admin-arsip.pdf') }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm d-none d-sm-inline-flex align-items-center">
+                    <i class="bi bi-book me-1" aria-hidden="true"></i>Panduan PDF
                 </a>
             @endif
             @if(auth()->user()?->role === \App\Enums\UserRole::SUPERADMIN && file_exists(resource_path('docs/panduan-pengguna-superadmin.pdf')))
-                <a href="{{ route('elabel.dynamic.manual.superadmin') }}" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm">
-                    <i class="bi bi-shield-lock me-1"></i>Panduan Superadmin
+                <a href="{{ route('elabel.dynamic.manual.superadmin') }}" target="_blank" rel="noopener" class="btn btn-outline-dark btn-sm d-none d-sm-inline-flex align-items-center">
+                    <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Panduan Superadmin
                 </a>
             @endif
-            <a href="{{ route('elabel.dynamic.catalog.export', $filters) }}" class="btn btn-outline-success btn-sm">
-                <i class="bi bi-download me-1"></i>Ekspor CSV
-            </a>
-            <a href="{{ route('elabel.dynamic.register.create') }}" class="btn btn-primary btn-sm">
-                <i class="bi bi-plus-lg me-1"></i>Tambah Arsip
-            </a>
         </div>
     </div>
 
     @include('elabel.dynamic.partials.local-nav', ['section' => 'catalog'])
 
-    <form method="GET" action="{{ route('elabel.dynamic.catalog.index') }}" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+    <form method="GET" action="{{ route('elabel.dynamic.catalog.index') }}" class="card border-0 shadow-sm rounded-4 p-2 p-md-3 mb-2 mb-md-3">
         <div class="row g-2 align-items-end">
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-6 col-xl-3">
                 <label for="filterCatalogQ" class="form-label small fw-semibold mb-1">Cari Dokumen</label>
                 <input id="filterCatalogQ" type="text" name="q" value="{{ $filters['q'] ?? '' }}" class="form-control form-control-sm" placeholder="Perihal, Nomor Dokumen, atau Nomor Register">
             </div>
-            <div class="col-6 col-md-2">
+            <div class="col-6 col-md-3 col-xl-2">
                 <label for="filterCatalogType" class="form-label small fw-semibold mb-1">Jenis Arsip</label>
                 <select id="filterCatalogType" name="type_id" class="form-select form-select-sm">
                     <option value="">Semua Jenis</option>
@@ -120,7 +138,7 @@
                     @endforeach
                 </select>
             </div>
-            <div class="col-6 col-md-2">
+            <div class="col-6 col-md-3 col-xl-2">
                 <label for="filterCatalogMedium" class="form-label small fw-semibold mb-1">Bentuk</label>
                 <select id="filterCatalogMedium" name="medium" class="form-select form-select-sm">
                     <option value="">Semua</option>
@@ -129,18 +147,48 @@
                     @endforeach
                 </select>
             </div>
-            <div class="col-6 col-md-2">
+            <div class="col-6 col-md-3 col-xl-2">
                 <label for="filterCatalogTahun" class="form-label small fw-semibold mb-1">Tahun</label>
                 <input id="filterCatalogTahun" type="number" name="tahun" value="{{ $filters['tahun'] ?? '' }}" class="form-control form-control-sm" placeholder="2026">
             </div>
-            <div class="col-6 col-md-2 d-flex gap-2">
-                @if(($filters['digital'] ?? null) === 'missing')
+            <div class="col-12 col-sm-6 col-md-4 col-xl-3 d-flex flex-wrap gap-2">
+                @if(in_array($filters['access_level'] ?? null, \App\Models\Elabel\Dynamic\ArchiveItem::ACCESS_LEVELS, true))
+                    <input type="hidden" name="access_level" value="{{ $filters['access_level'] }}">
+                    <span class="small align-self-center">Akses {{ str_replace('_', ' ', $filters['access_level']) }}</span>
+                @endif
+                @if($isMissingDigital)
                     <input type="hidden" name="digital" value="missing">
                 @endif
                 <button type="submit" class="btn btn-primary btn-sm flex-fill">Terapkan</button>
                 <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Reset</a>
             </div>
         </div>
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top small">
+            <div class="d-flex flex-wrap align-items-center gap-1" role="group" aria-label="Filter cepat katalog">
+                <a href="{{ $catalogAllUrl }}"
+                   class="btn btn-sm {{ ! $isMissingDigital ? 'btn-primary' : 'btn-outline-secondary' }}"
+                   @if(! $isMissingDigital) data-filter-active="1" aria-current="true" @endif>
+                    Semua Dokumen
+                </a>
+                <a href="{{ $catalogMissingUrl }}"
+                   class="btn btn-sm {{ $isMissingDigital ? 'btn-primary' : 'btn-outline-secondary' }}"
+                   @if($isMissingDigital) data-filter-active="1" aria-current="true" @endif>
+                    <i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>Belum Digitalisasi
+                </a>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <a href="{{ route('elabel.dynamic.categories.index') }}" class="text-decoration-none fw-semibold">
+                    <i class="bi bi-tags me-1" aria-hidden="true"></i>Jelajahi per jenis
+                </a>
+                @if($dossierReady)
+                    <a href="{{ route('elabel.dynamic.dossiers.index') }}" class="text-decoration-none fw-semibold">
+                        <i class="bi bi-folder2-open me-1" aria-hidden="true"></i>Berkas Kegiatan
+                    </a>
+                @endif
+            </div>
+        </div>
+
         <details class="arsip-help-details mt-2 pt-2 border-top">
             <summary class="small fw-semibold text-secondary">
                 <span><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Tips pencarian &amp; penjelasan visibilitas dokumen</span>
@@ -154,7 +202,7 @@
     </form>
 
     <div class="card border-0 shadow-sm rounded-4">
-        <div class="table-responsive d-none d-lg-block">
+        <div class="table-responsive d-none d-xl-block">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -262,7 +310,7 @@
             </table>
         </div>
 
-        <div class="d-lg-none p-3 d-flex flex-column gap-2" data-mobile-list="catalog">
+        <div class="d-xl-none p-3 d-flex flex-column gap-2" data-mobile-list="catalog">
             @forelse($items as $item)
                 @php
                     $meta = $itemViewMeta[$item->id];

@@ -6,12 +6,17 @@
     $isFolderReopen = session('location_modal_reopen') === 'folders';
     $shouldAutoOpenFolderModal = $errors->any() || $isFolderReopen;
     $selectedBoxId = (string) old('archive_box_id', $isFolderReopen ? ($preservedFolder['archive_box_id'] ?? '') : '');
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
 @endphp
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
-            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-folder-fill me-2 text-primary" aria-hidden="true"></i>Manajemen Map</h4>
-            <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4"><i class="bi bi-folder-fill me-2 text-primary" aria-hidden="true"></i>Manajemen Map</h4>
+            @unless($unitHeaderShown)
+                <p class="text-secondary small mb-0 mt-1">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            @endunless
         </div>
         <button type="button"
                 id="btnOpenCreateFolderModal"

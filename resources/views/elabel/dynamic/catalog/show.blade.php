@@ -177,270 +177,267 @@
 
     @include('elabel.dynamic.catalog.partials.grant-review-card', ['expectedItemId' => $item->id])
 
-    <div class="row g-3">
-        <div class="col-12 col-lg-7">
-            <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
-                <h6 class="fw-bold text-navy mb-3">Informasi Dokumen <span class="text-secondary fw-normal small">(Skema v{{ $item->typeVersion?->version ?? 1 }})</span></h6>
-                <dl class="row small mb-0">
-                    <dt class="col-sm-4 text-secondary">Nomor Register</dt>
-                    <dd class="col-sm-8 font-monospace">{{ $item->register_no ?: '-' }}</dd>
-                    <dt class="col-sm-4 text-secondary">Nomor Dokumen</dt>
-                    <dd class="col-sm-8 arsip-break-anywhere">{{ $item->nomor_dokumen ?: '-' }}</dd>
-                    <dt class="col-sm-4 text-secondary">Jenis Arsip</dt>
-                    <dd class="col-sm-8">{{ $item->archiveType?->nama ?? '-' }}</dd>
-                    <dt class="col-sm-4 text-secondary">Lokasi Penyimpanan</dt>
-                    <dd class="col-sm-8 {{ $isExited ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : '') }}">
-                        {{ $resolvedLocation }}@if(! $isExited && $item->folder) / {{ $item->folder->kode }} — {{ $item->folder->nama }} @endif
-                    </dd>
-                    <dt class="col-sm-4 text-secondary">Kondisi File</dt>
-                    <dd class="col-sm-8"><span class="badge {{ $digitalBadge['class'] }}">{{ $digitalBadge['label'] }}</span></dd>
-                    @foreach(($item->metadata ?? []) as $k => $v)
-                        <dt class="col-sm-4 text-secondary arsip-break-anywhere">{{ $schemaLabelMap[$k] ?? $k }}</dt>
-                        <dd class="col-sm-8 arsip-break-anywhere">{{ is_bool($v) ? ($v ? 'Ya' : 'Tidak') : ($v !== null && $v !== '' ? $v : '-') }}</dd>
-                    @endforeach
-                </dl>
-            </div>
-
-            @can('edit', $item)
-            <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
-                <h6 class="fw-bold text-navy mb-3">Ubah Informasi</h6>
-                <form method="POST" action="{{ route('elabel.dynamic.catalog.update', $item) }}">
-                    @csrf
-                    @method('PATCH')
-                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                    <input type="hidden" name="lock_version" value="{{ $item->lock_version }}">
-                    <div class="row g-2">
-                        <div class="col-12 col-md-6">
-                            <label for="editNomorDokumen" class="form-label small fw-semibold">Nomor Dokumen</label>
-                            <input id="editNomorDokumen" type="text" name="nomor_dokumen" value="{{ old('nomor_dokumen', $item->nomor_dokumen) }}" class="form-control form-control-sm" required maxlength="150">
-                        </div>
-                        <div class="col-12 col-md-6">
-                            <label for="editTahunDokumen" class="form-label small fw-semibold">Tahun Dokumen</label>
-                            <input id="editTahunDokumen" type="number" name="tahun_dokumen" value="{{ old('tahun_dokumen', $item->tahun_dokumen) }}" class="form-control form-control-sm" min="1900" max="2100">
-                        </div>
-                        <div class="col-12">
-                            <label for="editNamaDokumen" class="form-label small fw-semibold">Nama / Perihal Dokumen</label>
-                            <input id="editNamaDokumen" type="text" name="nama_dokumen" value="{{ old('nama_dokumen', $item->nama_dokumen) }}" class="form-control form-control-sm" required maxlength="255">
-                        </div>
-                        @foreach(($schemaFields ?? []) as $field)
-                            @php
-                                $fName = $field['name'] ?? '';
-                                $fLabel = $field['label'] ?? $fName;
-                                $fType = $field['type'] ?? 'text';
-                                $fReq = !empty($field['required']);
-                                $fVal = old("metadata.{$fName}", $item->metadata[$fName] ?? '');
-                                $fEditId = 'edit-meta-'.preg_replace('/[^a-zA-Z0-9_-]/', '-', $fName);
-                            @endphp
-                            @if($fName !== '')
-                                <div class="col-12 col-md-6">
-                                    <label for="{{ $fEditId }}" class="form-label small fw-semibold">{{ $fLabel }} @if($fReq)<span class="text-danger">*</span>@endif</label>
-                                    @if($fType === 'textarea')
-                                        <textarea id="{{ $fEditId }}" name="metadata[{{ $fName }}]" rows="2" class="form-control form-control-sm" @required($fReq)>{{ $fVal }}</textarea>
-                                    @elseif($fType === 'select')
-                                        <select id="{{ $fEditId }}" name="metadata[{{ $fName }}]" class="form-select form-select-sm" @required($fReq)>
-                                            <option value="">-- Pilih --</option>
-                                            @foreach(($field['options'] ?? []) as $opt)
-                                                <option value="{{ $opt }}" @selected((string) $fVal === (string) $opt)>{{ $opt }}</option>
-                                            @endforeach
-                                        </select>
-                                    @else
-                                        <input id="{{ $fEditId }}"
-                                               type="{{ in_array($fType, ['number', 'date'], true) ? $fType : 'text' }}"
-                                               name="metadata[{{ $fName }}]"
-                                               value="{{ $fVal }}"
-                                               class="form-control form-control-sm"
-                                               @required($fReq)>
-                                    @endif
-                                </div>
-                            @endif
-                        @endforeach
-                        <div class="col-12 mt-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                            <button type="submit" class="btn btn-primary btn-sm">Simpan Perubahan</button>
-                            <span class="small text-secondary">Jika muncul galat konflik versi (diubah di tab lain), muat ulang halaman lalu simpan ulang.</span>
-                        </div>
-                    </div>
-                </form>
-            </div>
-
-            @if(! $isExited)
-            <details id="form-exit-arsip" class="card border-0 shadow-sm rounded-4 p-3 mb-3 arsip-danger-details" @if($isExitFormError) open @endif>
-                <summary class="d-flex justify-content-between align-items-center gap-2">
-                    <span class="fw-bold text-danger small">
-                        <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>Keluarkan dari katalog aktif (formulir langsung)
-                    </span>
-                    <span class="small text-secondary">Buka / Tutup</span>
-                </summary>
-                <div class="pt-3 mt-2 border-top">
-                    <div class="bg-body-tertiary border rounded-3 p-2 mb-3 small">
-                        <div><strong>Nomor Register:</strong> <span class="font-monospace fw-bold text-navy">{{ $item->register_no ?: '-' }}</span></div>
-                        <div class="mt-1">
-                            @if($isElectronic)
-                                Status dokumen berubah menjadi <strong>Keluar</strong> tanpa pelepasan slot box fisik.
-                            @else
-                                Slot box fisik <span class="font-monospace fw-semibold">{{ $item->box?->nomor_box ?? '-' }}</span> akan dilepas agar tersedia kembali.
-                            @endif
-                            Riwayat dan file digital tetap tersimpan serta dapat dipulihkan dari menu <strong>Arsip Keluar</strong>.
-                        </div>
-                    </div>
-
-                    @if(! empty($hasActivePhysicalLoan))
-                        <div class="alert alert-danger border-0 bg-danger-subtle text-danger-emphasis small py-2 mb-3">
-                            <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Dokumen sedang dipinjam secara fisik dan tidak dapat dikeluarkan sampai pengembalian diselesaikan.
-                        </div>
-                    @endif
-
-                    <form method="POST" action="{{ route('elabel.dynamic.items.exit', $item) }}">
-                        @csrf
-                        <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                        <input type="hidden" name="modal_source" value="show_exit">
-                        <div class="mb-2">
-                            <label for="exitReasonInput" class="form-label small fw-semibold">Alasan Pengeluaran <span class="text-danger">*</span></label>
-                            <textarea id="exitReasonInput"
-                                      name="reason"
-                                      rows="2"
-                                      class="form-control form-control-sm @error('reason') is-invalid @enderror"
-                                      required
-                                      maxlength="1000"
-                                      @disabled(! empty($hasActivePhysicalLoan))
-                                      placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara">{{ $isExitFormError ? old('reason') : '' }}</textarea>
-                            @error('reason')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <button type="submit" class="btn btn-outline-danger btn-sm" @disabled(! empty($hasActivePhysicalLoan))>
-                                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan dari katalog aktif
-                            </button>
-                            <a href="{{ url()->current() }}" class="btn btn-light btn-sm">Batal</a>
-                        </div>
-                    </form>
-                </div>
-            </details>
-            @endif
-            @endcan
+    <div class="arsip-detail-grid" data-detail-layout="responsive">
+        <div class="card border-0 shadow-sm rounded-4 p-3 arsip-detail-info" data-detail-section="info">
+            <h6 class="fw-bold text-navy mb-3">Informasi Dokumen <span class="text-secondary fw-normal small">(Skema v{{ $item->typeVersion?->version ?? 1 }})</span></h6>
+            <dl class="row small mb-0">
+                <dt class="col-sm-4 text-secondary">Nomor Register</dt>
+                <dd class="col-sm-8 font-monospace">{{ $item->register_no ?: '-' }}</dd>
+                <dt class="col-sm-4 text-secondary">Nomor Dokumen</dt>
+                <dd class="col-sm-8 arsip-break-anywhere">{{ $item->nomor_dokumen ?: '-' }}</dd>
+                <dt class="col-sm-4 text-secondary">Jenis Arsip</dt>
+                <dd class="col-sm-8">{{ $item->archiveType?->nama ?? '-' }}</dd>
+                <dt class="col-sm-4 text-secondary">Lokasi Penyimpanan</dt>
+                <dd class="col-sm-8 {{ $isExited ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : '') }}">
+                    {{ $resolvedLocation }}@if(! $isExited && $item->folder) / {{ $item->folder->kode }} — {{ $item->folder->nama }} @endif
+                </dd>
+                <dt class="col-sm-4 text-secondary">Kondisi File</dt>
+                <dd class="col-sm-8"><span class="badge {{ $digitalBadge['class'] }}">{{ $digitalBadge['label'] }}</span></dd>
+                @foreach(($item->metadata ?? []) as $k => $v)
+                    <dt class="col-sm-4 text-secondary arsip-break-anywhere">{{ $schemaLabelMap[$k] ?? $k }}</dt>
+                    <dd class="col-sm-8 arsip-break-anywhere">{{ is_bool($v) ? ($v ? 'Ya' : 'Tidak') : ($v !== null && $v !== '' ? $v : '-') }}</dd>
+                @endforeach
+            </dl>
         </div>
 
-        <div class="col-12 col-lg-5">
-            <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
-                <h6 class="fw-bold text-navy mb-3">Riwayat File</h6>
-                @forelse($item->primaryVersions as $ver)
-                    @php
-                        $verExt = strtolower((string) $ver->file_type);
-                        $verMime = strtolower((string) $ver->mime);
-                        $canPreviewFormat = in_array($verExt, ['pdf', 'jpg', 'jpeg', 'png'], true)
-                            || in_array($verMime, ['application/pdf', 'image/jpeg', 'image/png'], true);
-                    @endphp
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2 small">
-                        <div class="min-w-0">
-                            <span class="badge bg-primary-subtle text-primary me-1">v{{ $ver->version }}</span>
-                            <span class="text-break">{{ $ver->file_title }}</span>
-                        </div>
-                        <div class="d-inline-flex gap-1 flex-shrink-0">
-                            @if($canPreviewFormat)
-                                @can('preview', $item)
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-secondary js-archive-preview-btn"
-                                            data-preview-url="{{ route('elabel.dynamic.items.versions.preview', [$item, $ver]) }}"
-                                            data-download-url="{{ route('elabel.dynamic.items.versions.download', [$item, $ver]) }}"
-                                            data-title="v{{ $ver->version }} — {{ $ver->file_title }}"
-                                            data-mime="{{ $verMime ?: ($verExt === 'pdf' ? 'application/pdf' : 'image/jpeg') }}">
-                                        <i class="bi bi-eye me-1" aria-hidden="true"></i>Pratinjau
-                                    </button>
-                                @endcan
-                            @endif
-                            @can('download', $item)
-                                <a href="{{ route('elabel.dynamic.items.versions.download', [$item, $ver]) }}" class="btn btn-sm btn-outline-primary">Unduh</a>
+        <div class="card border-0 shadow-sm rounded-4 p-3 arsip-detail-files" data-detail-section="files">
+            <h6 class="fw-bold text-navy mb-3">Riwayat File</h6>
+            @forelse($item->primaryVersions as $ver)
+                @php
+                    $verExt = strtolower((string) $ver->file_type);
+                    $verMime = strtolower((string) $ver->mime);
+                    $canPreviewFormat = in_array($verExt, ['pdf', 'jpg', 'jpeg', 'png'], true)
+                        || in_array($verMime, ['application/pdf', 'image/jpeg', 'image/png'], true);
+                @endphp
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2 small">
+                    <div class="min-w-0">
+                        <span class="badge bg-primary-subtle text-primary me-1">v{{ $ver->version }}</span>
+                        <span class="text-break">{{ $ver->file_title }}</span>
+                    </div>
+                    <div class="d-inline-flex gap-1 flex-shrink-0">
+                        @if($canPreviewFormat)
+                            @can('preview', $item)
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary js-archive-preview-btn"
+                                        data-preview-url="{{ route('elabel.dynamic.items.versions.preview', [$item, $ver]) }}"
+                                        data-download-url="{{ route('elabel.dynamic.items.versions.download', [$item, $ver]) }}"
+                                        data-title="v{{ $ver->version }} — {{ $ver->file_title }}"
+                                        data-mime="{{ $verMime ?: ($verExt === 'pdf' ? 'application/pdf' : 'image/jpeg') }}">
+                                    <i class="bi bi-eye me-1" aria-hidden="true"></i>Pratinjau
+                                </button>
                             @endcan
-                        </div>
+                        @endif
+                        @can('download', $item)
+                            <a href="{{ route('elabel.dynamic.items.versions.download', [$item, $ver]) }}" class="btn btn-sm btn-outline-primary">Unduh</a>
+                        @endcan
                     </div>
-                @empty
-                    <p class="small text-secondary mb-0">Belum ada berkas digital terverifikasi.</p>
-                @endforelse
-
-                @can('edit', $item)
-                <hr class="my-3">
-                <h6 class="fw-bold text-navy small mb-2">Unggah Versi Berkas Baru</h6>
-                <form method="POST" action="{{ route('elabel.dynamic.items.versions.store', $item) }}" enctype="multipart/form-data">
-                    @csrf
-                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                    <input type="hidden" name="kind" value="primary">
-                    <input type="hidden" name="logical_key" value="main">
-                    <div class="mb-2">
-                        <label for="uploadNewVersionFile" class="form-label small fw-semibold">Pilih Berkas Baru (PDF / JPG / PNG)</label>
-                        <input id="uploadNewVersionFile" type="file" name="file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>
-                    </div>
-                    <button type="submit" class="btn btn-sm btn-primary">Unggah Versi Baru</button>
-                </form>
-                @endcan
-            </div>
-
-            @can('manageGrants', $item)
-            @php
-                $showAbilityLabels = [
-                    'view_metadata' => 'Lihat Metadata',
-                    'read_file' => 'Baca Berkas',
-                    'download' => 'Unduh Berkas',
-                    'edit' => 'Sunting',
-                    'loan' => 'Layanan / Pinjam',
-                ];
-                $showGrantsMap = [];
-                foreach (($activeGrantsByUser ?? []) as $uid => $abList) {
-                    $showGrantsMap[(string) $uid] = array_values((array) $abList);
-                }
-            @endphp
-            <div class="card border-0 shadow-sm rounded-4 p-3">
-                <h6 class="fw-bold text-navy mb-2">Hak Akses Per Objek (Dokumen Sensitif)</h6>
-                <p class="small text-secondary mb-3">Atur kemampuan spesifik (lihat metadata, baca, unduh, sunting, pinjam) per petugas pada unit ini.</p>
-                <form id="showDetailGrantForm" method="POST" action="{{ route('elabel.dynamic.items.grants.sync', $item) }}" class="js-grant-form" data-register-no="{{ $item->register_no }}">
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
-                    <input type="hidden" name="grant_snapshot_token" value="{{ $grantSnapshotToken ?? '' }}">
-                    <input type="hidden" id="showGrantKnownActivePresent" name="known_active_present" value="1" disabled>
-                    <input type="hidden" id="showGrantRevocationConfirmed" name="revocation_confirmed" value="1" disabled>
-                    <div id="showGrantKnownActiveContainer"></div>
-                    <div class="mb-2">
-                        <label for="grantUserSelect" class="form-label small fw-semibold">Petugas Penerima Izin</label>
-                        <select id="grantUserSelect" name="user_id" class="form-select form-select-sm js-grant-user-select" required>
-                            <option value="">-- Pilih Petugas Unit --</option>
-                            @foreach(($unitMembers ?? []) as $member)
-                                <option value="{{ $member->id }}" data-user-name="{{ $member->name }}">
-                                    {{ $member->name }} ({{ $member->email }})
-                                    @if(!empty($activeGrantsByUser[$member->id]))
-                                        [{{ implode(', ', $activeGrantsByUser[$member->id]) }}]
-                                    @endif
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div id="showGrantCurrentBox" class="border rounded-3 p-2 mb-2 small bg-body-tertiary d-none">
-                        <div class="text-secondary fw-semibold mb-1" style="font-size: 0.75rem;">Hak Akses Saat Ini</div>
-                        <div id="showGrantCurrentText" class="text-body">-</div>
-                        <div id="showGrantExpiryNote" class="text-warning-emphasis mt-1 d-none" style="font-size: 0.75rem;"></div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold d-block">Kemampuan (Abilities)</label>
-                        @foreach(\App\Models\Elabel\Dynamic\ArchiveItemGrant::ABILITIES as $ability)
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input js-show-grant-ability-cb" type="checkbox" name="abilities[]" value="{{ $ability }}" id="grant-{{ $ability }}">
-                                <label class="form-check-label small" for="grant-{{ $ability }}">{{ $showAbilityLabels[$ability] ?? $ability }}</label>
-                            </div>
-                        @endforeach
-                    </div>
-                    <div id="showGrantDiffBox" class="rounded-3 p-2 mb-3 small border d-none">
-                        <div class="fw-bold mb-1" style="font-size: 0.75rem;">Ringkasan Perubahan</div>
-                        <div id="showGrantDiffContent"></div>
-                    </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="submit" id="showGrantSaveBtn" class="btn btn-sm btn-outline-primary">Simpan Hak Akses</button>
-                        <button type="submit" name="revoke_all" value="1" class="btn btn-sm btn-outline-danger js-revoke-all-btn">
-                            <i class="bi bi-shield-x me-1" aria-hidden="true"></i>Cabut Semua Izin
-                        </button>
-                    </div>
-                </form>
-            </div>
-            @endcan
+                </div>
+            @empty
+                <p class="small text-secondary mb-0">Belum ada berkas digital terverifikasi.</p>
+            @endforelse
         </div>
+
+        @can('edit', $item)
+        <div class="card border-0 shadow-sm rounded-4 p-3 arsip-detail-edit" data-detail-section="edit">
+            <h6 class="fw-bold text-navy mb-3">Ubah Informasi</h6>
+            <form method="POST" action="{{ route('elabel.dynamic.catalog.update', $item) }}">
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                <input type="hidden" name="lock_version" value="{{ $item->lock_version }}">
+                <div class="row g-2">
+                    <div class="col-12 col-md-6">
+                        <label for="editNomorDokumen" class="form-label small fw-semibold">Nomor Dokumen</label>
+                        <input id="editNomorDokumen" type="text" name="nomor_dokumen" value="{{ old('nomor_dokumen', $item->nomor_dokumen) }}" class="form-control form-control-sm" required maxlength="150">
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="editTahunDokumen" class="form-label small fw-semibold">Tahun Dokumen</label>
+                        <input id="editTahunDokumen" type="number" name="tahun_dokumen" value="{{ old('tahun_dokumen', $item->tahun_dokumen) }}" class="form-control form-control-sm" min="1900" max="2100">
+                    </div>
+                    <div class="col-12">
+                        <label for="editNamaDokumen" class="form-label small fw-semibold">Nama / Perihal Dokumen</label>
+                        <input id="editNamaDokumen" type="text" name="nama_dokumen" value="{{ old('nama_dokumen', $item->nama_dokumen) }}" class="form-control form-control-sm" required maxlength="255">
+                    </div>
+                    @foreach(($schemaFields ?? []) as $field)
+                        @php
+                            $fName = $field['name'] ?? '';
+                            $fLabel = $field['label'] ?? $fName;
+                            $fType = $field['type'] ?? 'text';
+                            $fReq = !empty($field['required']);
+                            $fVal = old("metadata.{$fName}", $item->metadata[$fName] ?? '');
+                            $fEditId = 'edit-meta-'.preg_replace('/[^a-zA-Z0-9_-]/', '-', $fName);
+                        @endphp
+                        @if($fName !== '')
+                            <div class="col-12 col-md-6">
+                                <label for="{{ $fEditId }}" class="form-label small fw-semibold">{{ $fLabel }} @if($fReq)<span class="text-danger">*</span>@endif</label>
+                                @if($fType === 'textarea')
+                                    <textarea id="{{ $fEditId }}" name="metadata[{{ $fName }}]" rows="2" class="form-control form-control-sm" @required($fReq)>{{ $fVal }}</textarea>
+                                @elseif($fType === 'select')
+                                    <select id="{{ $fEditId }}" name="metadata[{{ $fName }}]" class="form-select form-select-sm" @required($fReq)>
+                                        <option value="">-- Pilih --</option>
+                                        @foreach(($field['options'] ?? []) as $opt)
+                                            <option value="{{ $opt }}" @selected((string) $fVal === (string) $opt)>{{ $opt }}</option>
+                                        @endforeach
+                                    </select>
+                                @else
+                                    <input id="{{ $fEditId }}"
+                                           type="{{ in_array($fType, ['number', 'date'], true) ? $fType : 'text' }}"
+                                           name="metadata[{{ $fName }}]"
+                                           value="{{ $fVal }}"
+                                           class="form-control form-control-sm"
+                                           @required($fReq)>
+                                @endif
+                            </div>
+                        @endif
+                    @endforeach
+                    <div class="col-12 mt-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <button type="submit" class="btn btn-primary btn-sm">Simpan Perubahan</button>
+                        <span class="small text-secondary">Jika muncul galat konflik versi (diubah di tab lain), muat ulang halaman lalu simpan ulang.</span>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="card border-0 shadow-sm rounded-4 p-3 arsip-detail-upload" data-detail-section="upload">
+            <h6 class="fw-bold text-navy small mb-2">Unggah Versi Berkas Baru</h6>
+            <form method="POST" action="{{ route('elabel.dynamic.items.versions.store', $item) }}" enctype="multipart/form-data">
+                @csrf
+                <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                <input type="hidden" name="kind" value="primary">
+                <input type="hidden" name="logical_key" value="main">
+                <div class="mb-2">
+                    <label for="uploadNewVersionFile" class="form-label small fw-semibold">Pilih Berkas Baru (PDF / JPG / PNG)</label>
+                    <input id="uploadNewVersionFile" type="file" name="file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png" required>
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary">Unggah Versi Baru</button>
+            </form>
+        </div>
+        @endcan
+
+        @can('manageGrants', $item)
+        @php
+            $showAbilityLabels = [
+                'view_metadata' => 'Lihat Metadata',
+                'read_file' => 'Baca Berkas',
+                'download' => 'Unduh Berkas',
+                'edit' => 'Sunting',
+                'loan' => 'Layanan / Pinjam',
+            ];
+            $showGrantsMap = [];
+            foreach (($activeGrantsByUser ?? []) as $uid => $abList) {
+                $showGrantsMap[(string) $uid] = array_values((array) $abList);
+            }
+        @endphp
+        <div class="card border-0 shadow-sm rounded-4 p-3 arsip-detail-grants" data-detail-section="grants">
+            <h6 class="fw-bold text-navy mb-2">Hak Akses Per Objek (Dokumen Sensitif)</h6>
+            <p class="small text-secondary mb-3">Atur kemampuan spesifik (lihat metadata, baca, unduh, sunting, pinjam) per petugas pada unit ini.</p>
+            <form id="showDetailGrantForm" method="POST" action="{{ route('elabel.dynamic.items.grants.sync', $item) }}" class="js-grant-form" data-register-no="{{ $item->register_no }}">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                <input type="hidden" name="grant_snapshot_token" value="{{ $grantSnapshotToken ?? '' }}">
+                <input type="hidden" id="showGrantKnownActivePresent" name="known_active_present" value="1" disabled>
+                <input type="hidden" id="showGrantRevocationConfirmed" name="revocation_confirmed" value="1" disabled>
+                <div id="showGrantKnownActiveContainer"></div>
+                <div class="mb-2">
+                    <label for="grantUserSelect" class="form-label small fw-semibold">Petugas Penerima Izin</label>
+                    <select id="grantUserSelect" name="user_id" class="form-select form-select-sm js-grant-user-select" required>
+                        <option value="">-- Pilih Petugas Unit --</option>
+                        @foreach(($unitMembers ?? []) as $member)
+                            <option value="{{ $member->id }}" data-user-name="{{ $member->name }}">
+                                {{ $member->name }} ({{ $member->email }})
+                                @if(!empty($activeGrantsByUser[$member->id]))
+                                    [{{ implode(', ', $activeGrantsByUser[$member->id]) }}]
+                                @endif
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div id="showGrantCurrentBox" class="border rounded-3 p-2 mb-2 small bg-body-tertiary d-none">
+                    <div class="text-secondary fw-semibold mb-1" style="font-size: 0.75rem;">Hak Akses Saat Ini</div>
+                    <div id="showGrantCurrentText" class="text-body">-</div>
+                    <div id="showGrantExpiryNote" class="text-warning-emphasis mt-1 d-none" style="font-size: 0.75rem;"></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold d-block">Kemampuan (Abilities)</label>
+                    @foreach(\App\Models\Elabel\Dynamic\ArchiveItemGrant::ABILITIES as $ability)
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input js-show-grant-ability-cb" type="checkbox" name="abilities[]" value="{{ $ability }}" id="grant-{{ $ability }}">
+                            <label class="form-check-label small" for="grant-{{ $ability }}">{{ $showAbilityLabels[$ability] ?? $ability }}</label>
+                        </div>
+                    @endforeach
+                </div>
+                <div id="showGrantDiffBox" class="rounded-3 p-2 mb-3 small border d-none">
+                    <div class="fw-bold mb-1" style="font-size: 0.75rem;">Ringkasan Perubahan</div>
+                    <div id="showGrantDiffContent"></div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" id="showGrantSaveBtn" class="btn btn-sm btn-outline-primary">Simpan Hak Akses</button>
+                    <button type="submit" name="revoke_all" value="1" class="btn btn-sm btn-outline-danger js-revoke-all-btn">
+                        <i class="bi bi-shield-x me-1" aria-hidden="true"></i>Cabut Semua Izin
+                    </button>
+                </div>
+            </form>
+        </div>
+        @endcan
+
+        @can('edit', $item)
+        @if(! $isExited)
+        <details id="form-exit-arsip" class="card border-0 shadow-sm rounded-4 p-3 arsip-danger-details arsip-detail-exit" data-detail-section="exit" @if($isExitFormError) open @endif>
+            <summary class="d-flex justify-content-between align-items-center gap-2">
+                <span class="fw-bold text-danger small">
+                    <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>Keluarkan dari katalog aktif (formulir langsung)
+                </span>
+                <span class="small text-secondary">Buka / Tutup</span>
+            </summary>
+            <div class="pt-3 mt-2 border-top">
+                <div class="bg-body-tertiary border rounded-3 p-2 mb-3 small">
+                    <div><strong>Nomor Register:</strong> <span class="font-monospace fw-bold text-navy">{{ $item->register_no ?: '-' }}</span></div>
+                    <div class="mt-1">
+                        @if($isElectronic)
+                            Status dokumen berubah menjadi <strong>Keluar</strong> tanpa pelepasan slot box fisik.
+                        @else
+                            Slot box fisik <span class="font-monospace fw-semibold">{{ $item->box?->nomor_box ?? '-' }}</span> akan dilepas agar tersedia kembali.
+                        @endif
+                        Riwayat dan file digital tetap tersimpan serta dapat dipulihkan dari menu <strong>Arsip Keluar</strong>.
+                    </div>
+                </div>
+
+                @if(! empty($hasActivePhysicalLoan))
+                    <div class="alert alert-danger border-0 bg-danger-subtle text-danger-emphasis small py-2 mb-3">
+                        <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Dokumen sedang dipinjam secara fisik dan tidak dapat dikeluarkan sampai pengembalian diselesaikan.
+                    </div>
+                @endif
+
+                <form method="POST" action="{{ route('elabel.dynamic.items.exit', $item) }}">
+                    @csrf
+                    <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                    <input type="hidden" name="modal_source" value="show_exit">
+                    <div class="mb-2">
+                        <label for="exitReasonInput" class="form-label small fw-semibold">Alasan Pengeluaran <span class="text-danger">*</span></label>
+                        <textarea id="exitReasonInput"
+                                  name="reason"
+                                  rows="2"
+                                  class="form-control form-control-sm @error('reason') is-invalid @enderror"
+                                  required
+                                  maxlength="1000"
+                                  @disabled(! empty($hasActivePhysicalLoan))
+                                  placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara">{{ $isExitFormError ? old('reason') : '' }}</textarea>
+                        @error('reason')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <button type="submit" class="btn btn-outline-danger btn-sm" @disabled(! empty($hasActivePhysicalLoan))>
+                            <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan dari katalog aktif
+                        </button>
+                        <a href="{{ url()->current() }}" class="btn btn-light btn-sm">Batal</a>
+                    </div>
+                </form>
+            </div>
+        </details>
+        @endif
+        @endcan
     </div>
 </div>
 

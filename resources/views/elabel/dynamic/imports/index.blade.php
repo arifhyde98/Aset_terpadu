@@ -1,22 +1,29 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+@php
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
+@endphp
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
-            <h4 class="fw-bold mb-1">
-                <i class="bi bi-file-earmark-arrow-up me-2 text-primary"></i>Import Massal Metadata Arsip
+            <h4 class="fw-bold mb-0 fs-5 fs-md-4">
+                <i class="bi bi-file-earmark-arrow-up me-2 text-primary" aria-hidden="true"></i>Import Massal Metadata Arsip
             </h4>
-            <p class="text-body-secondary small mb-0">
-                Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
-            </p>
+            @unless($unitHeaderShown)
+                <p class="text-body-secondary small mb-0 mt-1">
+                    Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong>
+                </p>
+            @endunless
         </div>
         <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalImportGuide">
-                <i class="bi bi-question-circle me-1"></i>Panduan Penggunaan
+                <i class="bi bi-question-circle me-1" aria-hidden="true"></i>Panduan Penggunaan
             </button>
             <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-folder2-open me-1"></i>Katalog Dokumen
+                <i class="bi bi-folder2-open me-1" aria-hidden="true"></i>Katalog Dokumen
             </a>
         </div>
     </div>

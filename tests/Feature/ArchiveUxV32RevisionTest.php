@@ -63,8 +63,8 @@ class ArchiveUxV32RevisionTest extends TestCase
         ]);
 
         $headers = ['X-Archive-Unit-Id' => (string) $unit->id];
-        $overdueSubtitle = 'Daftar pinjaman fisik aktif yang melewati tanggal jatuh tempo hari ini (WITA) dan belum dikembalikan.';
-        $overdueBanner = 'Hanya menampilkan pinjaman fisik aktif yang melewati jatuh tempo (WITA).';
+        $overdueSubtitle = 'Pinjaman fisik aktif yang melewati jatuh tempo hari ini (WITA).';
+        $overdueBadge = 'Terlambat (WITA)';
 
         // 1. Nilai falsy: '', '0', 'false', 'off', 'no' harus setara filter mati (total = 1 scan)
         foreach (['', '0', 'false', 'off', 'no'] as $rawFalsy) {
@@ -80,16 +80,16 @@ class ArchiveUxV32RevisionTest extends TestCase
                 ->withHeaders($headers)
                 ->get(route('elabel.dynamic.services.index', $query))
                 ->assertOk()
-                ->assertSee('Permintaan Dokumen')
+                ->assertSee('Layanan &amp; Peminjaman', false)
                 ->assertSee('Permintaan scan tidak terlambat V32')
                 ->assertDontSee('Pinjaman Fisik Terlambat (WITA)')
                 ->assertDontSee($overdueSubtitle)
-                ->assertDontSee($overdueBanner);
+                ->assertDontSee($overdueBadge);
 
             $tabs = app(ArchiveLocalNavigation::class)->forSection('services', request(), $unit->id)['tabs'];
             $active = array_values(array_filter($tabs, static fn (array $t): bool => $t['active']));
             $this->assertCount(1, $active);
-            $this->assertSame('Semua Permintaan', $active[0]['label'], "Tab mismatch for overdue={$rawFalsy}");
+            $this->assertSame('Permintaan', $active[0]['label'], "Tab mismatch for overdue={$rawFalsy}");
         }
 
         // 2. Nilai truthy: '1', 'true', 'yes', 'on' harus setara filter aktif (total = 0 terlambat)
@@ -108,13 +108,13 @@ class ArchiveUxV32RevisionTest extends TestCase
                 ->assertOk()
                 ->assertSee('Pinjaman Fisik Terlambat (WITA)')
                 ->assertSee($overdueSubtitle)
-                ->assertSee($overdueBanner)
+                ->assertSee($overdueBadge)
                 ->assertDontSee('Permintaan scan tidak terlambat V32');
 
             $tabs = app(ArchiveLocalNavigation::class)->forSection('services', request(), $unit->id)['tabs'];
             $active = array_values(array_filter($tabs, static fn (array $t): bool => $t['active']));
             $this->assertCount(1, $active);
-            $this->assertSame('Sedang Dipinjam', $active[0]['label'], "Tab mismatch for overdue={$rawTruthy}");
+            $this->assertSame('Permintaan', $active[0]['label'], "Tab mismatch for overdue={$rawTruthy}");
         }
 
         // 3. Kombinasi dengan status=returned, jenis_layanan=scan_digital, rentang tanggal, dan alamat lama
@@ -123,14 +123,14 @@ class ArchiveUxV32RevisionTest extends TestCase
                 'query' => ['status' => 'returned', 'overdue' => 'false'],
                 'expectedTotal' => 0,
                 'title' => 'Arsip Dikembalikan',
-                'activeTab' => 'Dikembalikan',
+                'activeTab' => 'Permintaan',
                 'expectOverdueBanner' => false,
             ],
             [
                 'query' => ['jenis_layanan' => 'scan_digital', 'overdue' => 'off'],
                 'expectedTotal' => 1,
                 'title' => 'Permintaan Scan Digital',
-                'activeTab' => 'Semua Permintaan',
+                'activeTab' => 'Permintaan',
                 'expectOverdueBanner' => false,
             ],
             [
@@ -142,7 +142,7 @@ class ArchiveUxV32RevisionTest extends TestCase
                 ],
                 'expectedTotal' => 1,
                 'title' => 'Permintaan Scan Digital',
-                'activeTab' => 'Semua Permintaan',
+                'activeTab' => 'Permintaan',
                 'expectOverdueBanner' => false,
             ],
             [
@@ -150,7 +150,7 @@ class ArchiveUxV32RevisionTest extends TestCase
                 'query' => ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved', 'overdue' => '1'],
                 'expectedTotal' => 0,
                 'title' => 'Pinjaman Fisik Terlambat (WITA)',
-                'activeTab' => 'Sedang Dipinjam',
+                'activeTab' => 'Permintaan',
                 'expectOverdueBanner' => true,
             ],
         ];
@@ -169,9 +169,9 @@ class ArchiveUxV32RevisionTest extends TestCase
                 ->assertSee($case['title']);
 
             if ($case['expectOverdueBanner']) {
-                $res->assertSee($overdueBanner);
+                $res->assertSee($overdueBadge);
             } else {
-                $res->assertDontSee($overdueBanner);
+                $res->assertDontSee($overdueBadge);
                 $res->assertDontSee('Pinjaman Fisik Terlambat (WITA)');
             }
 

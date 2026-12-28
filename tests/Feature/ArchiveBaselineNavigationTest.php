@@ -84,7 +84,8 @@ class ArchiveBaselineNavigationTest extends TestCase
         $superGroups = $navigation->groups($makeRequest($superadmin), []);
         $this->assertSame(['catalog', 'storage', 'services', 'reports', 'settings'], array_keys($superGroups));
         $superSettingsLabels = array_column($superGroups['settings']['links'], 'label');
-        $this->assertContains('Unit & Izin Sensitif', $superSettingsLabels);
+        $this->assertContains('Unit Pengelola Arsip', $superSettingsLabels);
+        $this->assertContains('Izin Dokumen Sensitif', $superSettingsLabels);
 
         $adminGroups = $navigation->groups($makeRequest($admin), []);
         $this->assertSame(['catalog', 'storage', 'services', 'reports', 'settings'], array_keys($adminGroups));

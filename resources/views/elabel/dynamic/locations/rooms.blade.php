@@ -3,12 +3,17 @@
 @section('content')
 @php
     $shouldAutoOpenRoomModal = $errors->any() || session('location_modal_reopen') === 'rooms';
+    $unitHeaderShown = request()->routeIs('elabel.dynamic.*')
+        && ! request()->routeIs('elabel.dynamic.dashboard')
+        && auth()->check();
 @endphp
-<div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="container-fluid py-2 py-md-3 arsip-bidang-scope">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
         <div>
-            <h4 class="fw-bold text-navy mb-1"><i class="bi bi-door-open-fill me-2 text-primary" aria-hidden="true"></i>Manajemen Ruangan</h4>
-            <p class="text-secondary small mb-0">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            <h4 class="fw-bold text-navy mb-0 fs-5 fs-md-4"><i class="bi bi-door-open-fill me-2 text-primary" aria-hidden="true"></i>Manajemen Ruangan</h4>
+            @unless($unitHeaderShown)
+                <p class="text-secondary small mb-0 mt-1">Unit Aktif: <strong>{{ $unit->kode }} — {{ $unit->nama }}</strong></p>
+            @endunless
         </div>
         <button type="button"
                 id="btnOpenCreateRoomModal"
@@ -41,7 +46,7 @@
     </details>
 
     <div class="card border-0 shadow-sm rounded-4">
-        <div class="table-responsive">
+        <div class="table-responsive d-none d-lg-block">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -54,8 +59,8 @@
                 <tbody>
                     @forelse($rooms as $room)
                         <tr>
-                            <td class="ps-3 font-monospace fw-semibold">{{ $room->kode }}</td>
-                            <td>{{ $room->nama }}</td>
+                            <td class="ps-3 font-monospace fw-semibold arsip-break-anywhere">{{ $room->kode }}</td>
+                            <td class="arsip-break-anywhere">{{ $room->nama }}</td>
                             <td>{{ $room->racks_count }}</td>
                             <td>
                                 <span class="badge {{ $room->active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }}">
@@ -68,6 +73,22 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+        <div class="d-lg-none p-3 d-flex flex-column gap-2" data-mobile-list="rooms">
+            @forelse($rooms as $room)
+                <div class="arsip-card-item small">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $room->kode }}</span>
+                        <span class="badge {{ $room->active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }} flex-shrink-0">
+                            {{ $room->active ? 'Aktif' : 'Nonaktif' }}
+                        </span>
+                    </div>
+                    <div class="fw-semibold text-navy arsip-break-anywhere mb-1">{{ $room->nama }}</div>
+                    <div class="text-secondary">Jumlah rak: <strong>{{ $room->racks_count }}</strong></div>
+                </div>
+            @empty
+                <div class="text-center text-secondary py-3">Belum ada ruangan. Klik <strong>Tambah Ruangan</strong> untuk menambahkan.</div>
+            @endforelse
         </div>
     </div>
 </div>
