@@ -24,6 +24,40 @@
 
     @include('elabel.dynamic.partials.local-nav', ['section' => 'storage'])
 
+    <details class="card border-0 shadow-sm rounded-4 p-3 mb-3 arsip-help-details">
+        <summary class="small fw-semibold text-secondary">
+            <span><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Prasyarat &amp; penggunaan map</span>
+        </summary>
+        <ul class="small text-secondary mb-0 ps-3 mt-2">
+            <li><strong>Prasyarat:</strong> buat minimal satu <em>Box Arsip</em> aktif terlebih dahulu sebelum menambahkan map (contoh: kode <code>MAP-01</code>, nama <em>Map Surat Tugas Triwulan I</em>).</li>
+            <li><strong>Setelah disimpan:</strong> map dapat dipilih secara opsional saat menambah arsip baru atau mencatat pemindahan fisik ke box tujuan.</li>
+        </ul>
+    </details>
+
+    @if($folders->isNotEmpty())
+        <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-body" data-folder-quick-filter="1">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-6">
+                    <label for="folderListSearchInput" class="form-label small fw-semibold mb-1">Cari Cepat Map di Daftar Ini</label>
+                    <input id="folderListSearchInput" type="search" class="form-control form-control-sm" placeholder="Ketik kode map, nama map, atau nomor box...">
+                </div>
+                <div class="col-8 col-md-4">
+                    <label for="folderListBoxFilter" class="form-label small fw-semibold mb-1">Filter Box</label>
+                    <select id="folderListBoxFilter" class="form-select form-select-sm">
+                        <option value="">Semua Box</option>
+                        @foreach($boxes as $box)
+                            <option value="{{ $box->id }}">{{ $box->nomor_box }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-4 col-md-2 d-flex align-items-center justify-content-end gap-2">
+                    <span id="folderListFilterCount" class="small text-secondary text-nowrap">{{ $folders->count() }} map</span>
+                    <button type="button" id="folderListFilterReset" class="btn btn-outline-secondary btn-sm d-none">Reset</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <details class="card border-0 shadow-sm rounded-4 p-3 mb-3 js-location-fallback-container">
         <summary class="fw-semibold small text-navy">Formulir Tambah Map (tanpa skrip modal)</summary>
         <form method="POST" action="{{ route('elabel.dynamic.folders.store') }}" class="row g-2 mt-2 align-items-end">
@@ -53,7 +87,7 @@
     </details>
 
     <div class="card border-0 shadow-sm rounded-4">
-        <div class="table-responsive">
+        <div class="table-responsive d-none d-lg-block">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
@@ -65,7 +99,9 @@
                 </thead>
                 <tbody>
                     @forelse($folders as $folder)
-                        <tr>
+                        <tr data-folder-filter-item="1"
+                            data-folder-box-id="{{ $folder->archive_box_id }}"
+                            data-folder-search="{{ strtolower(trim(($folder->box?->nomor_box ?? '').' '.$folder->kode.' '.$folder->nama)) }}">
                             <td class="ps-3 font-monospace">{{ $folder->box?->nomor_box }}</td>
                             <td class="font-monospace fw-semibold">{{ $folder->kode }}</td>
                             <td>{{ $folder->nama }}</td>
@@ -80,6 +116,25 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+        <div class="d-lg-none p-2 d-flex flex-column gap-2">
+            @forelse($folders as $folder)
+                <div class="arsip-card-item small"
+                     data-folder-filter-item="1"
+                     data-folder-box-id="{{ $folder->archive_box_id }}"
+                     data-folder-search="{{ strtolower(trim(($folder->box?->nomor_box ?? '').' '.$folder->kode.' '.$folder->nama)) }}">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <span class="font-monospace fw-bold text-navy">{{ $folder->kode }}</span>
+                        <span class="badge {{ $folder->active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }}">
+                            {{ $folder->active ? 'Aktif' : 'Nonaktif' }}
+                        </span>
+                    </div>
+                    <div class="fw-semibold text-navy arsip-break-anywhere mb-1">{{ $folder->nama }}</div>
+                    <div class="text-secondary font-monospace">Box: {{ $folder->box?->nomor_box ?? '-' }}</div>
+                </div>
+            @empty
+                <div class="text-center text-secondary py-3">Belum ada map. Klik <strong>Tambah Map</strong> untuk menambahkan.</div>
+            @endforelse
         </div>
     </div>
 </div>
@@ -171,4 +226,45 @@
         'nama' => '',
     ],
 ])
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const searchIn = document.getElementById('folderListSearchInput');
+    const boxSel = document.getElementById('folderListBoxFilter');
+    const countEl = document.getElementById('folderListFilterCount');
+    const resetBtn = document.getElementById('folderListFilterReset');
+    if (!searchIn || !boxSel) return;
+
+    const applyFolderFilter = function () {
+        const q = (searchIn.value || '').trim().toLowerCase();
+        const boxId = boxSel.value || '';
+        const items = document.querySelectorAll('[data-folder-filter-item="1"]');
+        let visibleDesktop = 0;
+        let visibleAny = 0;
+        items.forEach(function (el) {
+            const hay = el.getAttribute('data-folder-search') || '';
+            const bid = el.getAttribute('data-folder-box-id') || '';
+            const match = (q === '' || hay.indexOf(q) !== -1) && (boxId === '' || bid === boxId);
+            el.classList.toggle('d-none', !match);
+            if (match) {
+                visibleAny++;
+                if (el.tagName === 'TR') visibleDesktop++;
+            }
+        });
+        const displayCount = visibleDesktop > 0 || items.length === 0 ? visibleDesktop : Math.ceil(visibleAny / 2);
+        if (countEl) countEl.textContent = displayCount + ' map';
+        if (resetBtn) resetBtn.classList.toggle('d-none', q === '' && boxId === '');
+    };
+
+    searchIn.addEventListener('input', applyFolderFilter);
+    boxSel.addEventListener('change', applyFolderFilter);
+    if (resetBtn) {
+        resetBtn.addEventListener('click', function () {
+            searchIn.value = '';
+            boxSel.value = '';
+            applyFolderFilter();
+            searchIn.focus();
+        });
+    }
+});
+</script>
 @endsection

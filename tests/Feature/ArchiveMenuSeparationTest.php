@@ -118,18 +118,19 @@ class ArchiveMenuSeparationTest extends TestCase
         $offHtml = $this->actingAs($superadmin)->get(route('elabel.dashboard'))->assertOk()->getContent();
         $this->assertStringNotContainsString(route('elabel.dynamic.dashboard'), $offHtml);
 
-        // 2. Saat fitur arsip bidang ON, Superadmin & Admin tetap melihat dashboard eLABEL lama di /elabel/dashboard
-        //    sekaligus memiliki menu baru Dashboard Arsip Bidang di /elabel/dynamic/dashboard
+        // 2. Saat fitur arsip bidang ON, Superadmin & Admin tetap melihat dashboard eLABEL lama di /elabel/dashboard (Arsip Khusus)
+        //    sekaligus memiliki menu Beranda Arsip Bidang di /elabel/dynamic/dashboard
         config()->set('archives.enabled', true);
 
         foreach ([$superadmin, $admin] as $actor) {
             $legacyHtml = $this->actingAs($actor)->get(route('elabel.dashboard'))->assertOk()->getContent();
             $this->assertStringContainsString('Katalog BPKB', $legacyHtml);
-            $this->assertStringContainsString('Dashboard Arsip Bidang', $legacyHtml);
+            $this->assertStringContainsString('Arsip Khusus', $legacyHtml);
+            $this->assertStringContainsString('Beranda Arsip Bidang', $legacyHtml);
             $this->assertStringContainsString(route('elabel.dynamic.dashboard'), $legacyHtml);
 
             $dynamicDashHtml = $this->actingAs($actor)->get(route('elabel.dynamic.dashboard'))->assertOk()->getContent();
-            $this->assertStringContainsString('Dashboard Arsip Bidang', $dynamicDashHtml);
+            $this->assertStringContainsString('Beranda Arsip Bidang', $dynamicDashHtml);
             $this->assertStringContainsString('id="moduleDashboardGroup" class="collapse show"', $dynamicDashHtml);
             $this->assertDoesNotMatchRegularExpression('/id="moduleElabel"\s+class="collapse\s+show"/', $dynamicDashHtml);
         }
@@ -137,7 +138,7 @@ class ArchiveMenuSeparationTest extends TestCase
         // 3. Admin Arsip juga dapat mengakses /elabel/dynamic/dashboard secara langsung tanpa 403
         $this->actingAs($adminArsip)->get(route('elabel.dynamic.dashboard'))
             ->assertOk()
-            ->assertSee('Dashboard Manajemen Arsip')
-            ->assertSee('Arsip Bidang');
+            ->assertSee('Beranda Arsip Bidang')
+            ->assertDontSee('Arsip Khusus');
     }
 }

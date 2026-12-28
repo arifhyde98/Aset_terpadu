@@ -1,0 +1,8 @@
+# Bukti pengujian dan salinan kode lokal. Lembar observasi Markdown tetap dilacak.
+*.after-*
+*.before
+*.before-*
+*.png
+*.log
+*.diff
+*.txt

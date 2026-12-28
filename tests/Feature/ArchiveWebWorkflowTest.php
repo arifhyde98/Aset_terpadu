@@ -56,11 +56,13 @@ class ArchiveWebWorkflowTest extends TestCase
             ->get(route('elabel.dashboard'))
             ->assertOk()
             ->assertSee('MANAJEMEN ARSIP')
+            ->assertSee('Cari &amp; Tambah Arsip', false)
             ->assertSee('Katalog Arsip')
-            ->assertSee('Registrasi &amp; Impor', false)
+            ->assertSee('Tambah Arsip')
             ->assertSee('Lokasi &amp; Box', false)
             ->assertSee('Layanan &amp; Peminjaman', false)
             ->assertSee('Layanan Arsip')
+            ->assertSee('Pengaturan Penyimpanan')
             ->assertDontSee('Katalog BPKB')
             ->assertDontSee('Katalog Sertifikat')
             ->assertDontSee('Surat Penyerahan')
@@ -192,12 +194,15 @@ class ArchiveWebWorkflowTest extends TestCase
 
         $item = ArchiveItem::where('unit_id', $unit->id)->where('nomor_dokumen', 'ST-WEB-001')->firstOrFail();
 
-        // 5. Buka halaman detail -> pastikan form edit metadata, upload versi, dan keluarkan arsip tampil
+        // 5. Buka halaman detail -> pastikan form ubah informasi, upload versi, dan pintu tindakan lain (keluarkan) tampil
         $this->actingAs($petugas)->get(route('elabel.dynamic.catalog.show', $item))
             ->assertOk()
-            ->assertSee('Sunting Metadata Dokumen')
+            ->assertSee('Informasi Dokumen')
+            ->assertSee('Ubah Informasi')
+            ->assertSee('Riwayat File')
             ->assertSee('Unggah Versi Berkas Baru')
-            ->assertSee('Keluarkan Arsip dari Katalog Aktif');
+            ->assertSee('Tindakan lain')
+            ->assertSee('Keluarkan dari katalog aktif');
 
         // Edit metadata & unggah versi v2 via form web
         $this->actingAs($petugas)->patch(route('elabel.dynamic.catalog.update', $item), [

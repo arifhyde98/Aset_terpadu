@@ -156,6 +156,7 @@ class ArchiveUxV3P3FiveGroupNavigationTest extends TestCase
         $labels = array_column(array_merge(...array_values(array_column($groups, 'links'))), 'label');
         $this->assertNotContains('Berkas Kegiatan', $labels);
         $this->assertNotContains('Templat Berkas Kegiatan', $labels);
+        $this->assertNotContains('Cek Fisik Arsip', $labels);
         $this->assertNotContains('Stock Opname', $labels);
         $this->assertNotContains('Laporan Arsip', $labels);
         $this->assertNotContains('Retensi (JRA)', $labels);

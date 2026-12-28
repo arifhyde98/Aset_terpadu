@@ -239,7 +239,7 @@ class ArchiveLocalNavigation
 
         if ($this->features->isInventoryUnitEnabled($unitId) && $this->schema->isInventoryReady() && $request->routeIs('elabel.dynamic.unit-boxes.*')) {
             $tabs[] = $this->tab(
-                'Stock Opname',
+                'Cek Fisik Arsip',
                 'bi-clipboard2-check',
                 route('elabel.dynamic.inventories.index'),
                 false
@@ -412,7 +412,7 @@ class ArchiveLocalNavigation
                 $request->routeIs('elabel.dynamic.forms.*')
             ),
             $this->tab(
-                'Konfigurasi Penyimpanan',
+                'Pengaturan Penyimpanan',
                 'bi-hdd-stack',
                 route('elabel.dynamic.storage-settings.index'),
                 $request->routeIs('elabel.dynamic.storage-settings.*')

@@ -29,8 +29,13 @@
         @endif
         
         @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
+        @php
+            $mobileArchiveBarAria = auth()->user()->role === \App\Enums\UserRole::ADMIN_ARSIP
+                ? 'Beranda Arsip Bidang'
+                : 'Arsip Khusus (BPKB, Sertifikat Tanah, Surat Penyerahan)';
+        @endphp
         <!-- 4. eLABEL (Digital Dokumen & Box) -->
-        <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="bottom-nav-item nav-item-elabel {{ $isElabelActive ? 'active' : '' }}">
+        <a href="{{ route('elabel.dashboard') }}" aria-label="{{ $mobileArchiveBarAria }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="bottom-nav-item nav-item-elabel {{ $isElabelActive ? 'active' : '' }}">
             <i class="bi bi-archive{{ $isElabelActive ? '-fill' : '' }}"></i>
             <span>Arsip</span>
         </a>
@@ -125,28 +130,40 @@
                     </a>
                 </div>
                 @endif
-                @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
+                @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin'], true))
                 <div class="col-6">
-                    <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dashboard') ? 'active-elabel' : '' }}">
+                    <a href="{{ route('elabel.dashboard') }}" aria-label="Arsip Khusus (BPKB, Sertifikat Tanah, Surat Penyerahan)" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dashboard') ? 'active-elabel' : '' }}">
                         <div class="dash-icon-box bg-success bg-opacity-10 text-success rounded-2 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
                             <i class="bi bi-box-seam-fill"></i>
                         </div>
                         <div class="lh-1 text-truncate">
-                            <span class="d-block fw-bold small text-dark">Dashboard Arsip</span>
-                            <small class="text-secondary" style="font-size: 0.65rem;">Dokumen & Box</small>
+                            <span class="d-block fw-bold small text-dark">Arsip Khusus</span>
+                            <small class="text-secondary" style="font-size: 0.65rem;">Dokumen aset</small>
                         </div>
                     </a>
                 </div>
-                @endif
-                @if($isDynamicArchiveFeatureEnabled && auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin'], true))
+                @if($isDynamicArchiveFeatureEnabled)
                 <div class="col-6">
-                    <a href="{{ route('elabel.dynamic.dashboard') }}" @if(request()->routeIs('elabel.dynamic.dashboard')) aria-current="page" @endif class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dynamic.dashboard') ? 'active-elabel' : '' }}">
+                    <a href="{{ route('elabel.dynamic.dashboard') }}" aria-label="Beranda Arsip Bidang" @if(request()->routeIs('elabel.dynamic.dashboard')) aria-current="page" @endif class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dynamic.dashboard') ? 'active-elabel' : '' }}">
                         <div class="dash-icon-box bg-info bg-opacity-10 text-info rounded-2 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
                             <i class="bi bi-archive-fill"></i>
                         </div>
                         <div class="lh-1 text-truncate">
                             <span class="d-block fw-bold small text-dark">Arsip Bidang</span>
-                            <small class="text-secondary" style="font-size: 0.65rem;">Dashboard Unit</small>
+                            <small class="text-secondary" style="font-size: 0.65rem;">Beranda Unit</small>
+                        </div>
+                    </a>
+                </div>
+                @endif
+                @elseif(auth()->check() && auth()->user()->role === \App\Enums\UserRole::ADMIN_ARSIP)
+                <div class="col-6">
+                    <a href="{{ route('elabel.dashboard') }}" aria-label="Beranda Arsip Bidang" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif class="mobile-dash-btn p-2 rounded-3 text-decoration-none d-flex align-items-center gap-2 border {{ request()->routeIs('elabel.dashboard') ? 'active-elabel' : '' }}">
+                        <div class="dash-icon-box bg-info bg-opacity-10 text-info rounded-2 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                            <i class="bi bi-archive-fill"></i>
+                        </div>
+                        <div class="lh-1 text-truncate">
+                            <span class="d-block fw-bold small text-dark">Arsip Bidang</span>
+                            <small class="text-secondary" style="font-size: 0.65rem;">Beranda Unit</small>
                         </div>
                     </a>
                 </div>

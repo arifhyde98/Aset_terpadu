@@ -60,19 +60,26 @@
                         </a>
                     </li>
                     @endif
-                    @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin', 'admin_arsip'], true))
+                    @if(auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin'], true))
                     <li class="{{ Request::is('elabel/dashboard*') ? 'active' : '' }}">
-                        <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Arsip">
+                        <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Arsip Khusus (BPKB, Sertifikat Tanah, Surat Penyerahan)">
                             <i class="bi bi-box-seam-fill text-success"></i>
-                            <span>Dashboard Arsip</span>
+                            <span>Arsip Khusus</span>
+                        </a>
+                    </li>
+                    @if($isDynamicArchiveFeatureEnabled)
+                    <li class="{{ Request::is('elabel/dynamic/dashboard*') ? 'active' : '' }}">
+                        <a href="{{ route('elabel.dynamic.dashboard') }}" @if(request()->routeIs('elabel.dynamic.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Beranda Arsip Bidang">
+                            <i class="bi bi-archive-fill text-info"></i>
+                            <span>Beranda Arsip Bidang</span>
                         </a>
                     </li>
                     @endif
-                    @if($isDynamicArchiveFeatureEnabled && auth()->check() && in_array(auth()->user()->role?->value, ['superadmin', 'admin'], true))
-                    <li class="{{ Request::is('elabel/dynamic/dashboard*') ? 'active' : '' }}">
-                        <a href="{{ route('elabel.dynamic.dashboard') }}" @if(request()->routeIs('elabel.dynamic.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Dashboard Arsip Bidang">
+                    @elseif(auth()->check() && auth()->user()->role === \App\Enums\UserRole::ADMIN_ARSIP)
+                    <li class="{{ Request::is('elabel/dashboard*') ? 'active' : '' }}">
+                        <a href="{{ route('elabel.dashboard') }}" @if(request()->routeIs('elabel.dashboard')) aria-current="page" @endif data-bs-toggle="tooltip" data-bs-placement="right" title="Beranda Arsip Bidang">
                             <i class="bi bi-archive-fill text-info"></i>
-                            <span>Dashboard Arsip Bidang</span>
+                            <span>Beranda Arsip Bidang</span>
                         </a>
                     </li>
                     @endif

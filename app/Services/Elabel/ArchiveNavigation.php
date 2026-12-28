@@ -123,7 +123,7 @@ class ArchiveNavigation
                 $request->routeIs('elabel.dynamic.catalog.*', 'elabel.dynamic.categories.*', 'elabel.dynamic.exits.*')
             ),
             $this->link(
-                'Registrasi & Impor',
+                'Tambah Arsip',
                 'bi-file-earmark-plus',
                 'dynamic.register.create',
                 $request->routeIs('elabel.dynamic.register.*', 'elabel.dynamic.imports.*', 'elabel.dynamic.uploads.*', 'elabel.dynamic.batches.*')
@@ -148,7 +148,7 @@ class ArchiveNavigation
             }
         }
 
-        return $this->group('Katalog & Registrasi', 'bi-folder2-open', $links);
+        return $this->group('Cari & Tambah Arsip', 'bi-folder2-open', $links);
     }
 
     /**
@@ -184,7 +184,7 @@ class ArchiveNavigation
 
         if ($this->features->isInventoryUnitEnabled($unitId) && app(ArchiveSchemaReadiness::class)->isInventoryReady()) {
             $links[] = $this->link(
-                'Stock Opname',
+                'Cek Fisik Arsip',
                 'bi-clipboard2-check',
                 'dynamic.inventories.index',
                 $request->routeIs('elabel.dynamic.inventories.*')
@@ -274,7 +274,7 @@ class ArchiveNavigation
                 $request->routeIs('elabel.dynamic.forms.*')
             ),
             $this->link(
-                'Konfigurasi Penyimpanan',
+                'Pengaturan Penyimpanan',
                 'bi-hdd-stack',
                 'dynamic.storage-settings.index',
                 $request->routeIs('elabel.dynamic.storage-settings.*')

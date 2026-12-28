@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Variasi A (Satu Halaman) — Prototipe Registrasi Arsip P3A · SIPAT Terpadu</title>
+    <link rel="stylesheet" href="assets/sipat-p3a.css">
+</head>
+<body data-p3a-mode="single">
+    <a href="#mainContent" class="skip-link">Lewati ke konten utama</a>
+
+    <div class="sim-banner" role="status">
+        <div class="sim-banner-inner">
+            <span class="sim-pill">VARIASI A</span>
+            <span>Simulasi pelatihan — data tidak disimpan</span>
+        </div>
+        <span class="sim-banner-extra">Offline · Lampiran sintetis · Tanpa penyimpanan permanen</span>
+    </div>
+
+    <header class="sipat-topbar">
+        <div class="sipat-topbar-inner">
+            <div class="sipat-brand">
+                <span class="sipat-brand-badge" aria-hidden="true">ST</span>
+                <div>
+                    <h1 style="margin: 0; font-size: 0.98rem; line-height: 1.25;">Registrasi Arsip · Satu Halaman</h1>
+                    <div class="sipat-brand-sub">
+                        <span id="activeUnitBadge" class="sipat-unit-pill">UNIT-LAT-01</span>
+                        <span id="activeUnitName">Bidang Pengelolaan Aset (Latihan)</span>
+                    </div>
+                </div>
+            </div>
+            <div class="sipat-header-actions">
+                <button type="button" id="btnResetSim" class="sipat-header-btn">Reset</button>
+                <button type="button" id="btnToggleSettings" class="sipat-header-btn" aria-expanded="false" aria-controls="simSettingsDrawer">
+                    Pengaturan
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <section id="simSettingsDrawer" class="sipat-settings-drawer d-none" aria-label="Pengaturan latihan dan navigasi pembanding">
+        <div class="sipat-settings-drawer-inner">
+            <div class="sim-controls-group">
+                <div class="sim-control-item">
+                    <label for="simUnitSelect">Unit Simulasi (ganti unit mengosongkan draf)</label>
+                    <select id="simUnitSelect" class="form-select"></select>
+                </div>
+                <div class="sim-control-item">
+                    <label for="simRoleSelect">Peran Simulasi (untuk petunjuk dokumen sensitif)</label>
+                    <select id="simRoleSelect" class="form-select"></select>
+                </div>
+            </div>
+            <nav class="sipat-drawer-nav" aria-label="Navigasi prototipe P3A">
+                <a id="btnSimLeave" href="index.html" class="btn btn-secondary btn-sm">Ringkasan Prototipe</a>
+                <a href="variasi-a-satu-halaman.html" class="btn btn-primary btn-sm" aria-current="page">Variasi A · Satu Halaman</a>
+                <a href="variasi-b-tiga-langkah.html" class="btn btn-outline-primary btn-sm">Variasi B · 3 Langkah</a>
+                <a href="tanpa-js-statis.html" class="btn btn-secondary btn-sm">Pembanding Tanpa JS</a>
+            </nav>
+        </div>
+    </section>
+
+    <main id="mainContent" class="sipat-main">
+        <noscript>
+            <div class="alert-box alert-warning" role="alert">
+                <div class="alert-title">JavaScript sedang nonaktif</div>
+                Prototipe interaktif ini membutuhkan JavaScript untuk simulasi offline. Untuk melihat jalur formulir tanpa JavaScript, buka
+                <a href="tanpa-js-statis.html" style="color: inherit; font-weight: 800;">Pembanding Statis Tanpa JavaScript</a>.
+            </div>
+        </noscript>
+
+        <div id="formStatusNotice" class="alert-box d-none" role="status" aria-live="polite"></div>
+
+        <div id="formErrorSummary" class="alert-box alert-danger d-none" role="alert" aria-live="assertive">
+            <div class="alert-title">Periksa kembali isian berikut sebelum menyimpan:</div>
+            <ul id="formErrorList" class="alert-list"></ul>
+        </div>
+
+        <div class="layout-two-col">
+            <form id="p3aRegisterForm" class="sipat-card" novalidate>
+                <!-- Bagian 1: Identitas & Informasi Khusus -->
+                <section class="section-block" aria-labelledby="secIdentitasHeading">
+                    <h2 id="secIdentitasHeading" class="section-heading">
+                        <span><span class="section-num">1</span>Identitas Dokumen &amp; Informasi Khusus</span>
+                    </h2>
+
+                    <div class="form-grid form-grid-2">
+                        <div class="field-group col-span-2">
+                            <label for="archiveTypeSelect" class="field-label">
+                                Jenis Arsip <span class="req-mark">*</span>
+                            </label>
+                            <select id="archiveTypeSelect" class="form-select" required aria-describedby="err-archiveTypeSelect"></select>
+                            <div id="err-archiveTypeSelect" class="field-error d-none" data-inline-error="1"></div>
+                        </div>
+
+                        <div class="field-group col-span-2">
+                            <fieldset class="medium-fieldset">
+                                <legend>Bentuk Dokumen <span class="req-mark">*</span></legend>
+                                <div class="medium-options">
+                                    <label class="medium-card" for="medium-fisik">
+                                        <input id="medium-fisik" type="radio" name="medium" value="fisik" checked>
+                                        <span>
+                                            <span class="medium-card-title">Fisik</span>
+                                            <span class="medium-card-desc">Box wajib, berkas digital opsional</span>
+                                        </span>
+                                    </label>
+                                    <label class="medium-card" for="medium-elektronik">
+                                        <input id="medium-elektronik" type="radio" name="medium" value="elektronik">
+                                        <span>
+                                            <span class="medium-card-title">Elektronik</span>
+                                            <span class="medium-card-desc">Berkas digital wajib, tanpa box</span>
+                                        </span>
+                                    </label>
+                                    <label class="medium-card" for="medium-keduanya">
+                                        <input id="medium-keduanya" type="radio" name="medium" value="keduanya">
+                                        <span>
+                                            <span class="medium-card-title">Fisik &amp; Digital</span>
+                                            <span class="medium-card-desc">Box fisik dan berkas digital wajib</span>
+                                        </span>
+                                    </label>
+                                </div>
+                            </fieldset>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="archiveNomorDokumen" class="field-label">
+                                Nomor Dokumen <span class="req-mark">*</span>
+                            </label>
+                            <input id="archiveNomorDokumen" type="text" class="form-input" maxlength="150" required placeholder="Contoh: 094/112/BPKAD/2026" aria-describedby="err-archiveNomorDokumen">
+                            <div id="err-archiveNomorDokumen" class="field-error d-none" data-inline-error="1"></div>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="archiveTahunDokumen" class="field-label">
+                                Tahun Dokumen <span class="opt-tag">(opsional)</span>
+                            </label>
+                            <input id="archiveTahunDokumen" type="number" class="form-input" min="1900" max="2100" value="2026" aria-describedby="err-archiveTahunDokumen">
+                            <div id="err-archiveTahunDokumen" class="field-error d-none" data-inline-error="1"></div>
+                        </div>
+
+                        <div class="field-group col-span-2">
+                            <label for="archiveNamaDokumen" class="field-label">
+                                Nama / Perihal Dokumen <span class="req-mark">*</span>
+                            </label>
+                            <input id="archiveNamaDokumen" type="text" class="form-input" maxlength="255" required placeholder="Contoh: Surat Tugas Pemeriksaan Aset Daerah" aria-describedby="err-archiveNamaDokumen">
+                            <div id="err-archiveNamaDokumen" class="field-error d-none" data-inline-error="1"></div>
+                        </div>
+                    </div>
+
+                    <div class="mt-2" style="padding-top: 0.75rem; border-top: 1px solid var(--sipat-border-soft);">
+                        <h3 class="field-label mb-1">Informasi Khusus Jenis Arsip</h3>
+                        <p id="dynamicMetadataEmpty" class="field-help d-none">Jenis arsip ini tidak memiliki kolom tambahan.</p>
+                        <div id="dynamicMetadataFields" class="form-grid form-grid-2"></div>
+                    </div>
+                </section>
+
+                <!-- Bagian 2: Penyimpanan Fisik -->
+                <section id="archivePhysicalStorageSection" class="section-block" aria-labelledby="secLokasiHeading">
+                    <h2 id="secLokasiHeading" class="section-heading">
+                        <span><span class="section-num">2</span>Penyimpanan Fisik</span>
+                    </h2>
+
+                    <details id="locationFilterDetails" class="filter-disclosure">
+                        <summary>
+                            <span>Saring berdasarkan Ruangan, Rak, atau Tingkat (opsional)</span>
+                            <span class="opt-tag">Buka / Tutup</span>
+                        </summary>
+                        <div class="filter-disclosure-body">
+                            <div class="form-grid form-grid-3">
+                                <div class="field-group">
+                                    <label for="archiveFilterRoom" class="field-label">Ruangan</label>
+                                    <select id="archiveFilterRoom" class="form-select"></select>
+                                </div>
+                                <div class="field-group">
+                                    <label for="archiveFilterRack" class="field-label">Rak / Loker</label>
+                                    <select id="archiveFilterRack" class="form-select"></select>
+                                </div>
+                                <div class="field-group">
+                                    <label for="archiveFilterShelf" class="field-label">Tingkat</label>
+                                    <select id="archiveFilterShelf" class="form-select" disabled></select>
+                                </div>
+                            </div>
+                            <div class="btn-row mt-1">
+                                <button type="button" id="btnResetLocationFilter" class="btn btn-secondary btn-sm">Reset Filter Lokasi</button>
+                            </div>
+                        </div>
+                    </details>
+
+                    <div id="archiveBoxEmptyNotice" class="alert-box alert-warning d-none" role="status" aria-live="polite">
+                        <div id="archiveBoxEmptyText"></div>
+                        <div class="btn-row mt-1">
+                            <button type="button" id="btnEmptyResetFilter" class="btn btn-secondary btn-sm d-none">Reset Filter</button>
+                            <span id="openBoxesPrereqHint" class="tag-badge d-none">Tindak lanjut di aplikasi asli: Buka menu Lokasi &amp; Box</span>
+                        </div>
+                    </div>
+
+                    <div class="form-grid form-grid-2">
+                        <div class="field-group">
+                            <label for="archiveBoxSelect" class="field-label">
+                                Box Fisik <span class="req-mark">*</span>
+                            </label>
+                            <select id="archiveBoxSelect" class="form-select" required aria-describedby="err-archiveBoxSelect"></select>
+                            <div id="err-archiveBoxSelect" class="field-error d-none" data-inline-error="1"></div>
+                            <span class="field-help">Hanya menampilkan box aktif milik unit dan jenis arsip terpilih.</span>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="archiveFolderSelect" class="field-label">
+                                Map / Folder <span class="opt-tag">(opsional)</span>
+                            </label>
+                            <select id="archiveFolderSelect" class="form-select"></select>
+                            <div class="mt-1">
+                                <button type="button" id="btnSimulateLostFolder" class="btn btn-secondary btn-sm" disabled>
+                                    Simulasi Map Tidak Lagi Tersedia
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="archiveLostFolderGate" class="alert-box alert-warning mt-1 mb-0 d-none" role="alert">
+                        <div class="alert-title">Map yang sebelumnya dipilih tidak lagi tersedia setelah pembaruan daftar.</div>
+                        <label class="check-row" for="confirmContinueWithoutLostFolder">
+                            <input id="confirmContinueWithoutLostFolder" type="checkbox">
+                            <span>Saya mengerti dan ingin melanjutkan pendaftaran tanpa map (atau pilih map lain di atas).</span>
+                        </label>
+                        <div id="err-confirmContinueWithoutLostFolder" class="field-error d-none" data-inline-error="1"></div>
+                    </div>
+
+                    <div class="location-preview" aria-live="polite">
+                        <span class="field-help">Lokasi terpilih:</span>
+                        <strong id="archiveSelectedLocationText" class="mono">Belum memilih box fisik</strong>
+                    </div>
+                </section>
+
+                <div id="electronicNoBoxNotice" class="alert-box alert-info d-none" role="status">
+                    <strong>Bentuk Elektronik dipilih:</strong> Penyimpanan fisik (box &amp; map) tidak diperlukan dan disembunyikan. Nilai box lama tidak akan masuk ke ringkasan.
+                </div>
+
+                <!-- Bagian 3: Berkas Digital Sintetis & Tingkat Akses -->
+                <section class="section-block" aria-labelledby="secFileAksesHeading">
+                    <h2 id="secFileAksesHeading" class="section-heading">
+                        <span><span class="section-num">3</span>Berkas Digital &amp; Tingkat Akses</span>
+                    </h2>
+
+                    <div class="form-grid form-grid-2">
+                        <div class="field-group">
+                            <label for="archiveMockFileSelect" class="field-label">
+                                Berkas Digital Utama (Lampiran Latihan Sintetis)
+                                <span id="archiveFileReqMark" class="req-mark d-none">*</span>
+                                <span id="archiveFileOptLabel" class="opt-tag">(opsional)</span>
+                            </label>
+                            <select id="archiveMockFileSelect" class="form-select" aria-describedby="help-archive-file err-archiveMockFileSelect"></select>
+                            <div id="err-archiveMockFileSelect" class="field-error d-none" data-inline-error="1"></div>
+                            <span id="help-archive-file" class="field-help">Opsional untuk bentuk Fisik. Anda dapat memilih contoh lampiran sintetis (PDF atau gambar JPG) tanpa memilih file asli dari perangkat.</span>
+                            <div id="selectedFileChip" class="mock-file-chip d-none" aria-live="polite">
+                                <span id="selectedFileLabel"></span>
+                                <button type="button" id="btnClearFile" class="btn btn-secondary btn-sm" style="min-height: 36px; padding: 0.2rem 0.6rem;">Hapus</button>
+                            </div>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="archiveAccessLevel" class="field-label">Tingkat Akses</label>
+                            <select id="archiveAccessLevel" class="form-select"></select>
+                            <div id="sensitiveAccessNotice" class="alert-box alert-warning mt-1 mb-0 d-none" role="status" aria-live="polite">
+                                <div class="alert-title">Peringatan Dokumen Sensitif</div>
+                                <div id="sensitiveAccessNoticeText"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div id="doubleSubmitStatus" class="alert-box alert-info d-none" role="status" aria-live="polite"></div>
+
+                <div class="btn-row">
+                    <button id="btnSubmitSimulation" type="submit" class="btn btn-primary" disabled>
+                        Simpan Simulasi Arsip
+                    </button>
+                </div>
+            </form>
+
+            <!-- Ringkasan Langsung Sebelum Simpan (tanpa meninggalkan halaman) -->
+            <aside class="sipat-card sticky-aside" aria-labelledby="liveSummaryHeading">
+                <h2 id="liveSummaryHeading" class="section-heading">Ringkasan Sebelum Simpan</h2>
+                <p class="field-help mb-2">
+                    Diperbarui otomatis saat Anda mengisi formulir. Nilai tersembunyi yang tidak relevan tidak ditampilkan.
+                </p>
+                <div id="liveSummaryContent" aria-live="polite"></div>
+            </aside>
+        </div>
+
+        <!-- Panel Hasil Simulasi Berhasil -->
+        <section id="simSuccessPanel" class="sipat-card layout-single d-none" aria-live="polite">
+            <div class="alert-box alert-success">
+                <h2 data-success-heading tabindex="-1" class="alert-title" style="font-size: 1.15rem;">
+                    Simulasi Registrasi Berhasil (Data Tidak Disimpan)
+                </h2>
+                <p class="mb-1">
+                    Nomor Register Latihan: <strong id="simSuccessRegNo" class="mono"></strong>
+                </p>
+                <div class="mb-1">
+                    <span id="simSuccessDetailBadge" class="tag-badge"></span>
+                </div>
+                <p id="simSuccessGuidance" class="mb-0"></p>
+            </div>
+            <div id="simSuccessSummary" class="mb-2"></div>
+            <div class="btn-row">
+                <button type="button" id="btnNextArchiveInput" class="btn btn-primary">
+                    Input Arsip Berikutnya (Unit Sama)
+                </button>
+                <a href="index.html" class="btn btn-secondary">Kembali ke Ringkasan Prototipe</a>
+            </div>
+        </section>
+    </main>
+
+    <!-- Dialog Konfirmasi Aksesibel -->
+    <dialog id="sipatConfirmDialog" class="sipat-dialog" aria-labelledby="dialogTitle">
+        <h2 id="dialogTitle" data-dialog-title class="dialog-title">Konfirmasi</h2>
+        <p data-dialog-body class="dialog-body"></p>
+        <div class="btn-row" style="justify-content: flex-end;">
+            <button type="button" data-dialog-cancel class="btn btn-secondary btn-sm">Batal</button>
+            <button type="button" data-dialog-confirm class="btn btn-primary btn-sm">Ya, Lanjutkan</button>
+        </div>
+    </dialog>
+
+    <script src="assets/p3a-data.js"></script>
+    <script src="assets/p3a-engine.js"></script>
+    <script src="assets/p3a-ui.js"></script>
+</body>
+</html>

@@ -141,6 +141,40 @@
         Kolom <strong>Dokumen dalam Izin Anda</strong> hanya menampilkan jumlah dokumen yang berhak Anda lihat sesuai kewenangan metadata. Validasi batas penyimpanan fisik saat registrasi atau pemindahan tetap memperhitungkan seluruh isi aktual box di server.
     </div>
 
+    <details class="card border-0 shadow-sm rounded-4 p-3 mb-3 arsip-help-details">
+        <summary class="small fw-semibold text-secondary">
+            <span><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Prasyarat &amp; langkah setelah simpan box</span>
+        </summary>
+        <ul class="small text-secondary mb-0 ps-3 mt-2">
+            <li><strong>Prasyarat:</strong> siapkan <em>Jenis Arsip</em> terlebih dahulu; bila box akan ditempatkan di rak, pastikan <em>Ruangan</em> dan <em>Rak</em> sudah aktif dan isi tingkat rak (contoh: Box <code>BOX-ASET-001</code> pada Tingkat <code>1</code>).</li>
+            <li><strong>Setelah disimpan:</strong> box langsung tersedia pada formulir Tambah Arsip dan Pemindahan. Gunakan tombol <em>Atur Lokasi</em> untuk memindahkan posisi rak box atau <em>Label</em> untuk mencetak QR.</li>
+        </ul>
+    </details>
+
+    @if($boxes->isNotEmpty())
+        <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-body" data-box-quick-filter="1">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-6">
+                    <label for="boxListSearchInput" class="form-label small fw-semibold mb-1">Cari Cepat Box di Daftar Ini</label>
+                    <input id="boxListSearchInput" type="search" class="form-control form-control-sm" placeholder="Ketik nomor box, jenis arsip, atau kode rak...">
+                </div>
+                <div class="col-8 col-md-4">
+                    <label for="boxListLocationFilter" class="form-label small fw-semibold mb-1">Status Penempatan</label>
+                    <select id="boxListLocationFilter" class="form-select form-select-sm">
+                        <option value="">Semua Penempatan</option>
+                        <option value="verified">Terpasang di Rak</option>
+                        <option value="unplaced">Belum Ditempatkan</option>
+                        <option value="inconsistent">Perlu Diatur Ulang</option>
+                    </select>
+                </div>
+                <div class="col-4 col-md-2 d-flex align-items-center justify-content-end gap-2">
+                    <span id="boxListFilterCount" class="small text-secondary text-nowrap">{{ $boxes->count() }} box</span>
+                    <button type="button" id="boxListFilterReset" class="btn btn-outline-secondary btn-sm d-none">Reset</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <div class="card border-0 shadow-sm rounded-4 bg-body">
         @if($boxes->isEmpty())
             <div class="card-body text-center text-body-secondary py-5 small">
@@ -164,7 +198,10 @@
                             @php($qrIssue = $box->qr_issue ?? null)
                             @php($hasOpenInventory = isset($openInventoryBoxIds[(int) $box->id]))
                             @php($loc = $box->verified_location ?? ['status' => 'unplaced', 'summary' => 'Belum ditempatkan'])
-                            <tr>
+                            @php($boxTypeMeta = $box->verified_archive_type ?? ['valid' => false, 'nama' => 'Jenis arsip perlu ditinjau'])
+                            <tr data-box-filter-item="1"
+                                data-box-search="{{ strtolower(trim($box->nomor_box.' '.($boxTypeMeta['nama'] ?? '').' '.($loc['summary'] ?? ''))) }}"
+                                data-box-loc-status="{{ $loc['status'] ?? 'unplaced' }}">
                                 <td class="ps-3 font-monospace fw-semibold text-break">
                                     {{ $box->nomor_box }}
                                     @if(! $box->active)
@@ -246,7 +283,11 @@
                     @php($qrIssue = $box->qr_issue ?? null)
                     @php($hasOpenInventory = isset($openInventoryBoxIds[(int) $box->id]))
                     @php($loc = $box->verified_location ?? ['status' => 'unplaced', 'summary' => 'Belum ditempatkan'])
-                    <div class="border rounded-3 p-3 bg-body-tertiary">
+                    @php($boxTypeMetaMobile = $box->verified_archive_type ?? ['valid' => false, 'nama' => 'Jenis arsip perlu ditinjau'])
+                    <div class="border rounded-3 p-3 bg-body-tertiary"
+                         data-box-filter-item="1"
+                         data-box-search="{{ strtolower(trim($box->nomor_box.' '.($boxTypeMetaMobile['nama'] ?? '').' '.($loc['summary'] ?? ''))) }}"
+                         data-box-loc-status="{{ $loc['status'] ?? 'unplaced' }}">
                         <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
                             <div>
                                 <span class="font-monospace fw-bold text-break">{{ $box->nomor_box }}</span>
@@ -684,6 +725,44 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // P5.3: Filter cepat lokal pada daftar box (hanya memakai data yang sudah diizinkan di DOM)
+    const boxSearchInput = document.getElementById('boxListSearchInput');
+    const boxLocFilter = document.getElementById('boxListLocationFilter');
+    const boxCountEl = document.getElementById('boxListFilterCount');
+    const boxResetBtn = document.getElementById('boxListFilterReset');
+    if (boxSearchInput && boxLocFilter) {
+        const applyBoxFilter = function () {
+            const q = (boxSearchInput.value || '').trim().toLowerCase();
+            const locStatus = boxLocFilter.value || '';
+            const items = document.querySelectorAll('[data-box-filter-item="1"]');
+            let visibleDesktop = 0;
+            let visibleAny = 0;
+            items.forEach(function (el) {
+                const hay = el.getAttribute('data-box-search') || '';
+                const st = el.getAttribute('data-box-loc-status') || '';
+                const match = (q === '' || hay.indexOf(q) !== -1) && (locStatus === '' || st === locStatus);
+                el.classList.toggle('d-none', !match);
+                if (match) {
+                    visibleAny++;
+                    if (el.tagName === 'TR') visibleDesktop++;
+                }
+            });
+            const displayCount = visibleDesktop > 0 || items.length === 0 ? visibleDesktop : Math.ceil(visibleAny / 2);
+            if (boxCountEl) boxCountEl.textContent = displayCount + ' box';
+            if (boxResetBtn) boxResetBtn.classList.toggle('d-none', q === '' && locStatus === '');
+        };
+        boxSearchInput.addEventListener('input', applyBoxFilter);
+        boxLocFilter.addEventListener('change', applyBoxFilter);
+        if (boxResetBtn) {
+            boxResetBtn.addEventListener('click', function () {
+                boxSearchInput.value = '';
+                boxLocFilter.value = '';
+                applyBoxFilter();
+                boxSearchInput.focus();
+            });
+        }
+    }
+
     // F03-R1: Tingkat pada Tambah Box wajib diisi eksplisit saat rak dipilih dan kosong saat Tanpa Rak / ganti rak
     const createModalEl = document.getElementById('modalCreateBox');
     const createRackSelect = document.getElementById('boxRackSelect');

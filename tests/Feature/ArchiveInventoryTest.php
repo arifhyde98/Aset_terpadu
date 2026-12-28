@@ -172,10 +172,10 @@ class ArchiveInventoryTest extends TestCase
         $officerA = $ctx['officerA'];
         $headersA = $ctx['headersA'];
 
-        // Saat sakelar ON -> Tab Stock Opname tampil pada Menu 11 Manajemen Box & halaman Stock Opname dapat diakses
+        // Saat sakelar ON -> Tab Cek Fisik Arsip (Stock Opname) tampil pada Menu 11 Manajemen Box & halaman Stock Opname dapat diakses
         $this->actingAs($officerA)->get(route('elabel.dynamic.unit-boxes.index'))
             ->assertOk()
-            ->assertSee('Stock Opname')
+            ->assertSee('Cek Fisik Arsip')
             ->assertSee(route('elabel.dynamic.inventories.index'));
 
         $this->actingAs($officerA)->get(route('elabel.dynamic.inventories.index'))

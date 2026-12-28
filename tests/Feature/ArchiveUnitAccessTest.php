@@ -154,7 +154,7 @@ class ArchiveUnitAccessTest extends TestCase
         $this->actingAs($unassigned)
             ->get(route('elabel.dashboard'))
             ->assertOk()
-            ->assertSee('Belum Ada Penugasan Unit Pengelola Arsip');
+            ->assertSee('Belum ada unit yang dapat Anda gunakan');
 
         $this->actingAs($unassigned)
             ->postJson(route('elabel.dynamic.active-unit'), ['unit_id' => $unitA->id])
@@ -167,7 +167,7 @@ class ArchiveUnitAccessTest extends TestCase
             ->withSession([ArchiveUnitContext::SESSION_KEY => $unitA->id])
             ->get(route('elabel.dashboard'))
             ->assertOk()
-            ->assertSee('Belum Ada Penugasan Unit Pengelola Arsip')
+            ->assertSee('Belum ada unit yang dapat Anda gunakan')
             ->assertDontSee('Bidang Aset');
     }
 

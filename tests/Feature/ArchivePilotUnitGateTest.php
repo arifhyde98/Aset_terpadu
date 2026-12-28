@@ -69,7 +69,7 @@ class ArchivePilotUnitGateTest extends TestCase
         $this->actingAs($petugas)
             ->get(route('elabel.dashboard'))
             ->assertOk()
-            ->assertSee('Belum Ada Penugasan Unit Pengelola Arsip');
+            ->assertSee('Belum ada unit yang dapat Anda gunakan');
 
         $this->actingAs($petugas)
             ->getJson(route('elabel.dynamic.catalog.index'))

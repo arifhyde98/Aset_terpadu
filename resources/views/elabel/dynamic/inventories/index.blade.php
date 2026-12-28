@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
             <h4 class="fw-bold mb-1">
@@ -60,6 +60,35 @@
     </div>
 
     {{-- Filter & Pencarian Sesi --}}
+    <details class="card border-0 shadow-sm rounded-4 p-3 mb-3 arsip-help-details">
+        <summary class="small fw-semibold text-secondary">
+            <span><i class="bi bi-qr-code-scan me-1" aria-hidden="true"></i>Mulai Cek Fisik tanpa modal (prasyarat &amp; jalur tanpa JS)</span>
+        </summary>
+        <p class="small text-secondary mt-2 mb-2">
+            <strong>Prasyarat:</strong> pilih box aktif pada unit ini yang belum memiliki sesi berjalan. Selama sesi berjalan, perubahan lokasi box ditunda sementara hingga sesi ditutup.
+        </p>
+        <form method="POST" action="{{ route('elabel.dynamic.inventories.store') }}" class="row g-2 align-items-end">
+            @csrf
+            <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+            <div class="col-12 col-md-5">
+                <label for="nojsInvBox" class="form-label small fw-semibold mb-1">Pilih Box Unit</label>
+                <select id="nojsInvBox" name="archive_box_id" class="form-select form-select-sm" required>
+                    <option value="">-- Pilih Box Penyimpanan --</option>
+                    @foreach($boxes as $b)
+                        <option value="{{ $b->id }}">{{ $b->nomor_box }} — {{ $b->archiveType?->nama ?? '-' }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-12 col-md-5">
+                <label for="nojsInvNotes" class="form-label small fw-semibold mb-1">Catatan Awal (Opsional)</label>
+                <input id="nojsInvNotes" type="text" name="notes" class="form-control form-control-sm" placeholder="Contoh: Cek fisik semester I" maxlength="1000">
+            </div>
+            <div class="col-12 col-md-2">
+                <button type="submit" class="btn btn-primary btn-sm w-100">Mulai Sesi</button>
+            </div>
+        </form>
+    </details>
+
     <div class="card border-0 shadow-sm rounded-4 mb-3 bg-body">
         <div class="card-body py-3">
             <form method="GET" action="{{ route('elabel.dynamic.inventories.index') }}" class="row g-2 align-items-end">

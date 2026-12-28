@@ -1,6 +1,8 @@
 # 📘 PROJECT MASTER DOCUMENTATION: SIPAT TERPADU
 ### (E-RANDIS, SIPAT, & eLABEL)
 
+**[Finalisasi Manajemen Arsip Bidang P0–P8](docs/elabel/ux-simplification/28-AUDIT-GABUNGAN.md)** · 28 Desember 2026 · Pemilik menerima penyederhanaan navigasi, beranda, registrasi, katalog, layanan dan penyimpanan. Regresi MySQL privat lulus 289 tes. Paket siap dirilis tanpa migrasi baru.
+
 **[Rilis production 26 Desember 2026](docs/elabel/audit/2026-12-26-rilis-production-arsip-bidang.md)** · `016c496` · A6.3.1, A7 dan A8 aktif hanya untuk Unit 1 (Bidang Aset). Uji teknis A9 lulus. [UAT A9 selesai pada 27 Desember 2026](docs/elabel/audit/2026-12-27-implementasi-ux-arsip-bidang-v4.md#penutupan-uat-a9) atas keputusan pemilik.
 
 **UX Modal Arsip Bidang V4–V4.3 (`main`)** · [Laporan Implementasi V4–V4.3](docs/elabel/audit/2026-12-27-implementasi-ux-arsip-bidang-v4.md) · Lulus audit independen Codex V4.3 (`246/246` tes SQLite & MySQL 8, `18/18` klik modal Chrome, `6/6` tinjauan pencabutan tanpa JS, 2 tes JS lulus, 0 migrasi baru). Mencakup Lihat Ringkas 4 tab, modal Tambah Lokasi (*Simpan & Tambah Lagi*), modal Pulihkan Arsip, modal Layanan/Pindahkan/Keluarkan Arsip di Detail, serta modal Kelola Izin berproteksi masa berlaku, konflik dua tab, dan tinjauan server-side tanpa JS. Implementasi `7ed25d0` sudah masuk ke `origin/main`.

@@ -96,8 +96,9 @@ class ArchiveRoleBoundaryTest extends TestCase
         // Dashboard Arsip terbatas hanya menampilkan metrik unit, tanpa data BPKB/Sertifikat/Surat Penyerahan
         $dash = $this->actingAs($adminArsip)->get(route('elabel.dashboard'));
         $dash->assertOk();
-        $dash->assertSee('Dashboard Manajemen Arsip');
+        $dash->assertSee('Beranda Arsip Bidang');
         $dash->assertSee('Bidang Aset');
+        $dash->assertDontSee('Arsip Khusus');
         $dash->assertDontSee('Katalog BPKB');
         $dash->assertDontSee('Katalog Sertifikat');
         $dash->assertDontSee('Surat Penyerahan');

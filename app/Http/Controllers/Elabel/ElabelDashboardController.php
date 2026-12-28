@@ -46,6 +46,8 @@ class ElabelDashboardController extends Controller implements HasMiddleware
         $schemaReadiness = app(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
         if (! $schemaReadiness->isOperationalReady()) {
             return view('elabel.dashboard-unit', [
+                'schemaReady' => false,
+                'reselectRequired' => false,
                 'accessibleUnits' => collect(),
                 'activeUnit' => null,
                 'summary' => app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit(null),
@@ -55,9 +57,12 @@ class ElabelDashboardController extends Controller implements HasMiddleware
         $unitContext = app(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
         $accessibleUnits = $unitContext->accessibleUnits($user, operationalOnly: true);
         $activeUnit = $unitContext->resolveActiveUnit($request, $user, operationalOnly: true);
+        $reselectRequired = $unitContext->isReselectRequired($request, $user);
         $summary = app(\App\Services\Elabel\Dynamic\ArchiveSummaryQuery::class)->forUnit($activeUnit, $user);
 
         return view('elabel.dashboard-unit', [
+            'schemaReady' => true,
+            'reselectRequired' => $reselectRequired,
             'accessibleUnits' => $accessibleUnits,
             'activeUnit' => $activeUnit,
             'summary' => $summary,

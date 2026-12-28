@@ -23,7 +23,7 @@
 
     <div class="row g-3">
         <div class="col-12 col-lg-4">
-            <form method="POST" action="{{ route('elabel.dynamic.movements.store') }}" class="card border-0 shadow-sm rounded-4 p-3">
+            <form id="archiveMovementForm" method="POST" action="{{ route('elabel.dynamic.movements.store') }}" class="card border-0 shadow-sm rounded-4 p-3">
                 @csrf
                 <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
                 <h6 class="fw-bold text-navy mb-3">Catat Pemindahan</h6>
@@ -137,13 +137,23 @@
 
                 <div class="mb-3">
                     <label for="movementReason" class="form-label small fw-semibold">Alasan Pemindahan <span class="text-danger">*</span></label>
-                    <textarea id="movementReason" name="reason" rows="2" class="form-control form-control-sm @error('reason') is-invalid @enderror" required maxlength="1000" @error('reason') aria-invalid="true" aria-describedby="err-movement-reason" @enderror>{{ old('reason') }}</textarea>
+                    <textarea id="movementReason" name="reason" rows="2" class="form-control form-control-sm @error('reason') is-invalid @enderror" required maxlength="1000" placeholder="Contoh: Penataan ulang rak berdasarkan tahun 2026" @error('reason') aria-invalid="true" aria-describedby="err-movement-reason" @enderror>{{ old('reason') }}</textarea>
                     @error('reason')
                         <div id="err-movement-reason" class="invalid-feedback">{{ $message }}</div>
                     @enderror
                 </div>
 
-                <button type="submit" class="btn btn-primary btn-sm arsip-touch-btn">Simpan Pemindahan</button>
+                <button type="submit" id="movementSubmitBtn" class="btn btn-primary btn-sm arsip-touch-btn">Simpan Pemindahan</button>
+
+                <details class="arsip-help-details mt-3">
+                    <summary class="small fw-semibold text-secondary">
+                        <span><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Prasyarat &amp; hasil pemindahan</span>
+                    </summary>
+                    <ul class="small text-secondary mb-0 ps-3 mt-2">
+                        <li><strong>Prasyarat:</strong> hanya dokumen fisik atau gabungan berstatus aktif dalam izin kelola Anda (dokumen elektronik dan arsip keluar tidak dapat dipindahkan). Box tujuan harus berada di unit yang sama dan masih memiliki slot.</li>
+                        <li><strong>Hasil setelah simpan:</strong> lokasi box/map dokumen diperbarui, slot box asal dilepas otomatis, dan catatan riwayat pemindahan tersimpan permanen.</li>
+                    </ul>
+                </details>
             </form>
         </div>
 
@@ -319,6 +329,23 @@ document.addEventListener('DOMContentLoaded', function () {
         rebuildTargetFolders(toBoxSelect.value, toFolderSelect ? toFolderSelect.dataset.initialFolder : '');
     }
     updateSummary();
+
+    const movementForm = document.getElementById('archiveMovementForm');
+    const movementSubmitBtn = document.getElementById('movementSubmitBtn');
+    let isSubmittingMovement = false;
+    if (movementForm) {
+        movementForm.addEventListener('submit', function (ev) {
+            if (isSubmittingMovement) {
+                ev.preventDefault();
+                return;
+            }
+            isSubmittingMovement = true;
+            if (movementSubmitBtn) {
+                movementSubmitBtn.disabled = true;
+                movementSubmitBtn.textContent = 'Menyimpan...';
+            }
+        });
+    }
 });
 </script>
 @endsection

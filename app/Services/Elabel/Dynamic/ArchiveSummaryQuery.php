@@ -34,6 +34,7 @@ class ArchiveSummaryQuery
             'digital_missing_count' => 0,
             'active_loans_count' => 0,
             'active_physical_loans_count' => 0,
+            'pending_physical_loans_count' => 0,
             'pending_scan_requests_count' => 0,
             'box_count' => 0,
             'box_capacity_total' => 0,
@@ -66,31 +67,26 @@ class ArchiveSummaryQuery
             ? fn ($query) => $this->catalog->applyVisibilityScope($query, $user, $unit)
             : static fn ($query) => $query->where('unit_id', $unit->id)->where('access_level', 'internal');
 
-        $activePhysicalLoansCount = ArchiveLoan::query()
-            ->where('jenis_layanan', 'pinjam_fisik')
-            ->where('status_persetujuan', 'approved')
+        $todayWita = now('Asia/Makassar')->toDateString();
+        $loanStats = ArchiveLoan::query()
             ->whereHas('item', $loanItemFilter)
-            ->count();
+            ->selectRaw(
+                "SUM(CASE WHEN jenis_layanan = 'pinjam_fisik' AND status_persetujuan = 'approved' THEN 1 ELSE 0 END) AS active_physical_loans_count, "
+                ."SUM(CASE WHEN jenis_layanan = 'pinjam_fisik' AND status_persetujuan = 'pending' THEN 1 ELSE 0 END) AS pending_physical_loans_count, "
+                ."SUM(CASE WHEN jenis_layanan = 'scan_digital' AND status_persetujuan = 'pending' THEN 1 ELSE 0 END) AS pending_scan_requests_count, "
+                ."SUM(CASE WHEN jenis_layanan = 'pinjam_fisik' AND status_persetujuan = 'approved' AND returned_at IS NULL AND due_on IS NOT NULL AND due_on < ? THEN 1 ELSE 0 END) AS overdue_loans_count",
+                [$todayWita]
+            )
+            ->first();
 
-        $pendingScanRequestsCount = ArchiveLoan::query()
-            ->where('jenis_layanan', 'scan_digital')
-            ->where('status_persetujuan', 'pending')
-            ->whereHas('item', $loanItemFilter)
-            ->count();
+        $activePhysicalLoansCount = (int) ($loanStats->active_physical_loans_count ?? 0);
+        $pendingPhysicalLoansCount = (int) ($loanStats->pending_physical_loans_count ?? 0);
+        $pendingScanRequestsCount = (int) ($loanStats->pending_scan_requests_count ?? 0);
+        $overdueLoansCount = (int) ($loanStats->overdue_loans_count ?? 0);
 
         $boxesQuery = ArchiveBox::query()->where('unit_id', $unit->id);
         $boxCount = (clone $boxesQuery)->count();
         $boxCapacityTotal = (int) (clone $boxesQuery)->sum('kapasitas_maksimal');
-
-        $todayWita = now('Asia/Makassar')->toDateString();
-        $overdueLoansCount = ArchiveLoan::query()
-            ->where('jenis_layanan', 'pinjam_fisik')
-            ->where('status_persetujuan', 'approved')
-            ->whereNull('returned_at')
-            ->whereNotNull('due_on')
-            ->where('due_on', '<', $todayWita)
-            ->whereHas('item', $loanItemFilter)
-            ->count();
 
         $exitedDocumentsCount = (clone $itemsQuery)
             ->where('lifecycle', 'keluar')
@@ -110,6 +106,7 @@ class ArchiveSummaryQuery
             'digital_missing_count' => $digitalMissingCount,
             'active_loans_count' => $activePhysicalLoansCount,
             'active_physical_loans_count' => $activePhysicalLoansCount,
+            'pending_physical_loans_count' => $pendingPhysicalLoansCount,
             'pending_scan_requests_count' => $pendingScanRequestsCount,
             'box_count' => $boxCount,
             'box_capacity_total' => $boxCapacityTotal,

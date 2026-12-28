@@ -43,7 +43,18 @@
     ];
 
     $oldItemId = (string) old('archive_item_id', '');
-    $oldJenis = (string) old('jenis_layanan', $jenisFilter === 'pinjam_fisik' ? 'pinjam_fisik' : 'pinjam_fisik');
+    $isSelectedElectronic = ! empty($selectedItem) && $selectedItem->medium === 'elektronik';
+    $rawOldJenis = (string) old('jenis_layanan', '');
+    $validServiceTypes = ['pinjam_fisik', 'scan_digital'];
+    if ($isSelectedElectronic) {
+        $oldJenis = 'scan_digital';
+    } elseif (in_array($rawOldJenis, $validServiceTypes, true)) {
+        $oldJenis = $rawOldJenis;
+    } elseif (in_array($jenisFilter, $validServiceTypes, true)) {
+        $oldJenis = $jenisFilter;
+    } else {
+        $oldJenis = 'pinjam_fisik';
+    }
     $hasActiveFilters = $jenisFilter !== '' || $statusFilter !== '' || $overdueFilter || $dateFromFilter !== '' || $dateToFilter !== '';
 @endphp
 <div class="container-fluid py-3 arsip-bidang-scope">
@@ -119,6 +130,15 @@
                         @endif
                     </select>
                     <div id="serviceItemSearchStatus" class="form-text small text-secondary" aria-live="polite">Ketik untuk mencari dokumen aktif pada unit ini.</div>
+                    @if(empty($selectedItem))
+                        <noscript>
+                            <div class="alert alert-info border-0 bg-info-subtle text-info-emphasis small py-2 mt-2 mb-0" data-nojs-catalog-hint="1">
+                                Pencarian dokumen otomatis memerlukan JavaScript. Tanpa JavaScript, buka
+                                <a href="{{ route('elabel.dynamic.catalog.index') }}" class="fw-semibold text-decoration-underline">Katalog Arsip</a>,
+                                buka halaman detail dokumen, lalu pilih <strong>Ajukan Layanan</strong>.
+                            </div>
+                        </noscript>
+                    @endif
                     @error('archive_item_id')
                         <div id="err-service-item" class="invalid-feedback">{{ $message }}</div>
                     @enderror
@@ -126,13 +146,13 @@
                 <div class="mb-2">
                     <label for="serviceJenisLayanan" class="form-label small fw-semibold">Jenis Layanan <span class="text-danger">*</span></label>
                     <select id="serviceJenisLayanan" name="jenis_layanan" class="form-select form-select-sm @error('jenis_layanan') is-invalid @enderror" required aria-describedby="help-service-jenis @error('jenis_layanan') err-service-jenis @enderror" @error('jenis_layanan') aria-invalid="true" @enderror>
-                        <option value="pinjam_fisik" @selected($oldJenis === 'pinjam_fisik')>Pinjam Fisik</option>
+                        <option value="pinjam_fisik" @selected($oldJenis === 'pinjam_fisik') @disabled($isSelectedElectronic)>Pinjam Fisik</option>
                         <option value="scan_digital" @selected($oldJenis === 'scan_digital')>Permintaan Scan Digital</option>
                     </select>
                     @error('jenis_layanan')
                         <div id="err-service-jenis" class="invalid-feedback">{{ $message }}</div>
                     @enderror
-                    <div id="help-service-jenis" class="form-text d-none text-warning-emphasis">
+                    <div id="help-service-jenis" class="form-text {{ $isSelectedElectronic ? '' : 'd-none' }} text-warning-emphasis">
                         Dokumen elektronik hanya mendukung Permintaan Scan Digital.
                     </div>
                 </div>
@@ -143,26 +163,65 @@
                         <div id="err-service-requester" class="invalid-feedback">{{ $message }}</div>
                     @enderror
                 </div>
-                <div id="serviceDueOnGroup" class="mb-2">
-                    <label for="serviceDueOn" class="form-label small fw-semibold">Tenggat Pengembalian (untuk Pinjam Fisik)</label>
-                    <input id="serviceDueOn" type="date" name="due_on" class="form-control form-control-sm @error('due_on') is-invalid @enderror" value="{{ old('due_on') }}" @error('due_on') aria-invalid="true" aria-describedby="err-service-due" @enderror>
+                <div id="serviceDueOnGroup" class="mb-2 {{ $isSelectedElectronic ? 'd-none' : '' }}">
+                    <label for="serviceDueOn" class="form-label small fw-semibold">Tenggat Pengembalian (hanya untuk Pinjam Fisik)</label>
+                    <input id="serviceDueOn" type="date" name="due_on" class="form-control form-control-sm @error('due_on') is-invalid @enderror" value="{{ $isSelectedElectronic ? '' : old('due_on') }}" @disabled($isSelectedElectronic) @error('due_on') aria-invalid="true" aria-describedby="err-service-due" @enderror>
+                    @if(! $isSelectedElectronic)
+                        <div class="form-text small text-secondary">Hanya berlaku untuk Pinjam Fisik; jika Anda memilih Permintaan Scan Digital, tenggat diabaikan oleh server.</div>
+                    @endif
                     @error('due_on')
                         <div id="err-service-due" class="invalid-feedback">{{ $message }}</div>
                     @enderror
                 </div>
                 <div class="mb-3">
                     <label for="serviceKeperluan" class="form-label small fw-semibold">Keperluan <span class="text-danger">*</span></label>
-                    <textarea id="serviceKeperluan" name="keperluan" rows="2" class="form-control form-control-sm @error('keperluan') is-invalid @enderror" required maxlength="1000" @error('keperluan') aria-invalid="true" aria-describedby="err-service-keperluan" @enderror>{{ old('keperluan') }}</textarea>
+                    <textarea id="serviceKeperluan" name="keperluan" rows="2" class="form-control form-control-sm @error('keperluan') is-invalid @enderror" required maxlength="1000" placeholder="Contoh: Verifikasi data untuk audit triwulan I" @error('keperluan') aria-invalid="true" aria-describedby="err-service-keperluan" @enderror>{{ old('keperluan') }}</textarea>
                     @error('keperluan')
                         <div id="err-service-keperluan" class="invalid-feedback">{{ $message }}</div>
                     @enderror
                 </div>
-                <button type="submit" class="btn btn-primary btn-sm">Ajukan Layanan</button>
+                <button type="submit" id="serviceSubmitBtn" class="btn btn-primary btn-sm arsip-touch-btn">Ajukan Layanan</button>
+
+                <details class="arsip-help-details mt-3">
+                    <summary class="small fw-semibold text-secondary">
+                        <span><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Panduan singkat layanan</span>
+                    </summary>
+                    <ul class="small text-secondary mb-0 ps-3 mt-2">
+                        <li><strong>Pinjam Fisik:</strong> dokumen keluar sementara dari box dan wajib dicatat kembali di halaman <em>Pengembalian</em>. Satu dokumen tidak dapat dipinjam fisik ganda secara bersamaan.</li>
+                        <li><strong>Permintaan Scan Digital:</strong> tanpa pengembalian fisik dan menjadi satu-satunya pilihan untuk dokumen elektronik.</li>
+                        <li><strong>Setelah disimpan:</strong> permohonan masuk ke <em>Antrean Menunggu</em> untuk disetujui, diselesaikan, atau ditolak oleh petugas berhak.</li>
+                    </ul>
+                </details>
             </form>
         </div>
 
         <div class="col-12 col-lg-8">
             <form method="GET" action="{{ route('elabel.dynamic.services.index') }}" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
+                <div class="d-flex flex-wrap gap-1 mb-2 pb-2 border-bottom">
+                    <a href="{{ route('elabel.dynamic.services.index', ['status' => 'pending']) }}"
+                       class="btn btn-sm {{ ($statusFilter === 'pending' && $jenisFilter === '' && ! $overdueFilter) ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Antrean Persetujuan
+                    </a>
+                    <a href="{{ route('elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'pending']) }}"
+                       class="btn btn-sm {{ ($jenisFilter === 'pinjam_fisik' && $statusFilter === 'pending') ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Pinjam Menunggu
+                    </a>
+                    <a href="{{ route('elabel.dynamic.services.index', ['jenis_layanan' => 'scan_digital', 'status' => 'pending']) }}"
+                       class="btn btn-sm {{ ($jenisFilter === 'scan_digital' && $statusFilter === 'pending') ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Scan Menunggu
+                    </a>
+                    <a href="{{ route('elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved']) }}"
+                       class="btn btn-sm {{ ($jenisFilter === 'pinjam_fisik' && $statusFilter === 'approved' && ! $overdueFilter) ? 'btn-primary' : 'btn-outline-secondary' }}">
+                        Sedang Dipinjam
+                    </a>
+                    <a href="{{ route('elabel.dynamic.services.index', ['jenis_layanan' => 'pinjam_fisik', 'status' => 'approved', 'overdue' => 1]) }}"
+                       class="btn btn-sm {{ $overdueFilter ? 'btn-danger' : 'btn-outline-danger' }}">
+                        Terlambat
+                    </a>
+                    <a href="{{ route('elabel.dynamic.returns.index') }}" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-box-arrow-in-left me-1" aria-hidden="true"></i>Terima Kembali Fisik
+                    </a>
+                </div>
                 <div class="row g-2 align-items-end">
                     <div class="col-12 col-sm-5">
                         <label for="filterServiceJenis" class="form-label small fw-semibold mb-1">Filter Jenis Layanan</label>
@@ -218,9 +277,12 @@
                         <tbody>
                             @forelse($loans as $loan)
                                 @php
+                                    $isScan = $loan->jenis_layanan === 'scan_digital';
                                     $jenisLabel = $serviceTypeLabels[$loan->jenis_layanan] ?? $loan->jenis_layanan;
                                     $statusInfo = $statusLabels[$loan->status_persetujuan] ?? ['label' => strtoupper($loan->status_persetujuan), 'class' => 'bg-primary-subtle text-primary'];
-                                    $dueFormatted = $loan->due_on?->format('d/m/Y') ?? '-';
+                                    $dueFormatted = $isScan ? 'Tidak berlaku (scan)' : ($loan->due_on?->format('d/m/Y') ?? 'Tanpa tenggat');
+                                    $canDecide = $loan->item && (auth()->user()?->can('loan', $loan->item) ?? false);
+                                    $approveLabel = $isScan ? 'Selesaikan Scan' : 'Setujui Pinjam';
                                 @endphp
                                 <tr>
                                     <td class="ps-3 small arsip-break-anywhere">
@@ -237,43 +299,21 @@
                                     <td class="small">{{ $loan->requester_name }}</td>
                                     <td><span class="badge bg-light text-dark border">{{ $jenisLabel }}</span></td>
                                     <td class="small text-nowrap">
-                                        {{ $dueFormatted }}
+                                        <span class="{{ $isScan ? 'text-secondary' : '' }}">{{ $dueFormatted }}</span>
                                         @if($loan->isOverdue())
                                             <span class="badge bg-danger ms-1">Terlambat</span>
                                         @endif
                                     </td>
                                     <td><span class="badge {{ $statusInfo['class'] }}">{{ $statusInfo['label'] }}</span></td>
                                     <td class="text-end pe-3 text-nowrap">
-                                        @if($loan->status_persetujuan === 'pending')
-                                            <div class="d-inline-flex gap-1">
-                                                <button type="button"
-                                                        class="btn btn-sm btn-success js-loan-decision-btn"
-                                                        data-decision="approve"
-                                                        data-action="{{ route('elabel.dynamic.services.approve', $loan) }}"
-                                                        data-register="{{ $loan->item?->register_no ?: '-' }}"
-                                                        data-doc-name="{{ $loan->item?->nama_dokumen ?? '-' }}"
-                                                        data-requester="{{ $loan->requester_name ?? '-' }}"
-                                                        data-purpose="{{ $loan->keperluan ?? '-' }}"
-                                                        data-service-type="{{ $jenisLabel }}"
-                                                        data-due="{{ $dueFormatted }}">
-                                                    Setujui
-                                                </button>
-                                                <button type="button"
-                                                        class="btn btn-sm btn-outline-danger js-loan-decision-btn"
-                                                        data-decision="reject"
-                                                        data-action="{{ route('elabel.dynamic.services.reject', $loan) }}"
-                                                        data-register="{{ $loan->item?->register_no ?: '-' }}"
-                                                        data-doc-name="{{ $loan->item?->nama_dokumen ?? '-' }}"
-                                                        data-requester="{{ $loan->requester_name ?? '-' }}"
-                                                        data-purpose="{{ $loan->keperluan ?? '-' }}"
-                                                        data-service-type="{{ $jenisLabel }}"
-                                                        data-due="{{ $dueFormatted }}">
-                                                    Tolak
-                                                </button>
-                                            </div>
-                                        @else
-                                            <span class="small text-muted">-</span>
-                                        @endif
+                                        @include('elabel.dynamic.operations.partials.loan-decision-controls', [
+                                            'loan' => $loan,
+                                            'unit' => $unit,
+                                            'canDecide' => $canDecide,
+                                            'jenisLabel' => $jenisLabel,
+                                            'dueFormatted' => $dueFormatted,
+                                            'isCard' => false,
+                                        ])
                                     </td>
                                 </tr>
                             @empty
@@ -286,9 +326,12 @@
                 <div class="arsip-panel-cards p-3 flex-column gap-2" data-mobile-list="services">
                     @forelse($loans as $loan)
                         @php
+                            $isScanMobile = $loan->jenis_layanan === 'scan_digital';
                             $jenisLabel = $serviceTypeLabels[$loan->jenis_layanan] ?? $loan->jenis_layanan;
                             $statusInfo = $statusLabels[$loan->status_persetujuan] ?? ['label' => strtoupper($loan->status_persetujuan), 'class' => 'bg-primary-subtle text-primary'];
-                            $dueFormatted = $loan->due_on?->format('d/m/Y') ?? '-';
+                            $dueFormatted = $isScanMobile ? 'Tidak berlaku (scan)' : ($loan->due_on?->format('d/m/Y') ?? 'Tanpa tenggat');
+                            $canDecideMobile = $loan->item && (auth()->user()?->can('loan', $loan->item) ?? false);
+                            $approveLabelMobile = $isScanMobile ? 'Selesaikan Scan' : 'Setujui Pinjam';
                         @endphp
                         <div class="arsip-card-item small">
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
@@ -310,34 +353,14 @@
                             @if(!empty($loan->catatan_admin))
                                 <div class="text-muted arsip-break-anywhere mb-2"><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>Catatan: {{ $loan->catatan_admin }}</div>
                             @endif
-                            @if($loan->status_persetujuan === 'pending')
-                                <div class="d-flex flex-wrap gap-2 mt-2">
-                                    <button type="button"
-                                            class="btn btn-sm btn-success flex-grow-1 arsip-touch-btn js-loan-decision-btn"
-                                            data-decision="approve"
-                                            data-action="{{ route('elabel.dynamic.services.approve', $loan) }}"
-                                            data-register="{{ $loan->item?->register_no ?: '-' }}"
-                                            data-doc-name="{{ $loan->item?->nama_dokumen ?? '-' }}"
-                                            data-requester="{{ $loan->requester_name ?? '-' }}"
-                                            data-purpose="{{ $loan->keperluan ?? '-' }}"
-                                            data-service-type="{{ $jenisLabel }}"
-                                            data-due="{{ $dueFormatted }}">
-                                        Setujui
-                                    </button>
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-danger flex-grow-1 arsip-touch-btn js-loan-decision-btn"
-                                            data-decision="reject"
-                                            data-action="{{ route('elabel.dynamic.services.reject', $loan) }}"
-                                            data-register="{{ $loan->item?->register_no ?: '-' }}"
-                                            data-doc-name="{{ $loan->item?->nama_dokumen ?? '-' }}"
-                                            data-requester="{{ $loan->requester_name ?? '-' }}"
-                                            data-purpose="{{ $loan->keperluan ?? '-' }}"
-                                            data-service-type="{{ $jenisLabel }}"
-                                            data-due="{{ $dueFormatted }}">
-                                        Tolak
-                                    </button>
-                                </div>
-                            @endif
+                            @include('elabel.dynamic.operations.partials.loan-decision-controls', [
+                                'loan' => $loan,
+                                'unit' => $unit,
+                                'canDecide' => $canDecideMobile,
+                                'jenisLabel' => $jenisLabel,
+                                'dueFormatted' => $dueFormatted,
+                                'isCard' => true,
+                            ])
                         </div>
                     @empty
                         <div class="text-center text-secondary py-3">Belum ada data layanan arsip yang sesuai filter.</div>
@@ -467,11 +490,40 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
     syncSvcFilterBadge();
-    if (itemSelect) itemSelect.addEventListener('change', syncServiceForm);
+    if (itemSelect) {
+        itemSelect.addEventListener('change', function () {
+            const opt = itemSelect.selectedIndex >= 0 ? itemSelect.options[itemSelect.selectedIndex] : null;
+            selectedMedium = opt ? (opt.dataset.medium || '') : '';
+            syncServiceForm();
+        });
+    }
     if (jenisSelect) jenisSelect.addEventListener('change', syncServiceForm);
     syncServiceForm();
 
-    // 2. Modal konfirmasi keputusan Setujui / Tolak
+    // Penjagaan klik ganda pada formulir ajukan layanan
+    const serviceReqForm = document.getElementById('archiveServiceRequestForm');
+    const serviceSubmitBtn = document.getElementById('serviceSubmitBtn');
+    let isSubmittingServiceReq = false;
+    if (serviceReqForm) {
+        serviceReqForm.addEventListener('submit', function (e) {
+            if (isSubmittingServiceReq) {
+                e.preventDefault();
+                return;
+            }
+            isSubmittingServiceReq = true;
+            if (serviceSubmitBtn) {
+                serviceSubmitBtn.disabled = true;
+                serviceSubmitBtn.textContent = 'Mengirim...';
+            }
+        });
+    }
+
+    // 2. Modal konfirmasi keputusan Setujui Pinjam / Selesaikan Scan / Tolak
+    // Tampilkan grup tombol modal hanya saat JavaScript aktif (saat JS mati tetap d-none)
+    document.querySelectorAll('.js-loan-decision-js-group').forEach(function (group) {
+        group.classList.remove('d-none');
+    });
+
     const modalEl = document.getElementById('modalLoanDecision');
     const decisionForm = document.getElementById('loanDecisionForm');
     const titleEl = document.getElementById('modalLoanDecisionTitle');
@@ -490,6 +542,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (submitBtn) submitBtn.disabled = false;
 
                 const isApprove = btn.dataset.decision === 'approve';
+                const isScanService = btn.dataset.serviceCode === 'scan_digital';
                 decisionForm.setAttribute('action', btn.dataset.action || '');
                 if (noteEl) noteEl.value = '';
 
@@ -501,16 +554,22 @@ document.addEventListener('DOMContentLoaded', function () {
                 document.getElementById('decPurpose').textContent = btn.dataset.purpose || '-';
 
                 if (titleEl) {
-                    titleEl.textContent = isApprove ? 'Konfirmasi Persetujuan Layanan' : 'Konfirmasi Penolakan Layanan';
+                    titleEl.textContent = !isApprove
+                        ? 'Konfirmasi Penolakan Layanan'
+                        : (isScanService ? 'Konfirmasi Selesaikan Permintaan Scan' : 'Konfirmasi Persetujuan Pinjam Fisik');
                 }
                 if (introEl) {
-                    introEl.textContent = isApprove
-                        ? 'Pastikan rincian permohonan di bawah ini sudah sesuai sebelum menyetujui layanan.'
-                        : 'Permohonan ini akan ditolak dan tidak dapat diproses ulang. Tambahkan catatan alasan bila perlu.';
+                    introEl.textContent = !isApprove
+                        ? 'Permohonan ini akan ditolak dan tidak dapat diproses ulang. Tambahkan catatan alasan bila perlu.'
+                        : (isScanService
+                            ? 'Permintaan scan digital ini akan ditandai disetujui/selesai tanpa memerlukan proses pengembalian fisik.'
+                            : 'Pinjaman fisik ini akan menjadi aktif. Setelah dokumen selesai digunakan, catat pengembaliannya pada halaman Pengembalian.');
                 }
                 if (submitBtn) {
                     submitBtn.className = isApprove ? 'btn btn-success btn-sm' : 'btn btn-danger btn-sm';
-                    submitBtn.textContent = isApprove ? 'Ya, Setujui Permohonan' : 'Ya, Tolak Permohonan';
+                    submitBtn.textContent = !isApprove
+                        ? 'Ya, Tolak Permohonan'
+                        : (isScanService ? 'Ya, Selesaikan Scan' : 'Ya, Setujui Pinjam Fisik');
                 }
 
                 const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);

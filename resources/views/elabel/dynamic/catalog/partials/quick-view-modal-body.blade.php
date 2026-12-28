@@ -104,7 +104,7 @@
         <ul class="nav nav-tabs arsip-qv-tabs border-bottom-0 flex-nowrap overflow-x-auto" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active text-nowrap" id="{{ $tabPrefix }}-info-tab" data-bs-toggle="tab" data-bs-target="#{{ $tabPrefix }}-info" type="button" role="tab" aria-controls="{{ $tabPrefix }}-info" aria-selected="true">
-                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Informasi
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Informasi Dokumen
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -114,7 +114,7 @@
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link text-nowrap" id="{{ $tabPrefix }}-docs-tab" data-bs-toggle="tab" data-bs-target="#{{ $tabPrefix }}-docs" type="button" role="tab" aria-controls="{{ $tabPrefix }}-docs" aria-selected="false">
-                    <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Dokumen
+                    <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Riwayat File
                     @if($canReadFile && $item->primaryVersions->isNotEmpty())
                         <span class="badge bg-primary-subtle text-primary ms-1">{{ $item->primaryVersions->count() }}</span>
                     @endif
@@ -154,7 +154,7 @@
                         <div class="arsip-qv-value">{{ $mediumLabel }}</div>
                     </div>
                     <div class="col-6 col-md-4">
-                        <div class="arsip-qv-label">Kondisi Digital</div>
+                        <div class="arsip-qv-label">Kondisi File</div>
                         <div class="arsip-qv-value">
                             <span class="badge {{ $digitalBadge['class'] }}">{{ $digitalBadge['label'] }}</span>
                         </div>

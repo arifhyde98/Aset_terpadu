@@ -9,12 +9,19 @@
     $headerReselectRequired = $headerUser ? $headerUnitContext->isReselectRequired(request(), $headerUser) : false;
     $showUnitSwitcher = $headerAccessibleUnits->count() > 1
         || ($headerAccessibleUnits->count() === 1 && ($headerReselectRequired || ! $headerActiveUnit));
+    $headerHomeUrl = ($headerUser && $headerUser->role === \App\Enums\UserRole::ADMIN_ARSIP)
+        ? route('elabel.dashboard')
+        : route('elabel.dynamic.dashboard');
 @endphp
 
 @if($headerAccessibleUnits->isNotEmpty())
 <div class="container-fluid pt-2 pb-0 arsip-bidang-scope" data-arsip-unit-header="1">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 bg-body border rounded-3 px-3 py-2 shadow-sm small">
         <div class="d-flex flex-wrap align-items-center gap-2 min-w-0 flex-grow-1">
+            <a href="{{ $headerHomeUrl }}" class="btn btn-sm btn-outline-secondary text-nowrap flex-shrink-0" data-arsip-home-link="1">
+                <i class="bi bi-house-door me-1" aria-hidden="true"></i>Beranda Arsip Bidang
+            </a>
+            <span class="text-body-tertiary d-none d-sm-inline" aria-hidden="true">|</span>
             <i class="bi bi-diagram-3-fill text-primary flex-shrink-0" aria-hidden="true"></i>
             <span class="text-secondary text-nowrap">Unit Arsip Aktif:</span>
             @if($headerActiveUnit)

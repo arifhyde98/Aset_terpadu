@@ -1,38 +1,177 @@
 @extends('layouts.app')
 
 @section('content')
+@php
+    $lifecycle = $item->lifecycle ?? 'aktif';
+    $isExited = $lifecycle === 'keluar';
+    $isElectronic = $item->medium === 'elektronik';
+    $mediumLabel = $item->medium === 'keduanya' ? 'Fisik & Digital' : ucfirst((string) $item->medium);
+    $canEditItem = auth()->user()?->can('edit', $item) ?? false;
+
+    $lifecycleBadge = match ($lifecycle) {
+        'keluar' => ['label' => 'Keluar', 'class' => 'bg-danger-subtle text-danger-emphasis'],
+        'inaktif' => ['label' => 'Inaktif', 'class' => 'bg-secondary-subtle text-secondary-emphasis'],
+        default => ['label' => 'Aktif', 'class' => 'bg-primary-subtle text-primary-emphasis'],
+    };
+
+    $digitalBadge = match ($digitalCondition) {
+        'lengkap' => ['label' => 'Lengkap', 'class' => 'bg-success-subtle text-success-emphasis'],
+        'berkas_rusak' => ['label' => 'Berkas Rusak', 'class' => 'bg-danger-subtle text-danger-emphasis'],
+        default => ['label' => 'Belum Dipindai', 'class' => 'bg-warning-subtle text-warning-emphasis'],
+    };
+
+    if ($isElectronic) {
+        $loanStatusMeta = [
+            'label' => 'Non-fisik (elektronik)',
+            'class' => 'bg-info-subtle text-info-emphasis',
+            'note' => 'Dokumen elektronik tidak dipinjam secara fisik.',
+        ];
+    } elseif ($isExited) {
+        $loanStatusMeta = [
+            'label' => 'Keluar dari katalog aktif',
+            'class' => 'bg-danger-subtle text-danger-emphasis',
+            'note' => 'Slot box dilepas sementara; riwayat dan file tetap tersimpan.',
+        ];
+    } elseif (! empty($hasActivePhysicalLoan)) {
+        $loanStatusMeta = [
+            'label' => 'Sedang dipinjam fisik',
+            'class' => 'bg-danger-subtle text-danger-emphasis',
+            'note' => 'Tidak dapat dikeluarkan hingga pengembalian diselesaikan.',
+        ];
+    } elseif ($canEditItem) {
+        $loanStatusMeta = [
+            'label' => 'Tidak ada pinjaman fisik aktif',
+            'class' => 'bg-success-subtle text-success-emphasis',
+            'note' => 'Terverifikasi pada unit aktif saat halaman dibuka.',
+        ];
+    } else {
+        $loanStatusMeta = [
+            'label' => 'Status pinjaman belum ditampilkan',
+            'class' => 'bg-secondary-subtle text-secondary-emphasis',
+            'note' => 'Informasi pinjaman fisik tidak disimpulkan dari status aktif.',
+        ];
+    }
+
+    $schemaLabelMap = [];
+    foreach (($schemaFields ?? []) as $sf) {
+        $sfName = (string) ($sf['name'] ?? '');
+        if ($sfName !== '') {
+            $schemaLabelMap[$sfName] = (string) ($sf['label'] ?? $sfName);
+        }
+    }
+
+    $isExitFormError = $errors->any() && (old('modal_source') === 'show_exit' || $errors->has('reason'));
+    $resolvedLocation = $locationLabel ?? ($item->box?->nomor_box ?? ($isElectronic ? 'Elektronik' : 'Lokasi belum tercatat'));
+@endphp
 <div class="container-fluid py-3 arsip-bidang-scope">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <div>
-            <h4 class="fw-bold text-navy mb-1">{{ $item->nama_dokumen }}</h4>
-            <p class="text-secondary small mb-0 font-monospace">
-                {{ $item->register_no }} · {{ $item->nomor_dokumen }} · Bentuk: {{ ucfirst($item->medium) }} · Akses: {{ strtoupper($item->access_level) }} · Status: {{ strtoupper($item->lifecycle ?? 'aktif') }}
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div class="min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                <span class="badge bg-primary-subtle text-primary font-monospace">{{ $item->register_no ?: '-' }}</span>
+                <span class="badge {{ $lifecycleBadge['class'] }}">{{ $lifecycleBadge['label'] }}</span>
+                <span class="badge bg-light text-dark border">{{ $mediumLabel }}</span>
+                <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ strtoupper($item->access_level) }}</span>
+            </div>
+            <h4 class="fw-bold text-navy mb-1 arsip-break-anywhere">{{ $item->nama_dokumen }}</h4>
+            <p class="text-secondary small mb-0 arsip-break-anywhere">
+                {{ $item->nomor_dokumen }}@if($item->tahun_dokumen) · Tahun {{ $item->tahun_dokumen }}@endif · {{ $item->archiveType?->nama ?? '-' }}
             </p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            @if(($item->lifecycle ?? 'aktif') !== 'keluar')
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if(! $isExited)
                 @can('loan', $item)
                     <a href="{{ route('elabel.dynamic.services.index', ['item_id' => $item->id]) }}"
-                       class="btn btn-outline-primary btn-sm js-open-show-service-modal">
+                       class="btn btn-primary btn-sm arsip-touch-btn js-open-show-service-modal">
                         <i class="bi bi-inbox me-1" aria-hidden="true"></i>Ajukan Layanan
                     </a>
                 @endcan
-                @if($item->medium !== 'elektronik')
+                @if(! $isElectronic)
                     @can('edit', $item)
                         <a href="{{ route('elabel.dynamic.movements.index', ['item_id' => $item->id]) }}"
-                           class="btn btn-outline-secondary btn-sm js-open-show-movement-modal">
+                           class="btn btn-outline-secondary btn-sm arsip-touch-btn js-open-show-movement-modal">
                             <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i>Pindahkan
                         </a>
                     @endcan
                 @endif
                 @can('edit', $item)
-                    <a href="#form-exit-arsip"
-                       class="btn btn-outline-danger btn-sm js-open-show-exit-modal">
-                        <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan Arsip
-                    </a>
+                    <details class="arsip-other-actions-menu">
+                        <summary class="btn btn-outline-secondary btn-sm arsip-touch-btn">
+                            <i class="bi bi-three-dots me-1" aria-hidden="true"></i>Tindakan lain
+                        </summary>
+                        <div class="arsip-other-actions-panel shadow-sm">
+                            <a href="#form-exit-arsip"
+                               class="arsip-other-actions-link text-danger js-open-show-exit-modal">
+                                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan dari katalog aktif
+                            </a>
+                        </div>
+                    </details>
                 @endcan
+            @elseif($canEditItem)
+                <a href="{{ route('elabel.dynamic.exits.index', ['state' => 'open']) }}" class="btn btn-outline-primary btn-sm arsip-touch-btn">
+                    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Pulihkan di Arsip Keluar
+                </a>
             @endif
-            <a href="{{ $backToCatalogUrl ?? route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Kembali ke Katalog</a>
+            <a href="{{ $backToCatalogUrl ?? route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm arsip-touch-btn">Kembali ke Katalog</a>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3 arsip-summary-strip">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+                <div class="text-secondary fw-semibold text-uppercase" style="font-size: 0.72rem;">Lokasi Penyimpanan</div>
+                <div class="fw-bold mt-1 {{ $isExited ? 'text-danger' : ($item->box?->nomor_box ? 'font-monospace text-navy' : 'text-secondary') }}">
+                    {{ $resolvedLocation }}
+                </div>
+                <div class="small text-secondary mt-1">
+                    @if($isExited)
+                        Slot box dilepas sementara
+                    @elseif($isElectronic)
+                        Penyimpanan digital (tanpa box fisik)
+                    @else
+                        @if($item->box?->rack?->room)
+                            {{ $item->box->rack->room->kode }} / {{ $item->box->rack->kode }} · T{{ $item->box->shelf_no ?? 1 }}
+                        @elseif($item->box?->lokasi_rak)
+                            {{ $item->box->lokasi_rak }}
+                        @else
+                            Detail rak belum tercatat
+                        @endif
+                        @if($item->folder)
+                            · Map {{ $item->folder->kode }}
+                        @endif
+                    @endif
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+                <div class="text-secondary fw-semibold text-uppercase" style="font-size: 0.72rem;">Status Peminjaman</div>
+                <div class="mt-1">
+                    <span class="badge {{ $loanStatusMeta['class'] }}">{{ $loanStatusMeta['label'] }}</span>
+                </div>
+                <div class="small text-secondary mt-1">{{ $loanStatusMeta['note'] }}</div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+                <div class="text-secondary fw-semibold text-uppercase" style="font-size: 0.72rem;">Kondisi File</div>
+                <div class="mt-1">
+                    <span class="badge {{ $digitalBadge['class'] }}">{{ $digitalBadge['label'] }}</span>
+                </div>
+                <div class="small text-secondary mt-1">
+                    @can('readFile', $item)
+                        {{ $item->primaryVersions->count() }} versi berkas terverifikasi
+                    @else
+                        Akses berkas memerlukan izin baca berkas
+                    @endcan
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+                <div class="text-secondary fw-semibold text-uppercase" style="font-size: 0.72rem;">Bentuk &amp; Akses</div>
+                <div class="fw-bold text-navy mt-1">{{ $mediumLabel }}</div>
+                <div class="small text-secondary mt-1">Tingkat akses: {{ strtoupper($item->access_level) }} · Status: {{ $lifecycleBadge['label'] }}</div>
+            </div>
         </div>
     </div>
 
@@ -41,26 +180,30 @@
     <div class="row g-3">
         <div class="col-12 col-lg-7">
             <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
-                <h6 class="fw-bold text-navy mb-3">Metadata Dokumen (Skema v{{ $item->typeVersion?->version ?? 1 }})</h6>
+                <h6 class="fw-bold text-navy mb-3">Informasi Dokumen <span class="text-secondary fw-normal small">(Skema v{{ $item->typeVersion?->version ?? 1 }})</span></h6>
                 <dl class="row small mb-0">
+                    <dt class="col-sm-4 text-secondary">Nomor Register</dt>
+                    <dd class="col-sm-8 font-monospace">{{ $item->register_no ?: '-' }}</dd>
+                    <dt class="col-sm-4 text-secondary">Nomor Dokumen</dt>
+                    <dd class="col-sm-8 arsip-break-anywhere">{{ $item->nomor_dokumen ?: '-' }}</dd>
                     <dt class="col-sm-4 text-secondary">Jenis Arsip</dt>
                     <dd class="col-sm-8">{{ $item->archiveType?->nama ?? '-' }}</dd>
-                    <dt class="col-sm-4 text-secondary">Box / Map</dt>
-                    <dd class="col-sm-8 {{ ($item->lifecycle ?? 'aktif') === 'keluar' ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : '') }}">
-                        {{ $locationLabel ?? ($item->box?->nomor_box ?? ($item->medium === 'elektronik' ? 'Elektronik' : 'Lokasi belum tercatat')) }}@if(($item->lifecycle ?? 'aktif') !== 'keluar' && $item->folder) / {{ $item->folder->kode }} @endif
+                    <dt class="col-sm-4 text-secondary">Lokasi Penyimpanan</dt>
+                    <dd class="col-sm-8 {{ $isExited ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : '') }}">
+                        {{ $resolvedLocation }}@if(! $isExited && $item->folder) / {{ $item->folder->kode }} — {{ $item->folder->nama }} @endif
                     </dd>
-                    <dt class="col-sm-4 text-secondary">Kondisi Digital</dt>
-                    <dd class="col-sm-8">{{ strtoupper(str_replace('_', ' ', $digitalCondition)) }}</dd>
+                    <dt class="col-sm-4 text-secondary">Kondisi File</dt>
+                    <dd class="col-sm-8"><span class="badge {{ $digitalBadge['class'] }}">{{ $digitalBadge['label'] }}</span></dd>
                     @foreach(($item->metadata ?? []) as $k => $v)
-                        <dt class="col-sm-4 text-secondary">{{ $k }}</dt>
-                        <dd class="col-sm-8">{{ is_bool($v) ? ($v ? 'Ya' : 'Tidak') : ($v ?? '-') }}</dd>
+                        <dt class="col-sm-4 text-secondary arsip-break-anywhere">{{ $schemaLabelMap[$k] ?? $k }}</dt>
+                        <dd class="col-sm-8 arsip-break-anywhere">{{ is_bool($v) ? ($v ? 'Ya' : 'Tidak') : ($v !== null && $v !== '' ? $v : '-') }}</dd>
                     @endforeach
                 </dl>
             </div>
 
             @can('edit', $item)
             <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
-                <h6 class="fw-bold text-navy mb-3">Sunting Metadata Dokumen</h6>
+                <h6 class="fw-bold text-navy mb-3">Ubah Informasi</h6>
                 <form method="POST" action="{{ route('elabel.dynamic.catalog.update', $item) }}">
                     @csrf
                     @method('PATCH')
@@ -111,50 +254,75 @@
                                 </div>
                             @endif
                         @endforeach
-                        <div class="col-12 mt-2">
-                            <button type="submit" class="btn btn-primary btn-sm">Simpan Perubahan Metadata</button>
+                        <div class="col-12 mt-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <button type="submit" class="btn btn-primary btn-sm">Simpan Perubahan</button>
+                            <span class="small text-secondary">Jika muncul galat konflik versi (diubah di tab lain), muat ulang halaman lalu simpan ulang.</span>
                         </div>
                     </div>
                 </form>
             </div>
 
-            @if(($item->lifecycle ?? 'aktif') !== 'keluar')
-            <div id="form-exit-arsip" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div>
-                        <h6 class="fw-bold text-danger mb-1">Keluarkan Arsip dari Katalog Aktif</h6>
-                        <p class="small text-secondary mb-0">Arsip keluar melepas slot box fisik tanpa menghapus riwayat atau berkas digitalnya.</p>
+            @if(! $isExited)
+            <details id="form-exit-arsip" class="card border-0 shadow-sm rounded-4 p-3 mb-3 arsip-danger-details" @if($isExitFormError) open @endif>
+                <summary class="d-flex justify-content-between align-items-center gap-2">
+                    <span class="fw-bold text-danger small">
+                        <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>Keluarkan dari katalog aktif (formulir langsung)
+                    </span>
+                    <span class="small text-secondary">Buka / Tutup</span>
+                </summary>
+                <div class="pt-3 mt-2 border-top">
+                    <div class="bg-body-tertiary border rounded-3 p-2 mb-3 small">
+                        <div><strong>Nomor Register:</strong> <span class="font-monospace fw-bold text-navy">{{ $item->register_no ?: '-' }}</span></div>
+                        <div class="mt-1">
+                            @if($isElectronic)
+                                Status dokumen berubah menjadi <strong>Keluar</strong> tanpa pelepasan slot box fisik.
+                            @else
+                                Slot box fisik <span class="font-monospace fw-semibold">{{ $item->box?->nomor_box ?? '-' }}</span> akan dilepas agar tersedia kembali.
+                            @endif
+                            Riwayat dan file digital tetap tersimpan serta dapat dipulihkan dari menu <strong>Arsip Keluar</strong>.
+                        </div>
                     </div>
-                    <button type="button"
-                            class="btn btn-outline-danger btn-sm js-open-show-exit-modal"
-                            @disabled(!empty($hasActivePhysicalLoan))>
-                        <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan Arsip
-                    </button>
-                </div>
-                @if(!empty($hasActivePhysicalLoan))
-                    <div class="alert alert-danger border-0 bg-danger-subtle text-danger-emphasis small py-2 mt-2 mb-0">
-                        <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Dokumen sedang dipinjam secara fisik dan tidak dapat dikeluarkan sampai dikembalikan.
-                    </div>
-                @endif
-                <noscript>
-                    <form method="POST" action="{{ route('elabel.dynamic.items.exit', $item) }}" class="mt-3">
+
+                    @if(! empty($hasActivePhysicalLoan))
+                        <div class="alert alert-danger border-0 bg-danger-subtle text-danger-emphasis small py-2 mb-3">
+                            <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Dokumen sedang dipinjam secara fisik dan tidak dapat dikeluarkan sampai pengembalian diselesaikan.
+                        </div>
+                    @endif
+
+                    <form method="POST" action="{{ route('elabel.dynamic.items.exit', $item) }}">
                         @csrf
                         <input type="hidden" name="_archive_unit_id" value="{{ $unit->id }}">
+                        <input type="hidden" name="modal_source" value="show_exit">
                         <div class="mb-2">
-                            <label for="exitReasonInput" class="form-label small fw-semibold">Alasan Pengeluaran</label>
-                            <textarea id="exitReasonInput" name="reason" rows="2" class="form-control form-control-sm" required maxlength="1000" placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara"></textarea>
+                            <label for="exitReasonInput" class="form-label small fw-semibold">Alasan Pengeluaran <span class="text-danger">*</span></label>
+                            <textarea id="exitReasonInput"
+                                      name="reason"
+                                      rows="2"
+                                      class="form-control form-control-sm @error('reason') is-invalid @enderror"
+                                      required
+                                      maxlength="1000"
+                                      @disabled(! empty($hasActivePhysicalLoan))
+                                      placeholder="Misal: Diserahkan ke Inspektorat sesuai Berita Acara">{{ $isExitFormError ? old('reason') : '' }}</textarea>
+                            @error('reason')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
                         </div>
-                        <button type="submit" class="btn btn-outline-danger btn-sm">Catat sebagai Arsip Keluar</button>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <button type="submit" class="btn btn-outline-danger btn-sm" @disabled(! empty($hasActivePhysicalLoan))>
+                                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan dari katalog aktif
+                            </button>
+                            <a href="{{ url()->current() }}" class="btn btn-light btn-sm">Batal</a>
+                        </div>
                     </form>
-                </noscript>
-            </div>
+                </div>
+            </details>
             @endif
             @endcan
         </div>
 
         <div class="col-12 col-lg-5">
             <div class="card border-0 shadow-sm rounded-4 p-3 mb-3">
-                <h6 class="fw-bold text-navy mb-3">Riwayat Versi Berkas Privat</h6>
+                <h6 class="fw-bold text-navy mb-3">Riwayat File</h6>
                 @forelse($item->primaryVersions as $ver)
                     @php
                         $verExt = strtolower((string) $ver->file_type);
@@ -169,9 +337,7 @@
                         </div>
                         <div class="d-inline-flex gap-1 flex-shrink-0">
                             @if($canPreviewFormat)
-                                @include('elabel.dynamic.catalog.partials.show-operation-modals')
-
-@can('preview', $item)
+                                @can('preview', $item)
                                     <button type="button"
                                             class="btn btn-sm btn-outline-secondary js-archive-preview-btn"
                                             data-preview-url="{{ route('elabel.dynamic.items.versions.preview', [$item, $ver]) }}"
@@ -622,6 +788,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (uploadInput) {
             uploadInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
             uploadInput.focus({ preventScroll: true });
+        }
+    } else if (window.location.hash === '#form-exit-arsip') {
+        const exitDetails = document.getElementById('form-exit-arsip');
+        if (exitDetails && exitDetails.tagName === 'DETAILS') {
+            exitDetails.open = true;
+            exitDetails.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
     }
 });

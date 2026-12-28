@@ -107,9 +107,9 @@
 
     <form method="GET" action="{{ route('elabel.dynamic.catalog.index') }}" class="card border-0 shadow-sm rounded-4 p-3 mb-3">
         <div class="row g-2 align-items-end">
-            <div class="col-12 col-md-3">
-                <label for="filterCatalogQ" class="form-label small fw-semibold mb-1">Pencarian</label>
-                <input id="filterCatalogQ" type="text" name="q" value="{{ $filters['q'] ?? '' }}" class="form-control form-control-sm" placeholder="Nomor Register / No. Dokumen / Nama">
+            <div class="col-12 col-md-4">
+                <label for="filterCatalogQ" class="form-label small fw-semibold mb-1">Cari Dokumen</label>
+                <input id="filterCatalogQ" type="text" name="q" value="{{ $filters['q'] ?? '' }}" class="form-control form-control-sm" placeholder="Perihal, Nomor Dokumen, atau Nomor Register">
             </div>
             <div class="col-6 col-md-2">
                 <label for="filterCatalogType" class="form-label small fw-semibold mb-1">Jenis Arsip</label>
@@ -133,29 +133,24 @@
                 <label for="filterCatalogTahun" class="form-label small fw-semibold mb-1">Tahun</label>
                 <input id="filterCatalogTahun" type="number" name="tahun" value="{{ $filters['tahun'] ?? '' }}" class="form-control form-control-sm" placeholder="2026">
             </div>
-            <div class="col-6 col-md-3 d-flex gap-2">
-                <div class="modal fade" id="modalCatalogQuickView" tabindex="-1" aria-labelledby="modalCatalogQuickViewTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">
-        <div class="modal-content border-0 shadow rounded-4" id="catalogQuickViewContent">
-            <div class="modal-header border-bottom">
-                <h5 class="modal-title fw-bold text-navy fs-6" id="modalCatalogQuickViewTitle">Ringkasan Dokumen</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-            <div class="modal-body py-5 text-center text-secondary">
-                <div class="spinner-border spinner-border-sm text-primary me-2" role="status" aria-hidden="true"></div>
-                Memuat ringkasan dokumen...
-            </div>
-        </div>
-    </div>
-</div>
-
-@if(($filters['digital'] ?? null) === 'missing')
+            <div class="col-6 col-md-2 d-flex gap-2">
+                @if(($filters['digital'] ?? null) === 'missing')
                     <input type="hidden" name="digital" value="missing">
                 @endif
-                <button type="submit" class="btn btn-primary btn-sm">Terapkan</button>
+                <button type="submit" class="btn btn-primary btn-sm flex-fill">Terapkan</button>
                 <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Reset</a>
             </div>
         </div>
+        <details class="arsip-help-details mt-2 pt-2 border-top">
+            <summary class="small fw-semibold text-secondary">
+                <span><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Tips pencarian &amp; penjelasan visibilitas dokumen</span>
+            </summary>
+            <ul class="small text-secondary mb-0 ps-3 mt-2">
+                <li><strong>Contoh pencarian:</strong> ketik potongan nomor (<code>ST-2026</code>), nomor register (<code>REG-...</code>), atau kata kunci perihal lalu klik <em>Terapkan</em>.</li>
+                <li><strong>Hak akses:</strong> katalog hanya menampilkan dokumen internal unit aktif dan dokumen sensitif yang telah diberi izin lihat metadata kepada Anda.</li>
+                <li><strong>Langkah berikut:</strong> klik judul atau <em>Ringkas</em> untuk melihat ringkasan cepat, atau klik <em>Buka</em> untuk mengelola layanan, pemindahan, dan berkas.</li>
+            </ul>
+        </details>
     </form>
 
     <div class="card border-0 shadow-sm rounded-4">
@@ -163,12 +158,11 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th class="ps-3">Nomor &amp; Nama Dokumen</th>
-                        <th>Jenis</th>
-                        <th>Bentuk &amp; Status</th>
-                        <th>Kondisi Digital</th>
-                        <th>Lokasi</th>
-                        <th class="text-end pe-3">Detail</th>
+                        <th class="ps-3">Perihal &amp; Nomor Dokumen</th>
+                        <th>Lokasi Penyimpanan</th>
+                        <th>Bentuk &amp; Ketersediaan Fisik</th>
+                        <th>Kondisi File</th>
+                        <th class="text-end pe-3">Tindakan</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -180,6 +174,11 @@
                             $locationLabel = $meta['location_label'];
                             $quickScanState = $meta['quick_scan_state'];
                             $canQuickScan = $meta['can_quick_scan'];
+                            $isExited = ($item->lifecycle ?? 'aktif') === 'keluar';
+                            $isElectronic = $item->medium === 'elektronik';
+                            $physicalStatusText = $isElectronic
+                                ? 'Non-fisik (elektronik)'
+                                : ($isExited ? 'Keluar dari penyimpanan' : 'Status pinjam: lihat detail');
                             $detailParams = array_filter(array_merge($filters, [
                                 'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
                             ]), static fn ($v) => $v !== null && $v !== '');
@@ -196,16 +195,29 @@
                                         data-qv-register-no="{{ $item->register_no ?: '-' }}">
                                     {{ $item->nama_dokumen }}
                                 </button>
-                                <div>
-                                    <small class="text-secondary">{{ $item->nomor_dokumen }} @if($item->tahun_dokumen) · {{ $item->tahun_dokumen }} @endif</small>
+                                <div class="small text-secondary mt-1">
+                                    <span>{{ $item->nomor_dokumen }}</span>
+                                    @if($item->tahun_dokumen) · {{ $item->tahun_dokumen }} @endif
+                                    · {{ $item->archiveType?->nama ?? '-' }}
                                 </div>
+                                @if($item->register_no)
+                                    <div class="font-monospace text-secondary" style="font-size: 0.74rem;">{{ $item->register_no }}</div>
+                                @endif
                             </td>
-                            <td>{{ $item->archiveType?->nama ?? '-' }}</td>
+                            <td class="small">
+                                <div class="{{ $isExited ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace fw-semibold text-navy' : 'text-secondary') }}">
+                                    {{ $locationLabel }}
+                                </div>
+                                @if(! $isExited && $item->folder)
+                                    <div class="text-secondary" style="font-size: 0.76rem;">Map: {{ $item->folder->kode }}</div>
+                                @endif
+                            </td>
                             <td>
-                                <div class="d-flex flex-wrap gap-1">
+                                <div class="d-flex flex-wrap gap-1 mb-1">
                                     <span class="badge bg-light text-dark border">{{ $item->medium === 'keduanya' ? 'Fisik & Digital' : ucfirst($item->medium) }}</span>
                                     <span class="badge {{ $lifecycleMeta['badge'] }}">{{ $lifecycleMeta['label'] }}</span>
                                 </div>
+                                <div class="text-secondary" style="font-size: 0.76rem;">{{ $physicalStatusText }}</div>
                             </td>
                             <td>
                                 @if($cond === 'lengkap')
@@ -218,9 +230,6 @@
                                 @if(($filters['digital'] ?? null) === 'missing' && $quickScanState === 'needs_review')
                                     <span class="badge bg-info-subtle text-info-emphasis ms-1">Perlu Tinjau</span>
                                 @endif
-                            </td>
-                            <td class="small {{ ($item->lifecycle ?? 'aktif') === 'keluar' ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : 'text-secondary') }}">
-                                {{ $locationLabel }}
                             </td>
                             <td class="text-end pe-3 text-nowrap">
                                 <div class="d-inline-flex gap-1">
@@ -247,7 +256,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-center text-secondary py-4">Tidak ada dokumen yang sesuai filter.</td></tr>
+                        <tr><td colspan="5" class="text-center text-secondary py-4">Tidak ada dokumen yang sesuai filter.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -262,6 +271,11 @@
                     $locationLabel = $meta['location_label'];
                     $quickScanState = $meta['quick_scan_state'];
                     $canQuickScanMobile = $meta['can_quick_scan'];
+                    $isExitedMobile = ($item->lifecycle ?? 'aktif') === 'keluar';
+                    $isElectronicMobile = $item->medium === 'elektronik';
+                    $physicalStatusMobile = $isElectronicMobile
+                        ? 'Non-fisik (elektronik)'
+                        : ($isExitedMobile ? 'Keluar dari penyimpanan' : 'Status pinjam: lihat detail');
                     $detailParams = array_filter(array_merge($filters, [
                         'page' => $items->currentPage() > 1 ? $items->currentPage() : null,
                     ]), static fn ($v) => $v !== null && $v !== '');
@@ -294,12 +308,15 @@
                     <div class="text-secondary arsip-break-anywhere mb-2">
                         {{ $item->nomor_dokumen }}@if($item->tahun_dokumen) · {{ $item->tahun_dokumen }}@endif · {{ $item->archiveType?->nama ?? '-' }}
                     </div>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 text-secondary">
-                        <span class="badge bg-light text-dark border">{{ $item->medium === 'keduanya' ? 'Fisik & Digital' : ucfirst($item->medium) }}</span>
-                        <span class="badge {{ $lifecycleMeta['badge'] }}">{{ $lifecycleMeta['label'] }}</span>
-                        <span class="{{ ($item->lifecycle ?? 'aktif') === 'keluar' ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace' : '') }}">
-                            <i class="bi bi-box-seam me-1" aria-hidden="true"></i>{{ $locationLabel }}
-                        </span>
+                    <div class="border rounded-3 px-2 py-1 mb-2 bg-body-tertiary">
+                        <div class="{{ $isExitedMobile ? 'text-danger fw-semibold' : ($item->box?->nomor_box ? 'font-monospace fw-semibold text-navy' : 'text-secondary') }}">
+                            <i class="bi bi-box-seam me-1" aria-hidden="true"></i>{{ $locationLabel }}@if(! $isExitedMobile && $item->folder) · Map {{ $item->folder->kode }}@endif
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-1 text-secondary">
+                            <span class="badge bg-light text-dark border">{{ $item->medium === 'keduanya' ? 'Fisik & Digital' : ucfirst($item->medium) }}</span>
+                            <span class="badge {{ $lifecycleMeta['badge'] }}">{{ $lifecycleMeta['label'] }}</span>
+                            <span style="font-size: 0.74rem;">{{ $physicalStatusMobile }}</span>
+                        </div>
                     </div>
                     <div class="d-grid gap-2">
                         @if($canQuickScanMobile)
@@ -586,6 +603,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (modalEl && formEl && fileInput) {
+        let isQuickScanSubmitting = false;
+
         document.querySelectorAll('.js-quick-scan-btn').forEach(function (btn) {
             btn.addEventListener('click', function () {
                 if (quickViewModalEl) {
@@ -593,6 +612,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     if (existingQvModal) existingQvModal.hide();
                 }
                 lastTriggerBtn = btn;
+                isQuickScanSubmitting = false;
                 formEl.setAttribute('action', btn.dataset.uploadUrl || '#');
                 fileInput.value = '';
                 if (regNoEl) regNoEl.textContent = btn.dataset.registerNo || '-';
@@ -608,13 +628,20 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         modalEl.addEventListener('hidden.bs.modal', function () {
+            isQuickScanSubmitting = false;
             fileInput.value = '';
+            if (submitBtn) submitBtn.disabled = false;
             if (lastTriggerBtn && typeof lastTriggerBtn.focus === 'function') {
                 lastTriggerBtn.focus();
             }
         });
 
-        formEl.addEventListener('submit', function () {
+        formEl.addEventListener('submit', function (ev) {
+            if (isQuickScanSubmitting) {
+                ev.preventDefault();
+                return;
+            }
+            isQuickScanSubmitting = true;
             if (submitBtn) submitBtn.disabled = true;
         });
     }

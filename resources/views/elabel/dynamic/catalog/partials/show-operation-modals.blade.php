@@ -18,7 +18,12 @@
     {{-- MODAL P2.4a: AJUKAN LAYANAN --}}
     @can('loan', $item)
     @php
-        $defaultJenisLayanan = $isItemElectronic ? 'scan_digital' : old('jenis_layanan', 'pinjam_fisik');
+        $rawOldServiceJenis = (string) old('jenis_layanan', '');
+        $defaultJenisLayanan = $isItemElectronic
+            ? 'scan_digital'
+            : ($modalSource === 'show_service' && in_array($rawOldServiceJenis, ['pinjam_fisik', 'scan_digital'], true)
+                ? $rawOldServiceJenis
+                : 'pinjam_fisik');
     @endphp
     <div class="modal fade" id="modalShowServiceRequest" tabindex="-1" aria-labelledby="modalShowServiceRequestTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -247,7 +252,7 @@
             <div class="modal-content border-0 shadow rounded-4">
                 <div class="modal-header border-bottom flex-shrink-0">
                     <h5 class="modal-title fw-bold text-danger fs-6" id="modalShowExitItemTitle">
-                        <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Konfirmasi Keluarkan Arsip
+                        <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Keluarkan dari katalog aktif
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
                 </div>
@@ -306,7 +311,7 @@
                                 class="btn btn-danger btn-sm"
                                 @if(!empty($hasActivePhysicalLoan)) data-permanently-disabled="1" @endif
                                 @disabled(!empty($hasActivePhysicalLoan))>
-                            <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Ya, Keluarkan Arsip
+                            <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Ya, Keluarkan dari katalog aktif
                         </button>
                     </div>
                 </form>

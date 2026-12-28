@@ -109,10 +109,250 @@
     input:focus-visible,
     select:focus-visible,
     textarea:focus-visible,
+    summary:focus-visible,
     [tabindex]:focus-visible,
     .ts-wrapper.focus .ts-control {
         outline: 2px solid var(--bs-primary) !important;
         outline-offset: 2px;
         box-shadow: 0 0 0 0.2rem rgba(30, 64, 175, 0.25);
+    }
+
+    // P3B & P3B.1: Wizard 3 langkah registrasi arsip (terbatas pada formulir registrasi)
+    .arsip-wizard-stepper {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.4rem;
+        list-style: none;
+        padding: 0;
+        margin: 0 0 0.75rem;
+    }
+
+    .arsip-wizard-step-btn {
+        width: 100%;
+        min-width: 0;
+        min-height: 48px;
+        padding: 0.45rem 0.6rem;
+        border-radius: 0.75rem;
+        border: 1.5px solid var(--bs-border-color);
+        background-color: var(--bs-body-bg);
+        color: var(--bs-secondary-color);
+        text-align: left;
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        line-height: 1.25;
+        overflow: hidden;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .arsip-wizard-step-text {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: break-word;
+    }
+
+    .arsip-wizard-step-btn[aria-current="step"] {
+        border-color: var(--bs-primary);
+        background-color: var(--bs-primary-bg-subtle);
+        color: var(--bs-primary-text-emphasis);
+    }
+
+    .arsip-wizard-step-btn[data-step-state="done"] {
+        border-color: var(--bs-success-border-subtle);
+        background-color: var(--bs-success-bg-subtle);
+        color: var(--bs-success-text-emphasis);
+    }
+
+    .arsip-wizard-step-btn[data-step-state="error"] {
+        border-color: var(--bs-danger);
+        background-color: var(--bs-danger-bg-subtle);
+        color: var(--bs-danger-text-emphasis);
+    }
+
+    .arsip-wizard-step-num {
+        width: 1.65rem;
+        height: 1.65rem;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.78rem;
+        font-weight: 700;
+        flex-shrink: 0;
+        background-color: var(--bs-tertiary-bg);
+        color: var(--bs-body-color);
+    }
+
+    .arsip-wizard-step-btn[aria-current="step"] .arsip-wizard-step-num {
+        background-color: var(--bs-primary);
+        color: #ffffff;
+    }
+
+    .arsip-wizard-step-btn[data-step-state="done"] .arsip-wizard-step-num {
+        background-color: var(--bs-success);
+        color: #ffffff;
+    }
+
+    .arsip-wizard-step-btn[data-step-state="error"] .arsip-wizard-step-num {
+        background-color: var(--bs-danger);
+        color: #ffffff;
+    }
+
+    @media (max-width: 575.98px) {
+        .arsip-wizard-step-btn {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.25rem;
+            padding: 0.45rem 0.5rem;
+            font-size: 0.72rem;
+        }
+    }
+
+    .arsip-review-dl {
+        margin: 0;
+        display: grid;
+        gap: 0.5rem;
+    }
+
+    .arsip-review-row {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+        padding-bottom: 0.45rem;
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    .arsip-review-row:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+    }
+
+    .arsip-review-row dt {
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        color: var(--bs-secondary-color);
+    }
+
+    .arsip-review-row dd {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .arsip-filter-details {
+        border: 1px dashed var(--bs-border-color);
+        border-radius: 0.75rem;
+        background-color: var(--bs-body-bg);
+        padding: 0.5rem 0.75rem;
+    }
+
+    .arsip-filter-details > summary {
+        cursor: pointer;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--bs-primary);
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        list-style: none;
+    }
+
+    .arsip-filter-details > summary::-webkit-details-marker {
+        display: none;
+    }
+
+    // P4B: Pintu "Tindakan lain" tanpa JS (native <details>) pada detail arsip
+    .arsip-other-actions-menu {
+        position: relative;
+        display: inline-block;
+    }
+
+    .arsip-other-actions-menu > summary {
+        list-style: none;
+        cursor: pointer;
+    }
+
+    .arsip-other-actions-menu > summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .arsip-other-actions-panel {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 0.35rem);
+        z-index: 20;
+        min-width: 14.5rem;
+        max-width: calc(100vw - 2rem);
+        padding: 0.35rem;
+        border: 1px solid var(--bs-border-color);
+        border-radius: 0.75rem;
+        background-color: var(--bs-body-bg);
+    }
+
+    @media (max-width: 575.98px) {
+        .arsip-other-actions-panel {
+            left: 0;
+            right: auto;
+        }
+    }
+
+    .arsip-other-actions-link {
+        display: flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 0.45rem 0.65rem;
+        border-radius: 0.5rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .arsip-other-actions-link:hover,
+    .arsip-other-actions-link:focus-visible {
+        background-color: var(--bs-danger-bg-subtle);
+    }
+
+    .arsip-danger-details {
+        border: 1px solid var(--bs-danger-border-subtle) !important;
+    }
+
+    .arsip-danger-details > summary {
+        list-style: none;
+        cursor: pointer;
+        min-height: 36px;
+    }
+
+    .arsip-danger-details > summary::-webkit-details-marker {
+        display: none;
+    }
+
+    // P6: Panel panduan kontekstual ringkas tanpa JS (<details>)
+    .arsip-help-details > summary {
+        cursor: pointer;
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 32px;
+    }
+
+    .arsip-help-details > summary::-webkit-details-marker {
+        display: none;
+    }
+
+    // Keputusan layanan tanpa JS (native <details> pada kartu & tabel)
+    .arsip-nojs-decision-details > summary {
+        list-style: none;
+        cursor: pointer;
+    }
+
+    .arsip-nojs-decision-details > summary::-webkit-details-marker {
+        display: none;
     }
 }

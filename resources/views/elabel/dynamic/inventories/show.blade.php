@@ -16,7 +16,7 @@
     $allComplete = (bool) ($summary['all_complete'] ?? false);
 @endphp
 
-<div class="container-fluid py-3">
+<div class="container-fluid py-3 arsip-bidang-scope">
     {{-- Header Sesi --}}
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
@@ -179,6 +179,17 @@
     </div>
 
     {{-- Filter Status & Aksi Temuan Salah Lokasi --}}
+    <details class="card border-0 shadow-sm rounded-4 p-3 mb-3 arsip-help-details">
+        <summary class="small fw-semibold text-secondary">
+            <span><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Arti status pemeriksaan &amp; langkah tindak lanjut</span>
+        </summary>
+        <ul class="small text-secondary mb-0 ps-3 mt-2">
+            <li><strong>Lengkap:</strong> fisik dokumen ditemukan di box ini sesuai catatan sistem.</li>
+            <li><strong>Dipinjam:</strong> fisik sedang keluar karena peminjaman aktif yang disetujui.</li>
+            <li><strong>Salah Lokasi / Rusak / Tidak Ditemukan:</strong> dicatat sebagai selisih tanpa mengubah data dokumen asli secara otomatis; tindak lanjut dilakukan melalui menu <em>Pemindahan</em> atau <em>Layanan</em> setelah sesi ditutup.</li>
+        </ul>
+    </details>
+
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div class="d-flex flex-wrap gap-1">
             @php
