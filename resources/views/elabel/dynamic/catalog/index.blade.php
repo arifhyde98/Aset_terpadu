@@ -163,8 +163,7 @@
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th class="ps-3">Nomor Register</th>
-                        <th>Nomor &amp; Nama Dokumen</th>
+                        <th class="ps-3">Nomor &amp; Nama Dokumen</th>
                         <th>Jenis</th>
                         <th>Bentuk &amp; Status</th>
                         <th>Kondisi Digital</th>
@@ -188,8 +187,7 @@
                             $quickViewUrl = route('elabel.dynamic.catalog.show', array_merge(['item' => $item, 'format' => 'quick_view'], $detailParams));
                         @endphp
                         <tr id="catalog-item-{{ $item->id }}" tabindex="-1">
-                            <td class="ps-3 font-monospace small fw-semibold arsip-break-anywhere">{{ $item->register_no ?: '-' }}</td>
-                            <td class="arsip-break-anywhere">
+                            <td class="ps-3 arsip-break-anywhere">
                                 <button type="button"
                                         class="btn btn-link p-0 text-start fw-semibold text-navy arsip-qv-title-trigger js-catalog-quick-view-btn"
                                         data-quick-view-url="{{ $quickViewUrl }}"
@@ -249,7 +247,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="text-center text-secondary py-4">Tidak ada dokumen yang sesuai filter.</td></tr>
+                        <tr><td colspan="6" class="text-center text-secondary py-4">Tidak ada dokumen yang sesuai filter.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -272,7 +270,14 @@
                 @endphp
                 <div class="arsip-card-item small" data-catalog-row="{{ $item->id }}" tabindex="-1">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                        <span class="font-monospace fw-bold text-navy arsip-break-anywhere">{{ $item->register_no ?: '-' }}</span>
+                        <button type="button"
+                                class="btn btn-link p-0 text-start fw-semibold text-navy arsip-break-anywhere arsip-qv-title-trigger js-catalog-quick-view-btn"
+                                data-quick-view-url="{{ $quickViewUrl }}"
+                                data-detail-url="{{ $detailUrl }}"
+                                data-item-id="{{ $item->id }}"
+                                data-qv-register-no="{{ $item->register_no ?: '-' }}">
+                            {{ $item->nama_dokumen }}
+                        </button>
                         <div class="d-flex flex-wrap gap-1 justify-content-end flex-shrink-0">
                             @if($cond === 'lengkap')
                                 <span class="badge bg-success-subtle text-success-emphasis">Lengkap</span>
@@ -285,16 +290,6 @@
                                 <span class="badge bg-info-subtle text-info-emphasis">Perlu Tinjau</span>
                             @endif
                         </div>
-                    </div>
-                    <div class="mb-1">
-                        <button type="button"
-                                class="btn btn-link p-0 text-start fw-semibold text-navy arsip-break-anywhere arsip-qv-title-trigger js-catalog-quick-view-btn"
-                                data-quick-view-url="{{ $quickViewUrl }}"
-                                data-detail-url="{{ $detailUrl }}"
-                                data-item-id="{{ $item->id }}"
-                                data-qv-register-no="{{ $item->register_no ?: '-' }}">
-                            {{ $item->nama_dokumen }}
-                        </button>
                     </div>
                     <div class="text-secondary arsip-break-anywhere mb-2">
                         {{ $item->nomor_dokumen }}@if($item->tahun_dokumen) · {{ $item->tahun_dokumen }}@endif · {{ $item->archiveType?->nama ?? '-' }}
