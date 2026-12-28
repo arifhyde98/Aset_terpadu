@@ -9,9 +9,11 @@ use App\Models\IntegrationAuditLog;
 use App\Models\Opd;
 use App\Models\User;
 use App\Models\Vehicle;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -19,6 +21,28 @@ use Tests\TestCase;
 
 class EbmdReconciliationNibarTest extends TestCase
 {
+    private function useLegacyBangunanTable(): void
+    {
+        // Simulasikan instalasi lama tanpa indeks unik hanya pada koneksi tes ini.
+        Schema::create('aset_bangunan', function (Blueprint $table) {
+            $table->temporary();
+            $table->id();
+            $table->string('kode_bangunan', 50);
+            $table->string('nama_bangunan');
+            $table->unsignedBigInteger('opd_id')->nullable();
+            $table->decimal('luas_lantai', 12, 2)->default(0);
+            $table->decimal('harga_perolehan', 18, 2)->default(0);
+            $table->string('kondisi', 50)->default('Baik');
+            $table->timestamps();
+        });
+
+        $this->beforeApplicationDestroyed(function () {
+            DB::statement(DB::getDriverName() === 'sqlite'
+                ? 'DROP TABLE IF EXISTS temp.aset_bangunan'
+                : 'DROP TEMPORARY TABLE IF EXISTS aset_bangunan');
+        });
+    }
+
     protected function createExcelFile(array $rows, string $filename = 'test_ebmd.xlsx'): UploadedFile
     {
         $spreadsheet = new Spreadsheet();
@@ -261,6 +285,7 @@ class EbmdReconciliationNibarTest extends TestCase
      */
     public function test_06_duplicate_nibar_in_sipat(): void
     {
+        $this->useLegacyBangunanTable();
         Storage::fake('local');
         $user = User::factory()->create(['role' => UserRole::SUPERADMIN]);
 
@@ -1003,6 +1028,7 @@ class EbmdReconciliationNibarTest extends TestCase
      */
     public function test_21_opd_scope_nibar_in_multiple_other_opds_global_conflict(): void
     {
+        $this->useLegacyBangunanTable();
         Storage::fake('local');
         $user = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $opdA = Opd::create(['nama' => 'Dinas Pendidikan ' . rand(10000, 99999)]);
@@ -1011,7 +1037,6 @@ class EbmdReconciliationNibarTest extends TestCase
 
         $nibar = '00' . rand(10000000, 99999999);
 
-        // Gunakan model Bangunan yang tidak memiliki UNIQUE constraint pada kode_bangunan di level database
         $bgnB = Bangunan::withoutEvents(fn() => Bangunan::create([
             'kode_bangunan'     => $nibar,
             'nama_bangunan'     => 'Gedung Lab',
@@ -1173,6 +1198,7 @@ class EbmdReconciliationNibarTest extends TestCase
      */
     public function test_24_opd_scope_global_conflict_does_not_update_or_insert(): void
     {
+        $this->useLegacyBangunanTable();
         Storage::fake('local');
         $user = User::factory()->create(['role' => UserRole::SUPERADMIN]);
         $opdA = Opd::create(['nama' => 'Dinas Pendidikan ' . rand(10000, 99999)]);
