@@ -180,7 +180,14 @@ class PemanfaatanBmdTest extends TestCase
         ])->assertSessionHasErrors(['objek.0.nama_objek_snapshot', 'tanggal_mulai', 'tanggal_selesai', 'nomor_perjanjian']);
 
         // BGS tidak boleh diubah menjadi tanpa objek tanah saat edit
-        $bgs = $this->createActiveContract($this->opdA->id, 100000000, BentukPemanfaatan::BGS);
+        $landBgs = AsetTanah::withoutGlobalScopes()->create([
+            'kode_aset' => 'TANAH-BGS-UJI-1',
+            'nama_aset' => 'Tanah BGS Uji',
+            'luas' => 1500,
+            'opd_id' => $this->opdA->id,
+            'opd' => $this->opdA->nama,
+        ]);
+        $bgs = $this->createActiveContract($this->opdA->id, 100000000, BentukPemanfaatan::BGS, '2026-01-01', '2027-12-31', $landBgs->id_aset);
         $this->actingAs($this->admin)->put(route('pemanfaatan.update', $bgs), [
             'opd_id' => $this->opdA->id,
             'status_penguasaan' => 'pengelola_barang',
@@ -281,20 +288,27 @@ class PemanfaatanBmdTest extends TestCase
             'tanggal_selesai' => '2028-12-26',
         ])->assertSessionHasErrors('tanggal_permohonan_perpanjangan');
 
-        // 2. Tepat pada tenggat (2026-10-31) -> DITERIMA (perpanjangan ke-1)
+        // 2. Tepat pada tenggat (2026-10-31) -> DITERIMA (perpanjangan ke-1, mulai SETELAH induk berakhir 2027-01-01)
         $this->actingAs($this->admin)->post(route('pemanfaatan.extend', $pp), [
             'tanggal_permohonan_perpanjangan' => '2026-10-31',
             'alasan_perpanjangan' => 'Pelayanan publik instansi vertikal masih berjalan.',
             'nomor_perjanjian' => 'PP-EXT-01/2026',
             'tanggal_perjanjian' => '2026-11-10',
-            'tanggal_mulai' => Carbon::today()->toDateString(),
-            'tanggal_selesai' => Carbon::today()->addYears(2)->toDateString(),
+            'tanggal_mulai' => '2027-01-01',
+            'tanggal_selesai' => '2028-12-31',
         ])->assertRedirect();
 
         $ext1 = PemanfaatanBmd::where('parent_id', $pp->id)->firstOrFail();
         $this->assertSame(1, $ext1->perpanjangan_ke);
-        $this->assertSame(StatusPemanfaatan::AKTIF, $ext1->status);
-        $this->assertTrue($ext1->dapatDiperpanjang());
+        // P1-07: Karena tanggal_mulai 2027-01-01 di masa depan, induk tetap AKTIF & penerus DISETUJUI
+        $this->assertSame(StatusPemanfaatan::AKTIF, $pp->fresh()->status);
+        $this->assertSame(StatusPemanfaatan::DISETUJUI, $ext1->status);
+
+        // Aktifkan ext1 pada tanggal efektifnya (2027-01-01)
+        app(PemanfaatanService::class)->activateDueSuccessors(Carbon::parse('2027-01-01'));
+        $this->assertSame(StatusPemanfaatan::DIPERPANJANG, $pp->fresh()->status);
+        $this->assertSame(StatusPemanfaatan::AKTIF, $ext1->fresh()->status);
+        $this->assertTrue($ext1->fresh()->dapatDiperpanjang());
 
         // 3. Perpanjangan lanjutan (ke-2) -> DITERIMA dengan pertimbangan sesuai Pasal 155 Permendagri 7/2024
         $batasExt1 = $ext1->batasPengajuanPerpanjangan();
@@ -303,8 +317,8 @@ class PemanfaatanBmdTest extends TestCase
             'alasan_perpanjangan' => 'Pertimbangan kebutuhan operasional pelayanan lanjutan.',
             'nomor_perjanjian' => 'PP-EXT-02/2028',
             'tanggal_perjanjian' => $batasExt1->format('Y-m-d'),
-            'tanggal_mulai' => Carbon::today()->addDays(5)->toDateString(), // masa depan -> P1-07
-            'tanggal_selesai' => Carbon::today()->addYears(3)->toDateString(),
+            'tanggal_mulai' => '2029-01-01',
+            'tanggal_selesai' => '2030-12-31',
         ])->assertRedirect();
 
         $ext2 = PemanfaatanBmd::where('parent_id', $ext1->id)->firstOrFail();
@@ -379,7 +393,8 @@ class PemanfaatanBmdTest extends TestCase
         float $nilai,
         BentukPemanfaatan $bentuk = BentukPemanfaatan::SEWA,
         string $mulai = '2026-01-01',
-        string $selesai = '2027-12-31'
+        string $selesai = '2027-12-31',
+        ?int $asetTanahId = null
     ): PemanfaatanBmd {
         $service = app(PemanfaatanService::class);
 
@@ -398,6 +413,7 @@ class PemanfaatanBmdTest extends TestCase
             'status' => StatusPemanfaatan::AKTIF->value,
         ], [[
             'jenis_aset' => 'tanah',
+            'aset_tanah_id' => $asetTanahId,
             'nama_objek_snapshot' => 'Tanah Uji ' . random_int(100, 999),
             'lingkup_pemanfaatan' => 'seluruhnya',
         ]], $this->admin);

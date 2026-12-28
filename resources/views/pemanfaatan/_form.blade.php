@@ -169,6 +169,10 @@
                     </div>
                     <div class="col-md-5 objek-selector-wrap">
                         <label class="form-label small fw-semibold mb-1">Pilih Aset / Nama Objek</label>
+                        <div class="input-group input-group-sm mb-1 aset-lookup-bar">
+                            <input type="text" class="form-control aset-lookup-input" placeholder="Cari kode/nama aset di master (termasuk >500 baris)...">
+                            <button type="button" class="btn btn-outline-secondary btn-lookup-aset" title="Cari ke server"><i class="bi bi-search"></i></button>
+                        </div>
                         <select name="objek[{{ $i }}][aset_tanah_id]" class="form-select form-select-sm sel-tanah {{ ($obj['jenis_aset'] ?? 'tanah') === 'tanah' ? '' : 'd-none' }}">
                             <option value="">-- Pilih Tanah KIB A (atau isi manual di bawah) --</option>
                             @foreach($asetTanahList as $t)
@@ -361,6 +365,7 @@ document.addEventListener('DOMContentLoaded', function () {
     syncBentukRules();
 
     const container = document.getElementById('objekRowsContainer');
+    const lookupUrl = @json(route('pemanfaatan.lookup-aset'));
     let nextIdx = container.querySelectorAll('.objek-row').length;
 
     function bindRowEvents(row) {
@@ -368,13 +373,49 @@ document.addEventListener('DOMContentLoaded', function () {
         const selTanah = row.querySelector('.sel-tanah');
         const selBangunan = row.querySelector('.sel-bangunan');
         const selKendaraan = row.querySelector('.sel-kendaraan');
+        const lookupBar = row.querySelector('.aset-lookup-bar');
+        const lookupInput = row.querySelector('.aset-lookup-input');
+        const lookupBtn = row.querySelector('.btn-lookup-aset');
 
         function toggleAssetDropdown() {
             const j = jenisSel.value;
             selTanah.classList.toggle('d-none', j !== 'tanah');
             selBangunan.classList.toggle('d-none', j !== 'bangunan');
             selKendaraan.classList.toggle('d-none', j !== 'kendaraan');
+            if (lookupBar) lookupBar.classList.toggle('d-none', j === 'lainnya');
         }
+
+        function runLookup() {
+            const j = jenisSel.value;
+            const q = lookupInput ? lookupInput.value.trim() : '';
+            if (j === 'lainnya' || q.length < 2) return;
+            const targetSel = j === 'tanah' ? selTanah : (j === 'bangunan' ? selBangunan : selKendaraan);
+            fetch(`${lookupUrl}?jenis=${encodeURIComponent(j)}&q=${encodeURIComponent(q)}&per_page=30`, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+            })
+            .then(r => r.json())
+            .then(res => {
+                const list = Array.isArray(res.data) ? res.data : [];
+                list.forEach(item => {
+                    const idStr = String(item.id);
+                    if (!Array.from(targetSel.options).some(o => o.value === idStr)) {
+                        const opt = document.createElement('option');
+                        opt.value = idStr;
+                        opt.textContent = j === 'kendaraan'
+                            ? `[${item.kode || '-'}] ${item.merk || ''} ${item.tipe || ''}`
+                            : `[${item.kode || '-'}] ${item.nama || ''}${item.luas ? ` (${item.luas} m²)` : ''}`;
+                        targetSel.appendChild(opt);
+                    }
+                });
+                if (list.length > 0) {
+                    targetSel.value = String(list[0].id);
+                }
+            })
+            .catch(() => {});
+        }
+
+        if (lookupBtn) lookupBtn.addEventListener('click', runLookup);
+        if (lookupInput) lookupInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runLookup(); } });
 
         jenisSel.addEventListener('change', toggleAssetDropdown);
         toggleAssetDropdown();

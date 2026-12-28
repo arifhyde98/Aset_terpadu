@@ -175,16 +175,26 @@ class StorePemanfaatanRequest extends FormRequest
                 }
             }
 
-            // P1-03: BGS/BSG wajib menyertakan minimal 1 objek Tanah (KIB A) yang valid
+            // P1-03 R2: BGS/BSG wajib menyertakan objek Tanah (KIB A); pada status disetujui/aktif wajib tautan aset_tanah_id valid
             if (in_array($bentuk, [BentukPemanfaatan::BGS, BentukPemanfaatan::BSG], true)) {
-                $hasValidTanah = $objeks->contains(function ($o) {
-                    return ($o['jenis_aset'] ?? null) === 'tanah'
-                        && (!empty($o['aset_tanah_id']) || trim((string) ($o['nama_objek_snapshot'] ?? '')) !== '');
+                $requiresMasterKibA = in_array($statusVal, [StatusPemanfaatan::DISETUJUI->value, StatusPemanfaatan::AKTIF->value], true);
+
+                $hasValidTanah = $objeks->contains(function ($o) use ($requiresMasterKibA) {
+                    if (($o['jenis_aset'] ?? null) !== 'tanah') {
+                        return false;
+                    }
+                    if ($requiresMasterKibA) {
+                        return !empty($o['aset_tanah_id']);
+                    }
+                    return !empty($o['aset_tanah_id']) || trim((string) ($o['nama_objek_snapshot'] ?? '')) !== '';
                 });
+
                 if (!$hasValidTanah) {
                     $v->errors()->add(
                         'objek',
-                        "Sesuai Permendagri 19/2016 jo. 7/2024, pemanfaatan bentuk {$bentuk->shortLabel()} wajib menyertakan objek Tanah (KIB A) yang valid."
+                        $requiresMasterKibA
+                            ? "Sesuai Permendagri 19/2016 jo. 7/2024, aktivasi/persetujuan {$bentuk->shortLabel()} wajib menautkan referensi Tanah KIB A yang valid (bukan nama manual)."
+                            : "Sesuai Permendagri 19/2016 jo. 7/2024, pemanfaatan bentuk {$bentuk->shortLabel()} wajib menyertakan objek Tanah (KIB A) yang valid."
                     );
                 }
             }

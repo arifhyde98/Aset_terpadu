@@ -33,7 +33,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-4">
                             <label class="form-label small fw-semibold mb-1">Status</label>
                             <select name="status" class="form-select form-select-sm">
                                 <option value="">Semua Status</option>
@@ -42,12 +42,20 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-semibold mb-1">Tahun</label>
-                            <input type="number" name="tahun" value="{{ request('tahun') }}" class="form-control form-control-sm" placeholder="2026">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">Tahun Kontrak</label>
+                            <input type="number" name="tahun_kontrak" value="{{ request('tahun_kontrak') }}" class="form-control form-control-sm" placeholder="Contoh: 2026">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">Tahun Kewajiban</label>
+                            <input type="number" name="tahun_kewajiban" value="{{ request('tahun_kewajiban') }}" class="form-control form-control-sm" placeholder="Periode tagihan">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">Tahun Penerimaan Kas (RKUD)</label>
+                            <input type="number" name="tahun_kas" value="{{ request('tahun_kas', request('tahun')) }}" class="form-control form-control-sm" placeholder="Realisasi kas">
                         </div>
                         @if(in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label class="form-label small fw-semibold mb-1">OPD / Pengguna Barang</label>
                             <select name="opd_id" class="form-select form-select-sm">
                                 <option value="">Semua OPD</option>
@@ -57,7 +65,7 @@
                             </select>
                         </div>
                         @endif
-                        <div class="col-md-3 d-flex gap-1">
+                        <div class="col-md-4 d-flex gap-1">
                             <button type="submit" class="btn btn-primary btn-sm flex-fill"><i class="bi bi-funnel me-1"></i> Filter</button>
                             <a href="{{ route('pemanfaatan.laporan.index') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
                         </div>

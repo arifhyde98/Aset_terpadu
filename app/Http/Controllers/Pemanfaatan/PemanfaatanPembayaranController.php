@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pemanfaatan;
 
+use App\Enums\Pemanfaatan\StatusPemanfaatan;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Pemanfaatan\StorePembayaranRequest;
 use App\Models\Activity;
@@ -91,14 +92,20 @@ class PemanfaatanPembayaranController extends Controller implements HasMiddlewar
     }
 
     /**
-     * P1-04: Status awal ditentukan server-side; setoran baru tidak pernah langsung berstatus 'lunas'
-     * maupun dihitung ke realisasi RKUD sebelum diverifikasi Admin/Superadmin.
+     * P1-04 & P1-05 R2: Status awal ditentukan server-side; kontrak yang sudah dibatalkan
+     * tidak dapat menerima pencatatan tagihan/setoran baru biasa.
      */
     public function store(StorePembayaranRequest $request): RedirectResponse
     {
         $data = $request->validated();
         $pemanfaatan = PemanfaatanBmd::findOrFail($data['pemanfaatan_id']);
         $this->service->checkOwnership($pemanfaatan, auth()->user());
+
+        if ($pemanfaatan->cancelled_at !== null || $pemanfaatan->status === StatusPemanfaatan::DIBATALKAN) {
+            return back()
+                ->withErrors(['pemanfaatan_id' => 'Kontrak yang sudah dibatalkan tidak dapat menerima pencatatan tagihan/setoran baru.'])
+                ->withInput();
+        }
 
         unset($data['file_bukti']);
         if ($request->hasFile('file_bukti')) {
@@ -119,12 +126,17 @@ class PemanfaatanPembayaranController extends Controller implements HasMiddlewar
     }
 
     /**
-     * P1-04: Pengesahan setoran masuk RKUD oleh Admin/Superadmin.
+     * P1-04 & P1-05 R2: Pengesahan setoran masuk RKUD oleh Admin/Superadmin dengan cek ulang status kontrak.
      */
     public function verify(PemanfaatanPembayaran $pembayaran): RedirectResponse
     {
         if ($pembayaran->isCancelled()) {
             return back()->with('error', 'Setoran yang sudah dibatalkan tidak dapat diverifikasi.');
+        }
+
+        $kontrak = $pembayaran->pemanfaatan;
+        if (!$kontrak || $kontrak->cancelled_at !== null || $kontrak->status === StatusPemanfaatan::DIBATALKAN) {
+            return back()->with('error', 'Setoran pada kontrak yang sudah dibatalkan tidak dapat diverifikasi.');
         }
 
         if ((float) $pembayaran->nominal_terbayar <= 0) {
