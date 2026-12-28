@@ -269,27 +269,32 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             $this->assertSingleActiveLocalNav($html, $section, $activeLabel, $tabCount);
         }
 
-        // 7. Pengaturan Arsip — non-superadmin (2 tab) TIDAK melihat Unit & Izin Sensitif; superadmin melihat 4 tab
-        $formsPetugasHtml = $this->actingAs($petugas)->withHeaders($headers)
-            ->get(route('elabel.dynamic.forms.index'))
-            ->assertOk()
-            ->getContent();
-        $this->assertSingleActiveLocalNav($formsPetugasHtml, 'settings', 'Kelola Jenis Arsip', 2);
-        $this->assertStringNotContainsString(route('elabel.dynamic.units.index'), $formsPetugasHtml);
-        $this->assertStringNotContainsString(route('elabel.dynamic.sensitive-grants.index'), $formsPetugasHtml);
-
-        $unitsSuperHtml = $this->actingAs($superadmin)->withHeaders($headers)
-            ->get(route('elabel.dynamic.units.index'))
-            ->assertOk()
-            ->getContent();
-        $this->assertSingleActiveLocalNav($unitsSuperHtml, 'settings', 'Unit Pengelola Arsip', 4);
-        $this->assertStringContainsString(route('elabel.dynamic.sensitive-grants.index'), $unitsSuperHtml);
-
-        $grantsSuperHtml = $this->actingAs($superadmin)->withHeaders($headers)
-            ->get(route('elabel.dynamic.sensitive-grants.index'))
-            ->assertOk()
-            ->getContent();
-        $this->assertSingleActiveLocalNav($grantsSuperHtml, 'settings', 'Izin Dokumen Sensitif', 4);
+        // Pengaturan menggunakan submenu yang sama untuk desktop, ponsel dan akses tanpa JS.
+        $common = ['forms', 'storage-settings'];
+        $restricted = ['units', 'sensitive-grants'];
+        $admin = User::factory()->create(['role' => UserRole::ADMIN]);
+        app(ArchiveUnitService::class)->syncMembers($unit, [$petugas->id, $admin->id], $superadmin);
+        foreach ([$petugas, $admin, $superadmin] as $user) {
+            $allowed = $user === $superadmin ? array_merge($common, $restricted) : $common;
+            foreach ($allowed as $page) {
+                $url = route("elabel.dynamic.{$page}.index");
+                $html = $this->actingAs($user)->withHeaders($headers)->get($url)->assertOk()->getContent();
+                $xpath = $this->createXPath($html);
+                $this->assertSame(0, $xpath->query('//main//*[@data-arsip-local-nav]')->length);
+                foreach (['archive-settings', 'collapseMobileElabel'] as $id) {
+                    $this->assertSame(1, $xpath->query('//*[@id="'.$id.'"]//a[@aria-current="page" and @href="'.$url.'"]')->length);
+                }
+                $fallback = '//main//noscript//nav[@aria-label="Pengaturan arsip lainnya"]//a';
+                $this->assertSame(count($allowed) - 1, $xpath->query($fallback)->length);
+                foreach (array_diff($allowed, [$page]) as $other) {
+                    $target = route("elabel.dynamic.{$other}.index");
+                    $this->assertSame(1, $xpath->query($fallback.'[@href="'.$target.'"]')->length);
+                }
+                foreach (array_diff($restricted, $allowed) as $hidden) {
+                    $this->assertStringNotContainsString(route("elabel.dynamic.{$hidden}.index"), $html);
+                }
+            }
+        }
     }
 
     public function test_p2_retention_and_activity_remain_available_when_reports_disabled(): void

@@ -49,7 +49,7 @@
         <a href="{{ route('elabel.dynamic.catalog.index') }}" class="btn btn-light btn-sm">Kembali ke Katalog</a>
     </div>
 
-    @include('elabel.dynamic.partials.local-nav', ['section' => 'settings'])
+    @include('elabel.dynamic.partials.settings-nojs')
 
     @include('elabel.dynamic.catalog.partials.grant-review-card')
 

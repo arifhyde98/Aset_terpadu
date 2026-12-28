@@ -14,7 +14,7 @@
         @endunless
     </div>
 
-    @include('elabel.dynamic.partials.local-nav', ['section' => 'settings'])
+    @include('elabel.dynamic.partials.settings-nojs')
 
     <form method="POST" action="{{ route('elabel.dynamic.storage-settings.update') }}" class="card border-0 shadow-sm rounded-4 p-4" style="max-width: 640px;">
         @csrf

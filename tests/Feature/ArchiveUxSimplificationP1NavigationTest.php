@@ -184,7 +184,7 @@ class ArchiveUxSimplificationP1NavigationTest extends TestCase
                 ->get(route('elabel.dynamic.storage-settings.index'))
                 ->assertOk();
             $settingsXpath = $this->parseXPath($settingsRes->getContent());
-            $this->assertLinkPair($settingsXpath, '//nav[@aria-label="Navigasi Pengaturan Arsip"]//a', route('elabel.dynamic.storage-settings.index'), 'Pengaturan Penyimpanan');
+            $this->assertLinkPair($settingsXpath, '//*[@id="archive-settings"]//a[@aria-current="page"]', route('elabel.dynamic.storage-settings.index'), 'Pengaturan Penyimpanan');
         }
     }
 

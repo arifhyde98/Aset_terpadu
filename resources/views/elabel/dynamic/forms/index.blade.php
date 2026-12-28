@@ -57,7 +57,7 @@
         </div>
     </div>
 
-    @include('elabel.dynamic.partials.local-nav', ['section' => 'settings'])
+    @include('elabel.dynamic.partials.settings-nojs')
 
     <details id="createArchiveTypePanel" class="arsip-collapsible-form-details mb-3" @if($isCreateOld) open @endif>
         <summary class="btn btn-primary btn-sm arsip-touch-btn">

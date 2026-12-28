@@ -2,9 +2,7 @@
 
 namespace App\Services\Elabel;
 
-use App\Enums\UserRole;
 use App\Models\Elabel\Dynamic\ArchiveBatch;
-use App\Models\User;
 use App\Services\Elabel\Dynamic\ArchiveFeatureFlag;
 use App\Services\Elabel\Dynamic\ArchiveSchemaReadiness;
 use Illuminate\Http\Request;
@@ -41,7 +39,6 @@ class ArchiveLocalNavigation
             'services' => $this->servicesTabs($request),
             'reports' => $this->reportsTabs($request, $unitId),
             'retention' => $this->retentionTabs($request, $unitId),
-            'settings' => $this->settingsTabs($request, $user, $unitId),
             default => ['label' => '', 'tabs' => []],
         };
     }
@@ -313,51 +310,6 @@ class ArchiveLocalNavigation
                     $request->routeIs('elabel.dynamic.retention-rules.*')
                 ),
             ],
-        ];
-    }
-
-    /**
-     * Navigasi lokal Pengaturan Arsip.
-     * Tab tata kelola (Unit & Izin Sensitif) hanya tampil untuk Superadmin.
-     * Aturan Retensi (JRA) ditautkan secara kontekstual pada halaman Kelola Jenis Arsip.
-     *
-     * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
-     */
-    private function settingsTabs(Request $request, User $user, ?int $unitId): array
-    {
-        $tabs = [
-            $this->tab(
-                'Kelola Jenis Arsip',
-                'bi-sliders2-vertical',
-                route('elabel.dynamic.forms.index'),
-                $request->routeIs('elabel.dynamic.forms.*')
-            ),
-            $this->tab(
-                'Pengaturan Penyimpanan',
-                'bi-hdd-stack',
-                route('elabel.dynamic.storage-settings.index'),
-                $request->routeIs('elabel.dynamic.storage-settings.*')
-            ),
-        ];
-
-        if ($user->role === UserRole::SUPERADMIN) {
-            $tabs[] = $this->tab(
-                'Unit Pengelola Arsip',
-                'bi-diagram-3',
-                route('elabel.dynamic.units.index'),
-                $request->routeIs('elabel.dynamic.units.*')
-            );
-            $tabs[] = $this->tab(
-                'Izin Dokumen Sensitif',
-                'bi-shield-lock',
-                route('elabel.dynamic.sensitive-grants.index'),
-                $request->routeIs('elabel.dynamic.sensitive-grants.*')
-            );
-        }
-
-        return [
-            'label' => 'Navigasi Pengaturan Arsip',
-            'tabs' => $tabs,
         ];
     }
 
