@@ -105,7 +105,7 @@ class ArchiveNavigation
     }
 
     /**
-     * Kelompok 1: Katalog & Registrasi (maks. 4 tautan).
+     * Kelompok 1: Dokumen Arsip (maks. 4 tautan).
      *
      * @param  array<string, mixed>  $context
      * @return array<string, mixed>
@@ -120,13 +120,21 @@ class ArchiveNavigation
                 'Katalog Arsip',
                 'bi-collection',
                 'dynamic.catalog.index',
-                $request->routeIs('elabel.dynamic.catalog.*', 'elabel.dynamic.categories.*', 'elabel.dynamic.exits.*')
+                $request->routeIs(
+                    'elabel.dynamic.catalog.*',
+                    'elabel.dynamic.categories.*',
+                    'elabel.dynamic.register.*',
+                    'elabel.dynamic.imports.*',
+                    'elabel.dynamic.uploads.*',
+                    'elabel.dynamic.batches.*'
+                )
             ),
             $this->link(
-                'Tambah Arsip',
-                'bi-file-earmark-plus',
-                'dynamic.register.create',
-                $request->routeIs('elabel.dynamic.register.*', 'elabel.dynamic.imports.*', 'elabel.dynamic.uploads.*', 'elabel.dynamic.batches.*')
+                'Arsip Keluar',
+                'bi-box-arrow-up-right',
+                'dynamic.exits.index',
+                $request->routeIs('elabel.dynamic.exits.*'),
+                ['state' => 'open']
             ),
         ];
 
@@ -148,7 +156,7 @@ class ArchiveNavigation
             }
         }
 
-        return $this->group('Cari & Tambah Arsip', 'bi-folder2-open', $links);
+        return $this->group('Dokumen Arsip', 'bi-folder2-open', $links);
     }
 
     /**

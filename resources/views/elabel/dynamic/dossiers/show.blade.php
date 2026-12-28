@@ -51,7 +51,7 @@
         <div>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                 <a href="{{ route('elabel.dynamic.dossiers.index') }}" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-arrow-left me-1"></i>Kembali
+                    <i class="bi bi-arrow-left me-1"></i>Kembali ke Berkas Kegiatan
                 </a>
                 <span class="font-monospace badge bg-body-tertiary text-body border">{{ $dossier->kode }}</span>
                 @if($dossier->isClosed())
@@ -97,18 +97,7 @@
         </div>
     </div>
 
-    <ul class="nav nav-tabs mb-3" role="tablist">
-        <li class="nav-item" role="presentation">
-            <a class="nav-link fw-semibold text-body-secondary" href="{{ route('elabel.dynamic.catalog.index') }}">
-                <i class="bi bi-file-earmark-text me-1"></i>Daftar Dokumen
-            </a>
-        </li>
-        <li class="nav-item" role="presentation">
-            <a class="nav-link active fw-semibold" href="{{ route('elabel.dynamic.dossiers.index') }}" aria-current="page">
-                <i class="bi bi-folder2-open me-1"></i>Berkas Kegiatan
-            </a>
-        </li>
-    </ul>
+    @include('elabel.dynamic.partials.documents-nojs')
 
     {{-- Panduan Kontekstual Langkah Berikutnya (5 Kondisi A-E, non-.alert agar permanen & aman dari kebocoran sensitif) --}}
     @if($dossier->isClosed())

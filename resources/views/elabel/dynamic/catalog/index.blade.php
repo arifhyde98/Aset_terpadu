@@ -121,7 +121,7 @@
         </div>
     </div>
 
-    @include('elabel.dynamic.partials.local-nav', ['section' => 'catalog'])
+    @include('elabel.dynamic.partials.documents-nojs')
 
     <form method="GET" action="{{ route('elabel.dynamic.catalog.index') }}" class="card border-0 shadow-sm rounded-4 p-2 p-md-3 mb-2 mb-md-3">
         <div class="row g-2 align-items-end">

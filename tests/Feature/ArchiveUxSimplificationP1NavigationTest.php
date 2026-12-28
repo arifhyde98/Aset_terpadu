@@ -145,7 +145,7 @@ class ArchiveUxSimplificationP1NavigationTest extends TestCase
 
             $groups = app(ArchiveNavigation::class)->groups(request(), [], $unit->id);
             $this->assertSame(
-                ['Cari & Tambah Arsip', 'Penyimpanan Fisik', 'Layanan Arsip', 'Laporan & Retensi', 'Pengaturan Arsip'],
+                ['Dokumen Arsip', 'Penyimpanan Fisik', 'Layanan Arsip', 'Laporan & Retensi', 'Pengaturan Arsip'],
                 array_values(array_column($groups, 'title'))
             );
 
@@ -153,7 +153,8 @@ class ArchiveUxSimplificationP1NavigationTest extends TestCase
             $this->assertCount($expectedCount, $links);
 
             $labels = array_column($links, 'label');
-            $this->assertContains('Tambah Arsip', $labels);
+            $this->assertNotContains('Tambah Arsip', $labels);
+            $this->assertContains('Arsip Keluar', $labels);
             $this->assertContains('Cek Fisik Arsip', $labels);
             $this->assertContains('Pengaturan Penyimpanan', $labels);
             $this->assertNotContains('Registrasi & Impor', $labels);
@@ -162,7 +163,7 @@ class ArchiveUxSimplificationP1NavigationTest extends TestCase
 
             // Verifikasi pasangan label & href di DOM (termasuk akses Impor & Upload Massal di navigasi lokal)
             $xpath = $this->parseXPath($res->getContent());
-            $this->assertLinkPair($xpath, '//*[@id="moduleElabel"]//a', route('elabel.dynamic.register.create'), 'Tambah Arsip');
+            $this->assertLinkPair($xpath, '//*[@id="moduleElabel"]//a', route('elabel.dynamic.exits.index', ['state' => 'open']), 'Arsip Keluar');
             $this->assertLinkPair($xpath, '//*[@id="moduleElabel"]//a', route('elabel.dynamic.inventories.index'), 'Cek Fisik Arsip');
             $this->assertLinkPair($xpath, '//*[@id="moduleElabel"]//a', route('elabel.dynamic.storage-settings.index'), 'Pengaturan Penyimpanan');
 

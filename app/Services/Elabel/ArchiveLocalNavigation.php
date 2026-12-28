@@ -32,8 +32,6 @@ class ArchiveLocalNavigation
         }
 
         return match ($section) {
-            'catalog' => $this->catalogTabs($request, $unitId),
-            'dossiers' => $this->dossierTabs($request, $unitId),
             'registration' => $this->registrationTabs($request, $unitId, $context),
             'storage' => $this->storageTabs($request, $unitId),
             'services' => $this->servicesTabs($request),
@@ -41,72 +39,6 @@ class ArchiveLocalNavigation
             'retention' => $this->retentionTabs($request, $unitId),
             default => ['label' => '', 'tabs' => []],
         };
-    }
-
-    /**
-     * Navigasi lokal Katalog Arsip & Arsip Keluar (2 tab halaman: Katalog dan Arsip Keluar).
-     * Filter Belum Digitalisasi dan Masih keluar/Semua riwayat dikelola sebagai filter cepat di dalam halaman.
-     *
-     * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
-     */
-    private function catalogTabs(Request $request, ?int $unitId): array
-    {
-        $isCatalogOrCategory = $request->routeIs('elabel.dynamic.catalog.*', 'elabel.dynamic.categories.*');
-        $isExits = $request->routeIs('elabel.dynamic.exits.*');
-
-        $tabs = [
-            $this->tab(
-                'Katalog',
-                'bi-collection',
-                route('elabel.dynamic.catalog.index'),
-                $isCatalogOrCategory
-            ),
-            $this->tab(
-                'Arsip Keluar',
-                'bi-box-arrow-up-right',
-                route('elabel.dynamic.exits.index', ['state' => 'open']),
-                $isExits
-            ),
-        ];
-
-        return [
-            'label' => 'Navigasi Katalog Arsip',
-            'tabs' => $tabs,
-        ];
-    }
-
-    /**
-     * Navigasi lokal Berkas Kegiatan dan Templat Berkas Kegiatan.
-     * Tautan Kembali ke Katalog ditempatkan di kepala halaman.
-     *
-     * @return array{label: string, tabs: array<int, array{label: string, icon: string, url: string, active: bool}>}
-     */
-    private function dossierTabs(Request $request, ?int $unitId): array
-    {
-        $tabs = [];
-
-        if ($this->features->isDossierUnitEnabled($unitId) && $this->schema->isDossierReady()) {
-            $tabs[] = $this->tab(
-                'Berkas Kegiatan',
-                'bi-folder2-open',
-                route('elabel.dynamic.dossiers.index'),
-                $request->routeIs('elabel.dynamic.dossiers.*')
-            );
-
-            if ($this->features->isDossierTemplateUnitEnabled($unitId) && $this->schema->isDossierTemplateReady()) {
-                $tabs[] = $this->tab(
-                    'Templat Berkas Kegiatan',
-                    'bi-collection',
-                    route('elabel.dynamic.dossier-templates.index'),
-                    $request->routeIs('elabel.dynamic.dossier-templates.*')
-                );
-            }
-        }
-
-        return [
-            'label' => 'Navigasi Berkas Kegiatan',
-            'tabs' => $tabs,
-        ];
     }
 
     /**

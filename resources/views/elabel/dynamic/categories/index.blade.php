@@ -19,7 +19,7 @@
         </a>
     </div>
 
-    @include('elabel.dynamic.partials.local-nav', ['section' => 'catalog'])
+    @include('elabel.dynamic.partials.documents-nojs')
 
     <div class="row g-3">
         @forelse($types as $type)

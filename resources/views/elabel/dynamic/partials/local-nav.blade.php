@@ -7,7 +7,7 @@
     );
     $localTabs = $localNavData['tabs'] ?? [];
     $tabCount = count($localTabs);
-    $useMobileDrawer = $tabCount > 2 || in_array($section, ['retention', 'dossiers'], true);
+    $useMobileDrawer = $tabCount > 2 || $section === 'retention';
     $activeTab = null;
     foreach ($localTabs as $t) {
         if (! empty($t['active'])) {

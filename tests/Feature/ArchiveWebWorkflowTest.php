@@ -56,7 +56,7 @@ class ArchiveWebWorkflowTest extends TestCase
             ->get(route('elabel.dashboard'))
             ->assertOk()
             ->assertSee('MANAJEMEN ARSIP')
-            ->assertSee('Cari &amp; Tambah Arsip', false)
+            ->assertSee('Dokumen Arsip', false)
             ->assertSee('Katalog Arsip')
             ->assertSee('Tambah Arsip')
             ->assertSee('Lokasi &amp; Box', false)

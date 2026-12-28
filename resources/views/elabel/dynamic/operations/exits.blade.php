@@ -38,7 +38,7 @@
         </p>
     </div>
 
-    @include('elabel.dynamic.partials.local-nav', ['section' => 'catalog'])
+    @include('elabel.dynamic.partials.documents-nojs')
 
     <div class="d-flex flex-wrap align-items-center gap-1 mb-3" role="group" aria-label="Filter status arsip keluar">
         <a href="{{ route('elabel.dynamic.exits.index', ['state' => 'open']) }}"

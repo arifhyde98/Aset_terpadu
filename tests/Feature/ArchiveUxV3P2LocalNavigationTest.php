@@ -69,6 +69,17 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
         $this->assertStringContainsString($expectedActiveLabel, trim($activeLinks->item(0)->textContent));
     }
 
+    private function assertDocumentMenu(string $html, string $label): void
+    {
+        $xpath = $this->createXPath($html);
+        $this->assertSame(0, $xpath->query('//main//*[@data-arsip-local-nav]')->length);
+        foreach (['archive-catalog', 'collapseMobileElabel'] as $id) {
+            $active = $xpath->query('//*[@id="'.$id.'"]//a[@aria-current="page"]');
+            $this->assertSame(1, $active->length);
+            $this->assertSame($label, trim($active->item(0)->textContent));
+        }
+    }
+
     private function assertSingleActiveQuickFilter(string $html, string $expectedLabel): void
     {
         $xpath = $this->createXPath($html);
@@ -84,7 +95,7 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
 
         $type = ArchiveType::create(['unit_id' => $unit->id, 'kode' => 'P2-ST', 'nama' => 'Surat Tugas', 'is_active' => true]);
 
-        // 1. Katalog & Arsip Keluar: 2 tab halaman (Katalog, Arsip Keluar) + filter cepat terpisah
+        // 1. Katalog & Arsip Keluar: submenu dan filter cepat terpisah
         $catHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.catalog.index', [
                 'q' => 'SK-2026',
@@ -96,7 +107,13 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             ]))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($catHtml, 'catalog', 'Katalog', 2);
+        $this->assertDocumentMenu($catHtml, 'Katalog Arsip');
+        $catalog = $this->createXPath($catHtml);
+        $register = route('elabel.dynamic.register.create');
+        $exit = route('elabel.dynamic.exits.index', ['state' => 'open']);
+        $this->assertSame(1, $catalog->query('//main//a[@href="'.$register.'" and normalize-space(.)="Tambah Arsip"]')->length);
+        $this->assertSame(0, $catalog->query('//*[@id="archive-catalog" or @id="collapseMobileElabel"]//a[@href="'.$register.'"]')->length);
+        $this->assertSame(1, $catalog->query('//main//noscript//a[@href="'.$exit.'"]')->length);
         $this->assertSingleActiveQuickFilter($catHtml, 'Semua Dokumen');
         $expectedMissingUrl = route('elabel.dynamic.catalog.index', [
             'q' => 'SK-2026',
@@ -113,7 +130,7 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             ->get($expectedMissingUrl)
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($missingHtml, 'catalog', 'Katalog', 2);
+        $this->assertDocumentMenu($missingHtml, 'Katalog Arsip');
         $this->assertSingleActiveQuickFilter($missingHtml, 'Belum Digitalisasi');
 
         $missingXPath = $this->createXPath($missingHtml);
@@ -127,29 +144,29 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             ->get(route('elabel.dynamic.categories.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($categoriesHtml, 'catalog', 'Katalog', 2);
+        $this->assertDocumentMenu($categoriesHtml, 'Katalog Arsip');
         $this->assertStringContainsString('Kembali ke Katalog', $categoriesHtml);
 
         $exitsOpenHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.exits.index', ['state' => 'open']))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($exitsOpenHtml, 'catalog', 'Arsip Keluar', 2);
+        $this->assertDocumentMenu($exitsOpenHtml, 'Arsip Keluar');
         $this->assertSingleActiveQuickFilter($exitsOpenHtml, 'Masih keluar');
 
         $exitsAllHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.exits.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($exitsAllHtml, 'catalog', 'Arsip Keluar', 2);
+        $this->assertDocumentMenu($exitsAllHtml, 'Arsip Keluar');
         $this->assertSingleActiveQuickFilter($exitsAllHtml, 'Semua riwayat');
 
-        // 2. Berkas & Templat: Kembali ke Katalog + 2 tab (Berkas Kegiatan, Templat Berkas Kegiatan)
+        // 2. Berkas & Templat: submenu dan tautan kembali ke Katalog
         $dossiersHtml = $this->actingAs($petugas)->withHeaders($headers)
             ->get(route('elabel.dynamic.dossiers.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($dossiersHtml, 'dossiers', 'Berkas Kegiatan', 2);
+        $this->assertDocumentMenu($dossiersHtml, 'Berkas Kegiatan');
         $this->assertStringContainsString('Templat Berkas Kegiatan', $dossiersHtml);
         $this->assertStringContainsString('Kembali ke Katalog', $dossiersHtml);
 
@@ -157,7 +174,7 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             ->get(route('elabel.dynamic.dossier-templates.index'))
             ->assertOk()
             ->getContent();
-        $this->assertSingleActiveLocalNav($templatesHtml, 'dossiers', 'Templat Berkas Kegiatan', 2);
+        $this->assertDocumentMenu($templatesHtml, 'Templat Berkas Kegiatan');
         $this->assertStringContainsString('Kembali ke Katalog', $templatesHtml);
 
         // 3. Registrasi & Impor: Tambah Arsip memakai menu Proses massal (bukan 3 tab); halaman massal & batch mempertahankan 3 tab
@@ -165,6 +182,7 @@ class ArchiveUxV3P2LocalNavigationTest extends TestCase
             ->get(route('elabel.dynamic.register.create'))
             ->assertOk()
             ->getContent();
+        $this->assertDocumentMenu($regHtml, 'Katalog Arsip');
         $regXpath = $this->createXPath($regHtml);
         $this->assertSame(0, $regXpath->query('//nav[@data-arsip-local-nav="registration"]')->length);
         $this->assertSame(1, $regXpath->query('//details[@data-arsip-mass-actions="1"]')->length);

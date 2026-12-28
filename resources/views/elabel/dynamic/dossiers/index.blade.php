@@ -37,7 +37,7 @@
         </div>
     </div>
 
-    @include('elabel.dynamic.partials.local-nav', ['section' => 'dossiers'])
+    @include('elabel.dynamic.partials.documents-nojs')
 
     {{-- Penjelasan Singkat & Panduan Alur 5 Langkah (Informatif, non-.alert agar tidak auto-close) --}}
     <div class="bg-body-tertiary border rounded-4 p-3 mb-3 small">

@@ -100,7 +100,7 @@ class ArchiveNavigationTest extends TestCase
             'is_active' => true,
         ]);
 
-        // 1. Belum Digitalisasi: induk Katalog Arsip aktif, tab lokal Belum Digitalisasi aktif
+        // 1. Belum Digitalisasi: induk Katalog Arsip aktif, filter Belum Digitalisasi aktif
         config(['archives.enabled' => true, 'archives.pilot_unit_ids' => [$unit->id]]);
         $missingRes = $this->actingAs($superadmin)
             ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
@@ -113,11 +113,10 @@ class ArchiveNavigationTest extends TestCase
         $this->assertSame('Katalog Arsip', $activeMain[0]['label']);
 
         $localCatalog = app(ArchiveLocalNavigation::class)->forSection('catalog', request(), $unit->id);
-        $activeLocal = array_values(array_filter($localCatalog['tabs'], static fn (array $t): bool => $t['active']));
-        $this->assertCount(1, $activeLocal);
-        $this->assertSame('Katalog', $activeLocal[0]['label']);
+        $this->assertSame([], $localCatalog['tabs']);
+        $missingRes->assertSee('data-filter-active="1"', false);
 
-        // 2. Katalog Arsip dengan filter type_id aktif -> diakses melalui filter & tab lokal Seluruh Arsip
+        // 2. Filter jenis tetap berada di bawah Katalog Arsip.
         $dynRes = $this->actingAs($superadmin)
             ->withHeaders(['X-Archive-Unit-Id' => (string) $unit->id])
             ->get(route('elabel.dynamic.catalog.index', ['type_id' => $typeA->id]));
