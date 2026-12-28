@@ -336,7 +336,7 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         $selectedTypeId = (int) ($request->old('archive_type_id') ?: $request->query('type_id', $types->first()?->id ?? 0));
         $canManageBoxes = Gate::forUser($request->user())->allows('viewAny', [ArchiveBox::class, $unit]);
 
-        return view('elabel.dynamic.catalog.create', compact(
+        $data = compact(
             'unit',
             'types',
             'rooms',
@@ -346,7 +346,16 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
             'opds',
             'selectedTypeId',
             'canManageBoxes'
-        ));
+        );
+
+        if ($request->expectsJson() && $request->query('format') === 'modal') {
+            return response()->json([
+                'unit_id' => $unit->id,
+                'html' => view('elabel.dynamic.catalog.partials.register-form', $data + ['inModal' => true])->render(),
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
+        return view('elabel.dynamic.catalog.create', $data);
     }
 
     public function store(RegisterArchiveItemRequest $request): RedirectResponse|JsonResponse
@@ -362,6 +371,14 @@ class ArchiveCatalogController extends Controller implements HasMiddleware
         $canViewDetail = Gate::forUser($request->user())->allows('viewMetadata', $item);
 
         if ($request->expectsJson()) {
+            if ($request->query('format') === 'modal') {
+                return response()->json([
+                    'unit_id' => $unit->id,
+                    'register_no' => $item->register_no,
+                    'detail_url' => $canViewDetail ? route('elabel.dynamic.catalog.show', $item) : null,
+                ], 201);
+            }
+
             if (! $canViewDetail) {
                 return response()->json([
                     'data' => [

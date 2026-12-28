@@ -260,4 +260,64 @@ class ArchiveUxSimplificationP3RegistrationTest extends TestCase
             ->get(route('elabel.dynamic.catalog.show', $sensItem))
             ->assertForbidden();
     }
+
+    public function test_register_modal_uses_existing_unit_validation_upload_and_detail_permissions(): void
+    {
+        $ctx = $this->seedContext();
+        $this->actingAs($ctx['officer']);
+        $unitId = $ctx['unitA']->id;
+        $url = route('elabel.dynamic.register.create', ['format' => 'modal']);
+
+        $this->get(route('elabel.dynamic.catalog.index'))->assertOk()
+            ->assertSee('id="openArchiveRegister"', false)
+            ->assertSee('href="'.route('elabel.dynamic.register.create').'"', false)
+            ->assertDontSee('id="archiveRegisterForm"', false);
+        $form = $this->getJson($url)->assertOk()->assertJsonPath('unit_id', $unitId)
+            ->assertHeader('Cache-Control', 'no-store, private')->json('html');
+        $this->assertSame(1, substr_count($form, 'id="archiveRegisterForm"'));
+        $this->assertStringContainsString('name="_token"', $form);
+        $this->assertStringContainsString('data-register-options=', $form);
+        $this->assertStringNotContainsString('<script', $form);
+        $this->assertStringNotContainsString('<html', $form);
+
+        $data = [
+            '_archive_unit_id' => $unitId,
+            'archive_type_id' => $ctx['typeB']->id,
+            'medium' => 'fisik',
+            'archive_box_id' => $ctx['boxB']->id,
+            'nomor_dokumen' => 'MODAL-01',
+            'nama_dokumen' => 'Dokumen pengujian',
+            'tahun_dokumen' => 2026,
+            'access_level' => 'internal',
+            'metadata' => ['nomor_sk' => '01/2026'],
+        ];
+        $headers = ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitId];
+        $this->post($url, array_replace($data, ['_archive_unit_id' => $ctx['unitB']->id]), $headers)
+            ->assertConflict();
+        $this->post($url, array_replace($data, ['archive_box_id' => $ctx['boxA']->id]), $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors('archive_box_id');
+        $this->assertDatabaseMissing('archive_items', ['nomor_dokumen' => 'MODAL-01']);
+
+        $result = $this->post($url, $data, $headers)->assertCreated();
+        $item = ArchiveItem::where('nomor_dokumen', 'MODAL-01')->sole();
+        $result->assertExactJson([
+            'unit_id' => $unitId,
+            'register_no' => $item->register_no,
+            'detail_url' => route('elabel.dynamic.catalog.show', $item),
+        ]);
+
+        $result = $this->post($url, array_replace($data, [
+            'nomor_dokumen' => 'MODAL-02',
+            'medium' => 'keduanya',
+            'access_level' => 'rahasia',
+            'file' => UploadedFile::fake()->createWithContent('uji.pdf', self::PDF),
+        ]), $headers)->assertCreated();
+        $secret = ArchiveItem::where('nomor_dokumen', 'MODAL-02')->sole();
+        $result->assertExactJson([
+            'unit_id' => $unitId,
+            'register_no' => $secret->register_no,
+            'detail_url' => null,
+        ]);
+        $this->get(route('elabel.dynamic.catalog.show', $secret))->assertForbidden();
+    }
 }

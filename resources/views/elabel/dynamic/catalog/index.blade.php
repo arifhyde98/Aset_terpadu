@@ -102,7 +102,7 @@
             @endunless
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('elabel.dynamic.register.create') }}" class="btn btn-primary btn-sm">
+            <a id="openArchiveRegister" data-unit-id="{{ $unit->id }}" href="{{ route('elabel.dynamic.register.create') }}" class="btn btn-primary btn-sm">
                 <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Tambah Arsip
             </a>
             <a href="{{ route('elabel.dynamic.catalog.export', $filters) }}" class="btn btn-outline-success btn-sm">
@@ -400,6 +400,8 @@
         @endif
     </div>
 </div>
+
+@include('elabel.dynamic.catalog.partials.register-modal')
 
 <div class="modal fade" id="modalCatalogQuickView" tabindex="-1" aria-labelledby="modalCatalogQuickViewTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down">

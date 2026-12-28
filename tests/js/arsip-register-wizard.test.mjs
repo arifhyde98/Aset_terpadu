@@ -7,14 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
-const createBladePath = path.join(repoRoot, 'resources/views/elabel/dynamic/catalog/create.blade.php');
-
-function extractCreateScript() {
-    const src = fs.readFileSync(createBladePath, 'utf8');
-    const matches = [...src.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    assert.ok(matches.length > 0, 'Expected <script> block in create.blade.php');
-    return matches[matches.length - 1][1];
-}
+const createBladePath = path.join(repoRoot, 'resources/views/elabel/dynamic/catalog/partials/register-wizard.blade.php');
 
 function createBladeHarness(opts = {}) {
     const schemas = opts.schemas || {
@@ -281,10 +274,8 @@ function createBladeHarness(opts = {}) {
         get activeElement() { return activeElement; },
     };
 
-    const script = extractCreateScript()
-        .replace(/@json\(\$schemasByType\)/g, JSON.stringify(schemas))
-        .replace(/@json\(\$roomsPayload \?\? \[\]\)/g, JSON.stringify(rooms))
-        .replace(/@json\(\$boxesPayload \?\? \[\]\)/g, JSON.stringify(boxes));
+    form.dataset.registerOptions = JSON.stringify({ schemas, rooms, boxes });
+    const script = fs.readFileSync(createBladePath, 'utf8');
 
     let confirmAnswer = false;
     const ctx = {
@@ -298,9 +289,10 @@ function createBladeHarness(opts = {}) {
     ctx.globalThis = ctx;
     vm.createContext(ctx);
     vm.runInContext(script, ctx);
-    (docListeners.get('DOMContentLoaded') || []).forEach((fn) => fn());
+    const wizard = ctx.initArchiveRegister(form, opts.onSave);
 
     return {
+        wizard,
         el: (id) => byId.get(id),
         document,
         setConfirm: (v) => { confirmAnswer = v; },
@@ -622,4 +614,28 @@ test('P3B.1 R01: Kegagalan refresh lalu coba ulang, serta pembatalan saat berali
     assert.ok(h.el('wizardReviewContent').textContent.includes('Tidak menggunakan box (bentuk Elektronik)'));
     h.el('archiveRegisterSubmitBtn').click();
     assert.equal(unpreventedSubmits, 1);
+});
+
+test('Modal registrasi menahan kirim ganda dan mempertahankan berkas saat validasi server gagal', () => {
+    let saves = 0;
+    const h = createBladeHarness({ onSave: () => { saves += 1; } });
+    const file = { name: 'arsip.pdf', size: 1024 };
+    h.el('archiveNomorDokumen').value = 'REG-01';
+    h.el('archiveNamaDokumen').value = 'Uji registrasi';
+    h.el('meta-field-tujuan').value = 'Audit';
+    h.el('btnWizardStep1Next').click();
+    h.el('archiveBoxSelect').value = '1000';
+    h.el('archiveBoxSelect').dispatchEvent({ type: 'change', bubbles: true });
+    h.el('archivePrimaryFile').files = [file];
+    h.el('btnWizardStep2Next').click();
+    h.el('archiveRegisterSubmitBtn').click();
+    h.el('archiveRegisterSubmitBtn').click();
+    assert.equal(saves, 1);
+    h.wizard.showServerErrors({ archive_box_id: ['Pilih box aktif.'] });
+    assert.equal(h.el('wizardStep2').classList.contains('d-none'), false);
+    assert.equal(h.el('archivePrimaryFile').files[0], file);
+    assert.equal(h.el('archiveRegisterSubmitBtn').disabled, false);
+    h.el('btnWizardStep2Next').click();
+    h.el('archiveRegisterSubmitBtn').click();
+    assert.equal(saves, 2);
 });
