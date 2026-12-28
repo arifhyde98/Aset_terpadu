@@ -179,10 +179,22 @@
                                         <a href="{{ route('pemanfaatan.show', $item) }}" class="btn btn-outline-primary" title="Detail Lengkap">
                                             <i class="bi bi-box-arrow-up-right"></i>
                                         </a>
+                                        @php
+                                            $isAdminRow = in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true);
+                                            $canDeleteRow = $isAdminRow
+                                                && !$item->isCancelled()
+                                                && !in_array($item->status, [
+                                                    \App\Enums\Pemanfaatan\StatusPemanfaatan::AKTIF,
+                                                    \App\Enums\Pemanfaatan\StatusPemanfaatan::BERAKHIR,
+                                                    \App\Enums\Pemanfaatan\StatusPemanfaatan::DIPERPANJANG,
+                                                ], true);
+                                        @endphp
+                                        @if(!$item->isCancelled() && ($isAdminRow || $item->isEditableByTenant()))
                                         <a href="{{ route('pemanfaatan.edit', $item) }}" class="btn btn-outline-warning" title="Edit">
                                             <i class="bi bi-pencil"></i>
                                         </a>
-                                        @if(in_array(auth()->user()->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true))
+                                        @endif
+                                        @if($canDeleteRow)
                                         <form action="{{ route('pemanfaatan.destroy', $item) }}" method="POST" class="d-inline form-delete-pemanfaatan">
                                             @csrf
                                             @method('DELETE')

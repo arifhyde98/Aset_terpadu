@@ -201,6 +201,14 @@ class PemanfaatanBmd extends Model
     }
 
     /**
+     * R5-01: Apakah kontrak sudah dibatalkan (baik berdasarkan status maupun timestamp pembatalan).
+     */
+    public function isCancelled(): bool
+    {
+        return $this->cancelled_at !== null || $this->status === StatusPemanfaatan::DIBATALKAN;
+    }
+
+    /**
      * Apakah usulan masih boleh diubah langsung oleh operator OPD/KPB (P1-02).
      */
     public function isEditableByTenant(): bool

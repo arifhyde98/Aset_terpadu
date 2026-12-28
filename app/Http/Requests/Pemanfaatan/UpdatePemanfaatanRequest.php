@@ -122,6 +122,18 @@ class UpdatePemanfaatanRequest extends FormRequest
             /** @var PemanfaatanBmd|null $pemanfaatan */
             $pemanfaatan = $this->route('pemanfaatan');
 
+            // R5-01: Kontrak yang sudah dibatalkan (status atau cancelled_at) tidak dapat diubah atau diaktifkan kembali
+            if ($pemanfaatan && $pemanfaatan->isCancelled()) {
+                $v->errors()->add('status', 'Kontrak yang sudah dibatalkan tidak dapat diubah atau diaktifkan kembali.');
+
+                return;
+            }
+
+            // R5-02: Status dibatalkan hanya boleh melalui aksi pembatalan resmi (pemanfaatan.cancel)
+            if ($this->input('status') === StatusPemanfaatan::DIBATALKAN->value) {
+                $v->errors()->add('status', 'Status Dibatalkan hanya dapat ditetapkan melalui aksi Pembatalan Kontrak resmi dengan alasan, pelaku, waktu, dan histori audit.');
+            }
+
             // P1-02: Koreksi kontrak aktif oleh Admin/Superadmin wajib menyertakan alasan koreksi
             if ($pemanfaatan && $pemanfaatan->status === StatusPemanfaatan::AKTIF && !$this->filled('alasan_koreksi')) {
                 $v->errors()->add('alasan_koreksi', 'Koreksi pada kontrak berstatus Aktif wajib menyertakan alasan koreksi untuk jejak audit.');
@@ -184,6 +196,27 @@ class UpdatePemanfaatanRequest extends FormRequest
                 }
                 if (!$this->filled('tanggal_perjanjian')) {
                     $v->errors()->add('tanggal_perjanjian', 'Tanggal perjanjian wajib diisi untuk status Aktif.');
+                }
+            }
+
+            // R3-03: Pada status Disetujui/Aktif, pemanfaatan sebagian tanah/bangunan wajib mengisi luas eksplisit positif (> 0)
+            if (in_array($statusVal, [StatusPemanfaatan::DISETUJUI->value, StatusPemanfaatan::AKTIF->value], true)) {
+                foreach ($objeks as $idx => $obj) {
+                    $jenis = $obj['jenis_aset'] ?? 'lainnya';
+                    $lingkup = $obj['lingkup_pemanfaatan'] ?? 'seluruhnya';
+                    if (in_array($jenis, ['tanah', 'bangunan'], true) && $lingkup === 'sebagian') {
+                        $rawLuas = $obj['luas_dimanfaatkan_m2'] ?? null;
+                        if ($rawLuas === null || $rawLuas === '' || !is_numeric($rawLuas) || (float) $rawLuas <= 0) {
+                            $v->errors()->add(
+                                'objek',
+                                'Pemanfaatan sebagian pada objek tanah/bangunan wajib mengisi luas dimanfaatkan secara eksplisit (> 0 m²).'
+                            );
+                            $v->errors()->add(
+                                "objek.{$idx}.luas_dimanfaatkan_m2",
+                                'Luas dimanfaatkan wajib diisi secara eksplisit dan lebih besar dari 0 m².'
+                            );
+                        }
+                    }
                 }
             }
 

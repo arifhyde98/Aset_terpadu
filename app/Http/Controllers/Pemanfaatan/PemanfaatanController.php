@@ -27,6 +27,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -191,9 +192,16 @@ class PemanfaatanController extends Controller implements HasMiddleware
         return view('pemanfaatan.modal', compact('pemanfaatan'));
     }
 
-    public function edit(PemanfaatanBmd $pemanfaatan): View
+    public function edit(PemanfaatanBmd $pemanfaatan): View|RedirectResponse
     {
         $this->service->checkOwnership($pemanfaatan, auth()->user());
+
+        // R5-01: Kontrak yang sudah dibatalkan terkunci dari pengeditan umum
+        if ($pemanfaatan->isCancelled()) {
+            return redirect()
+                ->route('pemanfaatan.show', $pemanfaatan)
+                ->with('error', 'Kontrak yang sudah dibatalkan tidak dapat diedit atau diaktifkan kembali.');
+        }
 
         // P1-02: Kunci edit untuk OPD/KPB setelah usulan diproses/disetujui/aktif
         if (in_array(auth()->user()->role, [UserRole::OPD, UserRole::KPB], true) && !$pemanfaatan->isEditableByTenant()) {
@@ -223,23 +231,53 @@ class PemanfaatanController extends Controller implements HasMiddleware
     }
 
     /**
-     * P1-05: Kontrak aktif/berakhir atau yang memiliki setoran terverifikasi tidak boleh dihapus;
-     * gunakan mekanisme pembatalan (cancel) agar histori & rekonsiliasi tetap terjaga.
+     * P1-05 & R6-02: Kontrak aktif/berakhir/diperpanjang, yang sudah dibatalkan (isCancelled),
+     * atau yang memiliki setoran terverifikasi tidak boleh dihapus;
+     * gunakan mekanisme pembatalan (cancel) agar histori & keterlacakan tetap terjaga.
      */
     public function destroy(PemanfaatanBmd $pemanfaatan): RedirectResponse
     {
-        $hasVerifiedPayment = $pemanfaatan->pembayaran()->whereNotNull('verified_at')->exists();
+        $result = DB::transaction(function () use ($pemanfaatan) {
+            $locked = PemanfaatanBmd::withoutGlobalScopes()
+                ->whereKey($pemanfaatan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($hasVerifiedPayment || in_array($pemanfaatan->status, [StatusPemanfaatan::AKTIF, StatusPemanfaatan::BERAKHIR, StatusPemanfaatan::DIPERPANJANG], true)) {
-            return back()->with('error', 'Kontrak yang aktif, berakhir, atau memiliki setoran terverifikasi tidak dapat dihapus. Gunakan fitur Pembatalan Kontrak dengan alasan agar histori rekonsiliasi tetap utuh.');
+            if ($locked->isCancelled()) {
+                return [
+                    'deleted' => false,
+                    'message' => 'Kontrak yang sudah dibatalkan tidak dapat dihapus demi keterlacakan jejak audit.',
+                ];
+            }
+
+            $hasVerifiedPayment = $locked->pembayaran()
+                ->whereNotNull('verified_at')
+                ->lockForUpdate()
+                ->exists();
+
+            if ($hasVerifiedPayment || in_array($locked->status, [StatusPemanfaatan::AKTIF, StatusPemanfaatan::BERAKHIR, StatusPemanfaatan::DIPERPANJANG], true)) {
+                return [
+                    'deleted' => false,
+                    'message' => 'Kontrak yang aktif, berakhir, atau memiliki setoran terverifikasi tidak dapat dihapus. Gunakan fitur Pembatalan Kontrak dengan alasan agar histori rekonsiliasi tetap utuh.',
+                ];
+            }
+
+            $kode = $locked->kode_pemanfaatan;
+            $locked->delete();
+
+            return [
+                'deleted' => true,
+                'kode' => $kode,
+            ];
+        });
+
+        if (!$result['deleted']) {
+            return back()->with('error', $result['message']);
         }
-
-        $kode = $pemanfaatan->kode_pemanfaatan;
-        $pemanfaatan->delete();
 
         return redirect()
             ->route('pemanfaatan.index')
-            ->with('success', "Draf/usulan Pemanfaatan BMD [{$kode}] berhasil dihapus.");
+            ->with('success', "Draf/usulan Pemanfaatan BMD [{$result['kode']}] berhasil dihapus.");
     }
 
     /**
@@ -284,13 +322,45 @@ class PemanfaatanController extends Controller implements HasMiddleware
         return back()->with('success', 'Histori tahapan pemanfaatan berhasil ditambahkan.');
     }
 
+    /**
+     * R6-01: Lindungi histori tahapan kontrak yang sudah dibatalkan dari penghapusan permanen.
+     */
     public function destroyTahapan(PemanfaatanBmd $pemanfaatan, PemanfaatanTahapan $tahapan): RedirectResponse
     {
         if ((int) $tahapan->pemanfaatan_id !== (int) $pemanfaatan->id) {
             abort(404);
         }
 
-        $tahapan->delete();
+        $result = DB::transaction(function () use ($pemanfaatan, $tahapan) {
+            $lockedContract = PemanfaatanBmd::withoutGlobalScopes()
+                ->whereKey($pemanfaatan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedTahapan = PemanfaatanTahapan::whereKey($tahapan->id)
+                ->where('pemanfaatan_id', $lockedContract->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$lockedTahapan) {
+                abort(404);
+            }
+
+            if ($lockedContract->isCancelled()) {
+                return [
+                    'deleted' => false,
+                    'message' => 'Histori tahapan pada kontrak yang sudah dibatalkan tidak dapat dihapus demi keterlacakan jejak audit.',
+                ];
+            }
+
+            $lockedTahapan->delete();
+
+            return ['deleted' => true];
+        });
+
+        if (!$result['deleted']) {
+            return back()->with('error', $result['message']);
+        }
 
         return back()->with('success', 'Histori tahapan berhasil dihapus.');
     }
@@ -505,7 +575,11 @@ class PemanfaatanController extends Controller implements HasMiddleware
             'subOpds' => $subOpds,
             'mitras' => PemanfaatanMitra::where('aktif', true)->orderBy('nama_mitra')->get(),
             'bentukList' => BentukPemanfaatan::cases(),
-            'statusList' => StatusPemanfaatan::cases(),
+            // R5-02: Sisihkan status dibatalkan dari formulir tambah/edit umum (wajib lewat aksi pembatalan resmi)
+            'statusList' => array_values(array_filter(
+                StatusPemanfaatan::cases(),
+                static fn (StatusPemanfaatan $s): bool => $s !== StatusPemanfaatan::DIBATALKAN
+            )),
             'penguasaanList' => StatusPenguasaan::cases(),
             'polaPembayaranList' => PemanfaatanBmd::POLA_PEMBAYARAN,
             'jenisAsetList' => PemanfaatanObjek::JENIS_ASET,

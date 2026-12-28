@@ -133,7 +133,9 @@
                 @else
                     <select name="status" class="form-select" required>
                         @foreach($statusList as $s)
-                            <option value="{{ $s->value }}" @selected($selectedStatus === $s->value)>{{ $s->label() }}</option>
+                            @if($s !== \App\Enums\Pemanfaatan\StatusPemanfaatan::DIBATALKAN)
+                                <option value="{{ $s->value }}" @selected($selectedStatus === $s->value)>{{ $s->label() }}</option>
+                            @endif
                         @endforeach
                     </select>
                 @endif

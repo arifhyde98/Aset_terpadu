@@ -28,22 +28,22 @@
                 <i class="bi bi-printer me-1"></i> Cetak BAST Kembali
             </a>
             @endif
-            @if($isAdmin || $pemanfaatan->isEditableByTenant())
+            @if(!$pemanfaatan->isCancelled() && ($isAdmin || $pemanfaatan->isEditableByTenant()))
             <a href="{{ route('pemanfaatan.edit', $pemanfaatan) }}" class="btn btn-outline-warning btn-sm">
                 <i class="bi bi-pencil me-1"></i> Edit
             </a>
             @endif
-            @if($isAdmin && $pemanfaatan->dapatDiperpanjang())
+            @if($isAdmin && !$pemanfaatan->isCancelled() && $pemanfaatan->dapatDiperpanjang())
             <button type="button" class="btn btn-outline-info btn-sm" data-bs-toggle="modal" data-bs-target="#modalExtend">
                 <i class="bi bi-arrow-repeat me-1"></i> Perpanjang
             </button>
             @endif
-            @if($isAdmin && $pemanfaatan->status === \App\Enums\Pemanfaatan\StatusPemanfaatan::AKTIF)
+            @if($isAdmin && !$pemanfaatan->isCancelled() && $pemanfaatan->status === \App\Enums\Pemanfaatan\StatusPemanfaatan::AKTIF)
             <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#modalTerminate">
                 <i class="bi bi-stop-circle me-1"></i> Akhiri (BAST Kembali)
             </button>
             @endif
-            @if($isAdmin && $pemanfaatan->status !== \App\Enums\Pemanfaatan\StatusPemanfaatan::DIBATALKAN)
+            @if($isAdmin && !$pemanfaatan->isCancelled())
             <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCancelKontrak">
                 <i class="bi bi-x-octagon me-1"></i> Batalkan
             </button>
@@ -222,7 +222,7 @@
                                         <th>Tahapan</th>
                                         <th>No. Surat &amp; Catatan</th>
                                         <th>Petugas</th>
-                                        @if($isAdmin)<th></th>@endif
+                                        @if($isAdmin && !$pemanfaatan->isCancelled())<th></th>@endif
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -235,7 +235,7 @@
                                                 <div class="text-muted">{{ $t->keterangan ?? '-' }}</div>
                                             </td>
                                             <td>{{ $t->user?->name ?? '-' }}</td>
-                                            @if($isAdmin)
+                                            @if($isAdmin && !$pemanfaatan->isCancelled())
                                             <td class="text-end">
                                                 <form method="POST" action="{{ route('pemanfaatan.tahapan.destroy', [$pemanfaatan, $t]) }}" onsubmit="return confirm('Hapus tahapan ini?')">
                                                     @csrf @method('DELETE')
@@ -536,7 +536,7 @@
     </div>
 </div>
 @endif
-@if($isAdmin && $pemanfaatan->status !== \App\Enums\Pemanfaatan\StatusPemanfaatan::DIBATALKAN)
+@if($isAdmin && !$pemanfaatan->isCancelled())
 <!-- Modal Batalkan Kontrak (P1-05) -->
 <div class="modal fade" id="modalCancelKontrak" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">

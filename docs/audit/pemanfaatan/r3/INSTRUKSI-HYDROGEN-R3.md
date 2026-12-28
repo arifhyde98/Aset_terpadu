@@ -1,0 +1,22 @@
+# Hydrogen — Perbaikan dan verifikasi Pemanfaatan BMD R3
+
+Kerjakan empat temuan R3 sampai teruji. Baca AUDIT-R3.md dan bukti dalam paket ini, ATURAN_PENAMBAHAN_FITUR.md, AI_HANDOVER.md, PROJECT_MASTER.md dan docs/audit/pemanfaatan/r2/TANGGAPAN-AUDIT-R2.md. Acuan audit adalah origin/main commit 657fbed56622283957d0d7a8bcb69ece92e3fa81.
+
+## Persiapan
+
+- Cek git status -sb, git remote -v dan git fetch origin. Gunakan origin, hindari remote erandis. Pastikan origin/main memuat 657fbed. Jika ada commit lebih baru, verifikasi ulang temuan terhadap versi itu.
+- Buat branch fix/pemanfaatan-audit-r3 dari origin/main. Jika sudah ada, periksa dan lanjutkan branch yang sama. Lindungi pekerjaan lokal yang belum selesai dengan worktree terpisah bila perlu. Jangan reset, force push atau merge ke main.
+- Gunakan MySQL pengujian terisolasi. Pastikan koneksi efektif sebelum migrasi atau pengujian. Jangan menyentuh database utama. Simpan bukti asli di docs/audit/pemanfaatan/r3/. AuditR3Test.php pada paket ini mereproduksi masalah. Salin terpisah ke tests/Feature/AuditR3Test.php dan balik ekspektasi untuk tes regresi permanen. Jalankan sebelum dan setelah perbaikan.
+
+## Perbaikan dan syarat penerimaan
+
+1. R3-01. Satukan pemeriksaan urutan tanggal induk dan penerus pada proses perpanjangan, edit penerus, edit induk dan aktivasi. Kunci dan baca ulang pasangan kontrak dengan urutan konsisten. Mulai penerus wajib sesudah tanggal akhir induk. Tolak sehari sebelumnya dan tanggal sama, terima sehari sesudahnya. Uji juga perubahan akhir induk yang menabrak penerus. Kegagalan harus mempertahankan data lama dan histori.
+2. R3-02. Perbaiki activateDueSuccessors sebelum menjadwalkannya. Aktifkan hanya penerus disetujui, belum dibatalkan/dihapus, dalam periode efektif, dan berinduk aktif yang sah dengan periode sudah selesai. Induk hilang, dihapus, dibatalkan, atau periode tidak valid harus ditahan untuk tinjauan dan dicatat. Perbarui kedua status, histori sistem dan cache terkait secara konsisten. Buat perintah Artisan, daftarkan di scheduler proyek menggunakan tanggal bisnis yang benar, cegah eksekusi ganda dan dokumentasikan kebutuhan scheduler server. Uji melalui perintah aktual sebelum, tepat dan sesudah tanggal efektif, induk dibatalkan, penerus kedaluwarsa, serta eksekusi berulang. Jangan menjalankan job lain di server utama.
+3. R3-03. Pada pemanfaatan sebagian tanah/bangunan, tolak persetujuan dan aktivasi jika kapasitas master kosong, nol atau negatif. Wajibkan luas eksplisit positif, jangan menggantinya diam-diam dengan luas master. Berlakukan juga saat edit dan perpanjangan. Pertahankan pemeriksaan akumulasi luas per irisan tanggal dan objek berulang. Uji 0, null, tepat batas, kelebihan, dan periode yang tidak beririsan. Jaga alur draft.
+4. R3-04. Telusuri deadlock generateKode dan transaksi pemanggil. Periksa pola insertOrIgnore lalu lockForUpdate, gunakan operasi counter atomik yang cocok dengan MySQL, urutan kunci konsisten dan retry terbatas untuk konflik sementara pada transaksi terluar. Pertahankan keunikan, format dan kesinambungan nomor lama. Jangan gunakan retry tanpa batas atau mengulang efek samping di luar database. Adaptasi sequence-r3.php untuk lingkungan Windows dan database uji khusus dengan pemeriksaan koneksi yang setara. Uji minimal dua putaran 4 proses paralel × 20 alokasi pada prefix sama, mencakup prefix baru dan yang sudah ada. Target tiap putaran 80 sukses, 80 unik, 0 kegagalan, tanpa duplikasi antarputaran. Uji juga penyimpanan kontrak paralel dengan objek berbeda dan satu skenario perebutan objek yang sama. Laporkan deadlock internal, retry dan kegagalan akhir secara terpisah.
+
+## Verifikasi dan penyerahan
+
+Jalankan tes R2, R3, PemanfaatanBmdTest, PriorityOneRbacTest dan tes baru terkait. Pastikan tidak ada tes yang diam-diam dilewati. Periksa php artisan schedule:list, npm run build dan git diff --check. Pertahankan isolasi OPD/KPB dan alur modul lain. P2-03, P2-04, P2-05 tetap terpisah.
+
+Commit perbaikan pada branch kerja. Buat docs/audit/pemanfaatan/r3/TANGGAPAN-AUDIT-R3.md berisi hasil per ID, bukti sebelum dan sesudah, jumlah tes dan asersi, hasil konkurensi, SHA perbaikan, catatan deployment dan risiko tersisa. Perbarui dokumentasi proyek, commit dokumentasi lalu push hanya branch fix/pemanfaatan-audit-r3 ke origin untuk audit ulang. Jangan sertakan rahasia, data operasional atau .env. Laporkan SHA terakhir dan hasil verifikasi remote. Tandai temuan yang belum terbukti sebagai terbuka.

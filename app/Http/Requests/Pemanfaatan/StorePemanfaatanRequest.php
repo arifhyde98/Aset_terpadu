@@ -141,6 +141,11 @@ class StorePemanfaatanRequest extends FormRequest
             $bentuk = BentukPemanfaatan::from($bentukVal);
             $statusVal = $this->input('status');
 
+            // R5-02: Status dibatalkan tidak boleh ditetapkan melalui CRUD tambah biasa
+            if ($statusVal === StatusPemanfaatan::DIBATALKAN->value) {
+                $v->errors()->add('status', 'Status Dibatalkan hanya dapat ditetapkan melalui aksi Pembatalan Kontrak resmi dengan alasan, pelaku, waktu, dan histori audit.');
+            }
+
             // P1-03: Syarat kelengkapan bukti untuk status disetujui / aktif
             if (in_array($statusVal, [StatusPemanfaatan::DISETUJUI->value, StatusPemanfaatan::AKTIF->value], true)) {
                 if (!$this->filled('tanggal_mulai')) {
@@ -157,6 +162,27 @@ class StorePemanfaatanRequest extends FormRequest
                 }
                 if (!$this->filled('tanggal_perjanjian')) {
                     $v->errors()->add('tanggal_perjanjian', 'Tanggal perjanjian wajib diisi untuk mengaktifkan kontrak Pemanfaatan BMD.');
+                }
+            }
+
+            // R3-03: Pada status Disetujui/Aktif, pemanfaatan sebagian tanah/bangunan wajib mengisi luas eksplisit positif (> 0)
+            if (in_array($statusVal, [StatusPemanfaatan::DISETUJUI->value, StatusPemanfaatan::AKTIF->value], true)) {
+                foreach ($objeks as $idx => $obj) {
+                    $jenis = $obj['jenis_aset'] ?? 'lainnya';
+                    $lingkup = $obj['lingkup_pemanfaatan'] ?? 'seluruhnya';
+                    if (in_array($jenis, ['tanah', 'bangunan'], true) && $lingkup === 'sebagian') {
+                        $rawLuas = $obj['luas_dimanfaatkan_m2'] ?? null;
+                        if ($rawLuas === null || $rawLuas === '' || !is_numeric($rawLuas) || (float) $rawLuas <= 0) {
+                            $v->errors()->add(
+                                'objek',
+                                'Pemanfaatan sebagian pada objek tanah/bangunan wajib mengisi luas dimanfaatkan secara eksplisit (> 0 m²).'
+                            );
+                            $v->errors()->add(
+                                "objek.{$idx}.luas_dimanfaatkan_m2",
+                                'Luas dimanfaatkan wajib diisi secara eksplisit dan lebih besar dari 0 m².'
+                            );
+                        }
+                    }
                 }
             }
 
