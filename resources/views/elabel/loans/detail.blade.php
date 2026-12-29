@@ -10,12 +10,16 @@
     @php
         $fields = [
             'Pemohon' => $pemohon,
+            'Admin penginput' => $loan->creationLog?->user?->name ?? 'Tidak tercatat',
             'Instansi / OPD' => $instansi,
             'No. telepon' => $loan->requester_phone,
             'No. polisi' => $loan->bpkb->plate_number ?? null,
             'No. BPKB' => $loan->bpkb->no_bpkb ?? null,
             'Kode boks' => $loan->bpkb->box->box_code ?? null,
         ];
+        if (!$loan->creationLog?->user && $loan->approver) {
+            $fields['Admin pemroses'] = $loan->approver->name;
+        }
         if ($loan->isPhysicalLoan()) {
             $fields['Tanggal pinjam'] = ($loan->tanggal_pinjam ?? $loan->requested_at)?->format('d M Y');
             $fields['Target kembali'] = $loan->tanggal_rencana_kembali?->format('d M Y');

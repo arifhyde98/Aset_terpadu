@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Model untuk Peminjaman / Request Scan.
@@ -90,6 +91,14 @@ class ElabelLoan extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function creationLog(): HasOne
+    {
+        return $this->hasOne(ElabelActivityLog::class, 'reference_id')
+            ->where('reference_type', $this->getTable())
+            ->where('action', 'create')
+            ->latest('id');
     }
 
     public function returnedBy(): BelongsTo

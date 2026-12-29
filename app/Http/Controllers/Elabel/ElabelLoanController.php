@@ -42,7 +42,10 @@ class ElabelLoanController extends Controller implements HasMiddleware
         $availableBpkb = collect();
 
         if ($documentType === 'bpkb') {
-            $builder = ElabelLoan::with(['bpkb.box', 'requester', 'approver', 'returnedBy', 'opdSipat'])
+            $builder = ElabelLoan::with([
+                'bpkb.box', 'requester', 'approver', 'returnedBy', 'opdSipat',
+                'creationLog:id,reference_id,user_id', 'creationLog.user:id,name',
+            ])
                 ->orderBy('requested_at', 'desc')
                 ->orderBy('id', 'desc');
 

@@ -3,9 +3,41 @@
 namespace Tests\Feature;
 
 use App\Models\Elabel\ElabelLoan;
+use App\Models\User;
 
 class ElabelLoanIntegrityTest extends ElabelBpkbTestCase
 {
+    public function test_detail_identifies_the_admin_who_recorded_the_loan(): void
+    {
+        $this->post(route('elabel.peminjaman.store-manual'), [
+            'loan_type' => 'pinjam_fisik',
+            'bpkb_id' => $this->bpkb->id,
+            'requester_name' => 'Pemohon fisik',
+            'note' => 'Perpanjangan STNK',
+        ])->assertSessionHas('success');
+
+        $loan = $this->bpkb->loans()->sole();
+        $loan->update(['approved_by' => User::factory()->create()->id]);
+
+        $this->get(route('elabel.peminjaman.index'))->assertOk()->assertSeeInOrder([
+            'id="loanDetail'.$loan->id.'"', 'Pemohon fisik', 'Admin penginput',
+            e($this->admin->name), 'Instansi / OPD',
+        ], false);
+    }
+
+    public function test_detail_does_not_attribute_legacy_input_to_the_approver(): void
+    {
+        $loan = $this->bpkb->loans()->create([
+            'loan_type' => 'pinjam_fisik', 'requester_name' => 'Pemohon lama',
+            'status' => 'Dipinjam', 'approved_by' => $this->admin->id,
+        ]);
+
+        $this->get(route('elabel.peminjaman.index'))->assertOk()->assertSeeInOrder([
+            'id="loanDetail'.$loan->id.'"', 'Admin penginput', 'Tidak tercatat',
+            'Admin pemroses', e($this->admin->name), 'Tanggal pinjam',
+        ], false);
+    }
+
     public function test_only_one_approval_and_return_is_allowed(): void
     {
         $input = ['loan_type' => 'pinjam_fisik', 'bpkb_id' => $this->bpkb->id, 'requester_name' => 'Penguji'];
