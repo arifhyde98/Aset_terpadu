@@ -1,6 +1,6 @@
 # P3B · Implementasi registrasi tiga langkah di lingkungan pengembangan
 
-**Keputusan Codex** — Setelah pengguna menyerahkan pilihan desain kepada peninjau, gunakan [variasi B](prototype-p3a/variasi-b-tiga-langkah.html) sebagai rancangan kerja. Petugas dapat memeriksa tujuan penyimpanan dan akses sebelum menyimpan. Hindari dua mode yang harus dipelajari dan dipelihara. Pertahankan satu halaman utuh bila JavaScript tidak berjalan.
+**Keputusan Codex** — Setelah pengguna menyerahkan pilihan desain kepada peninjau, gunakan [variasi B](../../README.md#arsip-pengembangan "prototype-p3a/variasi-b-tiga-langkah.html") sebagai rancangan kerja. Petugas dapat memeriksa tujuan penyimpanan dan akses sebelum menyimpan. Hindari dua mode yang harus dipelajari dan dipelihara. Pertahankan satu halaman utuh bila JavaScript tidak berjalan.
 
 Keputusan ini memperbarui instruksi penundaan di [review P3A.1](19-REVIEW-P3A-1-UJI-PETUGAS.md). Observasi lima pemula dan dua admin belum dilakukan. Tetap jalankan evaluasi sebelum peluncuran luas dan dokumentasikan terpisah di 20-HASIL-UJI-PETUGAS.md saat tersedia. Jangan mengklaim variasi B lebih cepat atau terbukti lebih mudah.
 

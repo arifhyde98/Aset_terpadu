@@ -4,13 +4,13 @@
 
 ## Verifikasi teknis
 
-Codex mengulang 3 tes logika dan 7 tes DOM. Semuanya lulus. Pengujian Chrome independen menggunakan event DOM lewat file lokal dengan profil sementara. Skrip pengukuran Codex memakai ID kontrol dari halaman dan menjalankan pembanding statis dengan JavaScript dimatikan. [Log Chrome lokal](evidence/p3a-1/codex-chrome.log) berisi ukuran lebar dokumen, posisi label dan kontrol, tinggi tombol, serta hasil simpan dan reset.
+Codex mengulang 3 tes logika dan 7 tes DOM. Semuanya lulus. Pengujian Chrome independen menggunakan event DOM lewat file lokal dengan profil sementara. Skrip pengukuran Codex memakai ID kontrol dari halaman dan menjalankan pembanding statis dengan JavaScript dimatikan. [Log Chrome lokal](../../README.md#arsip-pengembangan "evidence/p3a-1/codex-chrome.log") berisi ukuran lebar dokumen, posisi label dan kontrol, tinggi tombol, serta hasil simpan dan reset.
 
 | Tampilan | Batas bawah Jenis Arsip di 360×800 | Batas bawah di 1366×768 |
 |---|---:|---:|
-| Satu halaman | [323 px](evidence/p3a-1/A360.png) | [274 px](evidence/p3a-1/A1366.png) |
-| Tiga langkah | [450 px](evidence/p3a-1/B360.png) | [360 px](evidence/p3a-1/B1366.png) |
-| Statis tanpa JS | [751 px](evidence/p3a-1/C360.png) | [462 px](evidence/p3a-1/C1366.png) |
+| Satu halaman | [323 px](../../README.md#arsip-pengembangan "evidence/p3a-1/A360.png") | [274 px](../../README.md#arsip-pengembangan "evidence/p3a-1/A1366.png") |
+| Tiga langkah | [450 px](../../README.md#arsip-pengembangan "evidence/p3a-1/B360.png") | [360 px](../../README.md#arsip-pengembangan "evidence/p3a-1/B1366.png") |
+| Statis tanpa JS | [751 px](../../README.md#arsip-pengembangan "evidence/p3a-1/C360.png") | [462 px](../../README.md#arsip-pengembangan "evidence/p3a-1/C1366.png") |
 
 - A dan B masing-masing berhasil menyimpan satu Surat Tugas fisik sintetis pada dua ukuran. Saat penyimpanan berikutnya berlangsung, kontrol unit dan nomor terkunci sementara Reset tetap aktif. Reset setelah 50 ms diikuti tunggu 650 ms menghasilkan panel sukses tersembunyi dan penghitung kembali nol dalam 4/4 percobaan.
 - Kontrol Jenis Arsip setinggi 44 px. Tidak ada luapan horizontal dokumen dan tidak ditemukan input file asli pada enam tampilan. Gambar dan log disimpan di evidence/p3a-1/ pada mesin audit, dikecualikan dari Git lokal.
@@ -18,7 +18,7 @@ Codex mengulang 3 tes logika dan 7 tes DOM. Semuanya lulus. Pengujian Chrome ind
 
 ## Pelaksanaan sesi
 
-Buka [peluncur offline](prototype-p3a/index.html) di browser. Gunakan unit UNIT-LAT-01 dan peran Admin Arsip. Jangan gunakan data atau dokumen asli. [Lembar pencatatan CSV](observasi-registrasi-p3a.csv) sudah memuat urutan tiap peserta. Kolom hasil dikosongkan. Setiap peserta menggunakan perangkat yang sama untuk kedua variasi. Catat hambatan tanpa nama peserta.
+Buka [peluncur offline](../../README.md#arsip-pengembangan "prototype-p3a/index.html") di browser. Gunakan unit UNIT-LAT-01 dan peran Admin Arsip. Jangan gunakan data atau dokumen asli. [Lembar pencatatan CSV](observasi-registrasi-p3a.csv) sudah memuat urutan tiap peserta. Kolom hasil dikosongkan. Setiap peserta menggunakan perangkat yang sama untuk kedua variasi. Catat hambatan tanpa nama peserta.
 
 Gunakan tugas dan data T1, T2 serta T5 pada [laporan 16 bagian 7](16-P3A-HASIL.md). Untuk T2 gunakan contoh PDF sintetis yang sama. Agar perbandingan setara, gunakan pengganti berikut untuk T3 dan T4. Versi awal T3 membandingkan dua jenis dengan kolom wajib berbeda dan T4 membandingkan dua tingkat akses.
 

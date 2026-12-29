@@ -7,4 +7,4 @@ Audit ini mengacu pada commit `2fb86d75093a34145071d1958bcb41e4fb302004`. Berkas
 3. **Enam tes yang lulus pada versi audit berarti masalah berhasil direproduksi.** Setelah memperbaiki aplikasi, ubah ekspektasi di salinan tes agar memeriksa perilaku yang benar. Pertahankan berkas asli di folder audit.
 4. Untuk setiap temuan, catat ID, keputusan, commit perbaikan, nama tes dan hasilnya di laporan tindak lanjut. Tandai hal yang masih menunggu keputusan BPKAD.
 
-Bukti awal tersedia di [regresi bawaan](regression.log), [tes reproduksi](extra.log), [migrasi](migrate.log) dan [build](build.log). Jalur sementara di log berasal dari mesin audit.
+[Arsip bukti pengujian](../../../README.md#arsip-pengembangan) memuat `regression.log`, `extra.log`, `migrate.log` dan `build.log`. Jalur sementara di log berasal dari mesin audit.

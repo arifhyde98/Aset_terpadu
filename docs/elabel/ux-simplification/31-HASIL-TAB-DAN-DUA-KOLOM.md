@@ -8,7 +8,7 @@
 
 Acuan [audit 29](29-AUDIT-TAB-DAN-DUA-KOLOM.md) dan [perintah 30](30-PERINTAH-HYDROGEN-TAB-DAN-DUA-KOLOM.md) pada `34d9748bbf40df87b9dbac683a39e0364ec42e1a`. Saat diambil alih ada 47 berkas terlacak berubah, dokumen 29 dan 30 serta tes baru `ArchiveTabAndTwoColumnSimplificationTest.php` belum terlacak. Log awal Hydrogen mencatat 292 tes SQLite lulus. Perubahan terakhir Layanan dan penerimaan visual masih perlu diverifikasi.
 
-Hasil gabungan meliputi dua pembentuk navigasi, 31 Blade, satu SCSS, 15 tes fitur termasuk berkas baru dan dua tes JS. Daftar lengkap 51 berkas kode dan tes ada di [files.txt](evidence/tab-kolom-implementasi/codex/files.txt) lokal. Tidak ada perubahan controller, rute, kebijakan akses, migrasi, konfigurasi, layout global, database produksi atau aset aktif. Tanpa commit, push maupun deployment.
+Hasil gabungan meliputi dua pembentuk navigasi, 31 Blade, satu SCSS, 15 tes fitur termasuk berkas baru dan dua tes JS. Daftar lengkap 51 berkas kode dan tes ada di [files.txt](../../README.md#arsip-pengembangan "evidence/tab-kolom-implementasi/codex/files.txt") lokal. Tidak ada perubahan controller, rute, kebijakan akses, migrasi, konfigurasi, layout global, database produksi atau aset aktif. Tanpa commit, push maupun deployment.
 
 ## Hasil per kelompok
 
@@ -34,7 +34,7 @@ Admin Arsip sintetis, fitur opsional aktif, dua permintaan, tampilan awal setela
 
 Pada 360×800, bilah bawah mulai di 743 px. Kolom pencarian berakhir di 499 px dan 57 px pertama kartu terlihat. Pada 1920 px panel mulai 39 px lebih rendah dari sebelumnya, dengan dua baris tetap terlihat. Ambang tabel tetap 880 px berdasarkan lebar panel. Tanpa JS, kartu pertama juga mulai di 686 px dan dua baris tampil penuh pada 1366 px.
 
-Bukti lokal di [evidence/tab-kolom-implementasi/codex/](evidence/tab-kolom-implementasi/codex/) dikecualikan dari Git. Gambar memakai pola `{lebar}-{catalog|services}-{before|after|nojs}.png`. Lihat [Katalog ponsel](evidence/tab-kolom-implementasi/codex/360-catalog-after.png), [Layanan ponsel](evidence/tab-kolom-implementasi/codex/360-services-after.png) dan [Layanan desktop](evidence/tab-kolom-implementasi/codex/1366-services-after.png). Bukti simulasi dan log Hydrogen dipertahankan.
+Bukti lokal di [evidence/tab-kolom-implementasi/codex/](../../README.md#arsip-pengembangan "evidence/tab-kolom-implementasi/codex/") dikecualikan dari Git. Gambar memakai pola `{lebar}-{catalog|services}-{before|after|nojs}.png`. Lihat [Katalog ponsel](../../README.md#arsip-pengembangan "evidence/tab-kolom-implementasi/codex/360-catalog-after.png"), [Layanan ponsel](../../README.md#arsip-pengembangan "evidence/tab-kolom-implementasi/codex/360-services-after.png") dan [Layanan desktop](../../README.md#arsip-pengembangan "evidence/tab-kolom-implementasi/codex/1366-services-after.png"). Bukti simulasi dan log Hydrogen dipertahankan.
 
 ## Verifikasi akhir
 

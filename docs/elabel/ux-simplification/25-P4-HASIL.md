@@ -28,14 +28,14 @@
   - `tests/Feature/ArchiveUxSimplificationP2HomeTest.php`
   - `tests/Feature/ArchiveUxSimplificationP3RegistrationTest.php`
   - `tests/js/arsip-register-wizard.test.mjs`
-- **Salinan Cadangan Pra-P4:** Seluruh berkas target disalin ke [`evidence/p4/`](evidence/p4/) (`*.before-p4`) sebelum penyuntingan, serta salinan pasca-P4A (`*.after-p4a`) dan diff terpisah (`p4a.diff`, `p4b.diff`) untuk pemulihan independen.
+- **Salinan Cadangan Pra-P4:** Seluruh berkas target disalin ke [`evidence/p4/`](../../README.md#arsip-pengembangan "evidence/p4/") (`*.before-p4`) sebelum penyuntingan, serta salinan pasca-P4A (`*.after-p4a`) dan diff terpisah (`p4a.diff`, `p4b.diff`) untuk pemulihan independen.
 
 ---
 
 ## 2. Hasil P4A — Perbaikan Duplikasi Modal (UX-P0-010 & UX-P0-011)
 
 ### 2.1 Reproduksi Sebelum Perbaikan
-Tes DOM [`ArchiveUxSimplificationP4AModalDeduplicationTest.php`](../../../tests/Feature/ArchiveUxSimplificationP4AModalDeduplicationTest.php) dijalankan sebelum penyuntingan Blade dan mereproduksi kedua cacat secara persis ([`p4a-phpunit-before-fix.log`](evidence/p4/p4a-phpunit-before-fix.log)):
+Tes DOM [`ArchiveUxSimplificationP4AModalDeduplicationTest.php`](../../../tests/Feature/ArchiveUxSimplificationP4AModalDeduplicationTest.php) dijalankan sebelum penyuntingan Blade dan mereproduksi kedua cacat secara persis ([`p4a-phpunit-before-fix.log`](../../README.md#arsip-pengembangan "evidence/p4/p4a-phpunit-before-fix.log")):
 1. **UX-P0-011 (Katalog):** `#modalCatalogQuickView` dirender **2 kali** (1 salinan terselip di dalam `<form method="GET">` filter sekitar baris 137, 1 salinan tingkat halaman di baris 339).
 2. **UX-P0-010 (Detail):** `#modalShowServiceRequest`, `#modalShowMovement`, `#modalShowExitItem` dan skripnya dirender **2 kali** untuk 1 versi berkas dan **3 kali** untuk 2 versi berkas (dan N+1 kali untuk N versi berkas yang dapat dipratinjau) karena `@include('elabel.dynamic.catalog.partials.show-operation-modals')` berada di dalam loop `primaryVersions`.
 
@@ -51,11 +51,11 @@ Tes DOM [`ArchiveUxSimplificationP4AModalDeduplicationTest.php`](../../../tests/
    - Audit selektor & listener: `modalShowServiceRequest`, `modalShowMovement`, `modalShowExitItem`, `modalArchivePreview`, judul, form, dan event listener (`js-open-show-service-modal`, `js-open-show-movement-modal`, `js-open-show-exit-modal`, `js-archive-preview-btn`) kini terikat tepat satu kali tanpa bergantung pada urutan elemen ganda.
 
 ### 2.3 Verifikasi P4A Sesudah Perbaikan
-- **PHPUnit DOM P4A (`ArchiveUxSimplificationP4AModalDeduplicationTest`):** **PASS (`3/3` tes, `103` asersi)** ([`p4a-phpunit-after-fix.log`](evidence/p4/p4a-phpunit-after-fix.log)):
+- **PHPUnit DOM P4A (`ArchiveUxSimplificationP4AModalDeduplicationTest`):** **PASS (`3/3` tes, `103` asersi)** ([`p4a-phpunit-after-fix.log`](../../README.md#arsip-pengembangan "evidence/p4/p4a-phpunit-after-fix.log")):
   - `#modalCatalogQuickView`, `#catalogQuickViewContent`, `#modalCatalogQuickViewTitle` muncul tepat `1` kali di luar `<form method="GET">` baik pada katalog normal maupun `digital=missing`; 4 tab quick view (`role="tab"`, `role="tabpanel"`) terverifikasi.
   - Uji `0`, `1`, dan `3` versi berkas pada halaman detail: setiap ID modal, judul, dan form muncul tepat `1` kali; tombol pratinjau & unduh tetap berjumlah sesuai versi berkas.
   - Uji izin berbeda (hanya `view_metadata`, `view_metadata + read_file` tanpa `download`, `view_metadata + read_file + download`, `view_metadata + loan`, elektronik aktif, dan arsip keluar): modal yang diizinkan muncul `1` kali, yang dilarang `0` kali.
-- **JS Modal P4A ([`tests/js/arsip-catalog-modals.test.mjs`](../../../tests/js/arsip-catalog-modals.test.mjs)):** **PASS (`3/3` tes)** ([`p4a-js-modals.log`](evidence/p4/p4a-js-modals.log)):
+- **JS Modal P4A ([`tests/js/arsip-catalog-modals.test.mjs`](../../../tests/js/arsip-catalog-modals.test.mjs)):** **PASS (`3/3` tes)** ([`p4a-js-modals.log`](../../README.md#arsip-pengembangan "evidence/p4/p4a-js-modals.log")):
   - Membuka Dokumen A (respons lambat) lalu segera Dokumen B (respons cepat): permintaan A dibatalkan (`AbortController`), respons lambat A yang tiba belakangan tidak menimpa konten B.
   - Tutup modal membersihkan konten dan mengembalikan fokus keyboard ke tombol pemicu; buka ulang memuat data segar.
   - Unggah scan cepat dan modal operasi detail menerapkan penjagaan satu pengiriman per aksi dan memulihkan fokus saat ditutup.
@@ -99,14 +99,14 @@ Tes DOM [`ArchiveUxSimplificationP4AModalDeduplicationTest.php`](../../../tests/
 
 | Pengujian | Status | Hasil | Bukti |
 |---|---|---|---|
-| **P4A Sebelum Perbaikan** (`ArchiveUxSimplificationP4AModalDeduplicationTest`) | **FAIL (Reproduksi)** | `0/3` lulus (`3` gagal: duplikasi `#modalCatalogQuickView` 2x, `#modalShowServiceRequest` 2x & 3x) | [`p4a-phpunit-before-fix.log`](evidence/p4/p4a-phpunit-before-fix.log) |
-| **P4A Sesudah Perbaikan** (`ArchiveUxSimplificationP4AModalDeduplicationTest`) | **PASS** | `3/3` tes, `103` asersi | [`p4a-phpunit-after-fix.log`](evidence/p4/p4a-phpunit-after-fix.log) |
-| **P4A + P4B Terarah** (`P4AModalDeduplicationTest` + `P4BCatalogDetailTest`) | **PASS** | `6/6` tes, `168` asersi (mencakup 3 peran, 2 unit, N+1 check, pinjaman aktif, elektronik, keluar, sensitif parsial/dicabut/kedaluwarsa, tinjauan pencabutan tanpa JS, galat tanpa JS) | [`p4-targeted-phpunit.log`](evidence/p4/p4-targeted-phpunit.log) |
-| **PHPUnit Regresi Penuh `Archive\|Elabel`** (SQLite terisolasi, FK ON, env bersih) | **PASS** | **`285/285` tes, `5.409` asersi**, `57,971s`, memori `123.50 MB` (+6 tes, +171 asersi dari P3B.1) | [`phpunit-full.log`](evidence/p4/phpunit-full.log) |
+| **P4A Sebelum Perbaikan** (`ArchiveUxSimplificationP4AModalDeduplicationTest`) | **FAIL (Reproduksi)** | `0/3` lulus (`3` gagal: duplikasi `#modalCatalogQuickView` 2x, `#modalShowServiceRequest` 2x & 3x) | [`p4a-phpunit-before-fix.log`](../../README.md#arsip-pengembangan "evidence/p4/p4a-phpunit-before-fix.log") |
+| **P4A Sesudah Perbaikan** (`ArchiveUxSimplificationP4AModalDeduplicationTest`) | **PASS** | `3/3` tes, `103` asersi | [`p4a-phpunit-after-fix.log`](../../README.md#arsip-pengembangan "evidence/p4/p4a-phpunit-after-fix.log") |
+| **P4A + P4B Terarah** (`P4AModalDeduplicationTest` + `P4BCatalogDetailTest`) | **PASS** | `6/6` tes, `168` asersi (mencakup 3 peran, 2 unit, N+1 check, pinjaman aktif, elektronik, keluar, sensitif parsial/dicabut/kedaluwarsa, tinjauan pencabutan tanpa JS, galat tanpa JS) | [`p4-targeted-phpunit.log`](../../README.md#arsip-pengembangan "evidence/p4/p4-targeted-phpunit.log") |
+| **PHPUnit Regresi Penuh `Archive\|Elabel`** (SQLite terisolasi, FK ON, env bersih) | **PASS** | **`285/285` tes, `5.409` asersi**, `57,971s`, memori `123.50 MB` (+6 tes, +171 asersi dari P3B.1) | [`phpunit-full.log`](../../README.md#arsip-pengembangan "evidence/p4/phpunit-full.log") |
 | **PHPUnit Regresi Penuh `Archive\|Elabel`** (MySQL 8 privat) | **NOT TESTED** | Terhalang sandbox (tidak ada akses MySQL lokal `127.0.0.1:3306`) | Langkah uji di Bagian 6 |
-| **JS Terpisah** (`arsip-catalog-modals`, `arsip-register-wizard`, `arsip-remote-select`) | **PASS** | **`10/10` tes lulus** (`3/3` modal P4A, `6/6` wizard P3B.1, `1/1` remote select) | [`js-all.log`](evidence/p4/js-all.log) |
+| **JS Terpisah** (`arsip-catalog-modals`, `arsip-register-wizard`, `arsip-remote-select`) | **PASS** | **`10/10` tes lulus** (`3/3` modal P4A, `6/6` wizard P3B.1, `1/1` remote select) | [`js-all.log`](../../README.md#arsip-pengembangan "evidence/p4/js-all.log") |
 | **JS `arsip-unit-draft-guard.test.mjs`** | **NOT TESTED** | Terhalang sandbox (membutuhkan biner Chrome/Chromium) | Langkah uji di Bagian 6 |
-| **Build Vite Terisolasi** (`/tmp/p4_build_copy`, `npm run build`) | **PASS** | `1,90s` — `app-5MF7wCG6.css` (`420.81 kB`), `app-DvcJEp4x.js` (`266.08 kB`) | [`vite-build.log`](evidence/p4/vite-build.log) |
+| **Build Vite Terisolasi** (`/tmp/p4_build_copy`, `npm run build`) | **PASS** | `1,90s` — `app-5MF7wCG6.css` (`420.81 kB`), `app-DvcJEp4x.js` (`266.08 kB`) | [`vite-build.log`](../../README.md#arsip-pengembangan "evidence/p4/vite-build.log") |
 | **Chrome Desktop `1366×768` & Mobile `360×800`** (JS aktif & tanpa JS) | **NOT TESTED** | Biner Chrome tidak tersedia di sandbox | Langkah uji di Bagian 6 |
 | **PHP Lint & `git diff --check`** | **PASS** | Bersih tanpa galat sintaks atau whitespace | — |
 
@@ -132,7 +132,7 @@ Tes DOM [`ArchiveUxSimplificationP4AModalDeduplicationTest.php`](../../../tests/
   6. [`tests/Feature/ArchiveWebWorkflowTest.php`](../../../tests/Feature/ArchiveWebWorkflowTest.php) *(penyelarasan 2 teks heading yang disetujui P4B tanpa melemahkan asersi)*
 - **Baru:**
   7. [`tests/Feature/ArchiveUxSimplificationP4BCatalogDetailTest.php`](../../../tests/Feature/ArchiveUxSimplificationP4BCatalogDetailTest.php)
-  8. [`docs/elabel/ux-simplification/25-P4-HASIL.md`](25-P4-HASIL.md) & [`docs/elabel/ux-simplification/evidence/p4/`](evidence/p4/)
+  8. [`docs/elabel/ux-simplification/25-P4-HASIL.md`](25-P4-HASIL.md) & [`docs/elabel/ux-simplification/evidence/p4/`](../../README.md#arsip-pengembangan "evidence/p4/")
 
 ---
 

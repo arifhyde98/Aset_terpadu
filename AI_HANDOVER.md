@@ -895,7 +895,7 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 
 ## 13. 📌 Status Perencanaan & Fitur Baru yang Selesai
 - **Silent Background OCR Staging & Selective Review BPKB (SELESAI - Production Safe):**
-  - **Dokumen Desain & Rencana:** [`PLAN_BPKB_BACKGROUND_OCR_STAGING.md`](file:///home/arif/Projek/SIPAT_Terpadu/PLAN_BPKB_BACKGROUND_OCR_STAGING.md) & [`resources/features/bpkb-ocr-staging/requirements.md`](file:///home/arif/Projek/SIPAT_Terpadu/resources/features/bpkb-ocr-staging/requirements.md).
+  - **Dokumen Desain & Rencana:** [`PLAN_BPKB_BACKGROUND_OCR_STAGING.md`](docs/rencana/PLAN_BPKB_BACKGROUND_OCR_STAGING.md) & [`resources/features/bpkb-ocr-staging/requirements.md`](file:///home/arif/Projek/SIPAT_Terpadu/resources/features/bpkb-ocr-staging/requirements.md).
   - **Skema Migrasi:** `database/migrations/2026_10_01_000001_create_elabel_bpkb_ocr_staging_table.php` (Tabel transit `elabel_bpkb_ocr_staging`).
   - **Model & Relasi:** `App\Models\Elabel\ElabelBpkbOcrStaging` terhubung ke `App\Models\Elabel\ElabelBpkb` via `latestPendingOcr()`.
   - **Mesin Ekstraksi:** `App\Services\Elabel\BpkbOcrExtractionService` (Membaca file PDF langsung dari server, dukungan multimodal AI Gemini Vision dengan graceful fallback ke heuristic local pdftotext engine).

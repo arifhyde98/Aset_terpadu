@@ -2,7 +2,7 @@
 
 - **Tanggal:** 28 Desember 2026
 - **Acuan Instruksi:** [20-PERINTAH-P3B-REGISTRASI.md](20-PERINTAH-P3B-REGISTRASI.md)
-- **Referensi UX:** [prototype-p3a/variasi-b-tiga-langkah.html](prototype-p3a/variasi-b-tiga-langkah.html)
+- **Referensi UX:** [prototype-p3a/variasi-b-tiga-langkah.html](../../README.md#arsip-pengembangan "prototype-p3a/variasi-b-tiga-langkah.html")
 - **Status:** **SELESAI DI LINGKUNGAN PENGEMBANGAN — BERHENTI MENUNGGU AUDIT CODEX** *(0 perubahan pada controller, service, request, policy, middleware, route, database, maupun layout global; 0 commit/push/deployment; tidak mengerjakan P4; belum mengklaim variasi B lebih cepat atau terbukti lebih mudah sebelum evaluasi petugas nyata di `20-HASIL-UJI-PETUGAS.md`)*
 
 ---
@@ -30,17 +30,17 @@
 
 ## 2. Hasil Pengujian & Bukti Penerimaan
 
-Seluruh bukti mentah dan pembanding tersimpan pada [`evidence/p3b/`](evidence/p3b/):
+Seluruh bukti mentah dan pembanding tersimpan pada [`evidence/p3b/`](../../README.md#arsip-pengembangan "evidence/p3b/"):
 
 | Kategori Pengujian | Status | Hasil Aktual | Bukti |
 |---|---|---|---|
-| **PHPUnit Terarah P3B** (`ArchiveUxSimplificationP3RegistrationTest`, `ArchiveRegistrationTest`, `ArchiveRegistrationLocationTest`, `ArchiveSensitiveOperationsTest` — SQLite FK ON, env bersih) | **PASS** | **`13 / 13` tes lulus, `247` asersi (`2.876s`)** | [phpunit-targeted.log](evidence/p3b/phpunit-targeted.log) |
-| **PHPUnit Regresi Penuh `Archive\|Elabel`** (SQLite terisolasi, FK ON, `PRAGMA foreign_key_check = 0`, flag `ARSIP_BIDANG_*=false`) | **PASS** | **`279 / 279` tes lulus, `5.230` asersi (`50.410s`, `123.50 MB`)** | [phpunit-full.log](evidence/p3b/phpunit-full.log) |
+| **PHPUnit Terarah P3B** (`ArchiveUxSimplificationP3RegistrationTest`, `ArchiveRegistrationTest`, `ArchiveRegistrationLocationTest`, `ArchiveSensitiveOperationsTest` — SQLite FK ON, env bersih) | **PASS** | **`13 / 13` tes lulus, `247` asersi (`2.876s`)** | [phpunit-targeted.log](../../README.md#arsip-pengembangan "evidence/p3b/phpunit-targeted.log") |
+| **PHPUnit Regresi Penuh `Archive\|Elabel`** (SQLite terisolasi, FK ON, `PRAGMA foreign_key_check = 0`, flag `ARSIP_BIDANG_*=false`) | **PASS** | **`279 / 279` tes lulus, `5.230` asersi (`50.410s`, `123.50 MB`)** | [phpunit-full.log](../../README.md#arsip-pengembangan "evidence/p3b/phpunit-full.log") |
 | **PHPUnit Regresi Penuh `Archive\|Elabel` (MySQL 8 privat)** | **NOT TESTED** | Terhalang sandbox (`127.0.0.1:3306` tidak dapat diakses dari sandbox). | Lihat Bagian 3 untuk perintah Codex |
-| **JS `tests/js/arsip-register-wizard.test.mjs`** (skrip asli `create.blade.php`: Enter, Ubah menjaga file & nilai, XSS, klik ganda, Elektronik, batal ganti jenis) | **PASS** | **`2 / 2` tes lulus (`81.68 ms`)** | [js-register-wizard.log](evidence/p3b/js-register-wizard.log) |
-| **JS `tests/js/arsip-remote-select.test.mjs`** | **PASS** | **`1 / 1` tes lulus (`12.36 s`)** | [js-remote-select.log](evidence/p3b/js-remote-select.log) |
+| **JS `tests/js/arsip-register-wizard.test.mjs`** (skrip asli `create.blade.php`: Enter, Ubah menjaga file & nilai, XSS, klik ganda, Elektronik, batal ganti jenis) | **PASS** | **`2 / 2` tes lulus (`81.68 ms`)** | [js-register-wizard.log](../../README.md#arsip-pengembangan "evidence/p3b/js-register-wizard.log") |
+| **JS `tests/js/arsip-remote-select.test.mjs`** | **PASS** | **`1 / 1` tes lulus (`12.36 s`)** | [js-remote-select.log](../../README.md#arsip-pengembangan "evidence/p3b/js-remote-select.log") |
 | **JS `tests/js/arsip-unit-draft-guard.test.mjs`** | **NOT TESTED** | Membutuhkan biner Chrome/Chromium di luar sandbox. | Jalankan langsung oleh Codex |
-| **Build Frontend Terisolasi (`/tmp/p3b_build_copy`, `npm run build`)** | **PASS** | **Lulus (`2.76 s`)** — `app-BCI56NGL.css` (`419.44 kB`), `app-DvcJEp4x.js` (`266.08 kB`). `public/build` workspace tidak diubah. | [vite-build.log](evidence/p3b/vite-build.log) |
+| **Build Frontend Terisolasi (`/tmp/p3b_build_copy`, `npm run build`)** | **PASS** | **Lulus (`2.76 s`)** — `app-BCI56NGL.css` (`419.44 kB`), `app-DvcJEp4x.js` (`266.08 kB`). `public/build` workspace tidak diubah. | [vite-build.log](../../README.md#arsip-pengembangan "evidence/p3b/vite-build.log") |
 | **PHP Lint (`php -l`) & `git diff --check`** | **PASS** | `0` galat sintaks, `0` peringatan whitespace | Bersih |
 | **Browser Chrome `360×800` & `1366×768` (JS aktif & tanpa JS, keyboard, error server, tampilan setelah simpan)** | **NOT TESTED** | Biner Chrome tidak tersedia di sandbox. | Lihat Bagian 3 untuk langkah uji Codex |
 | **Evaluasi Manusia (5 pemula + 2 admin)** | **NOT TESTED (Belum Dilakukan)** | Akan didokumentasikan terpisah di `20-HASIL-UJI-PETUGAS.md` sebelum peluncuran luas. | — |

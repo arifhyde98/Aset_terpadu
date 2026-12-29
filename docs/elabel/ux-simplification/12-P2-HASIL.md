@@ -10,7 +10,7 @@
 ## 1. Ringkasan Hasil Per Tahap (P1.1 · P2A · P2B)
 
 ### A. Tahap P1.1 — Koreksi Minor Review P1
-- **Bukti diff tahap:** [evidence/p1-1/p1-1.diff](evidence/p1-1/p1-1.diff)
+- **Bukti diff tahap:** [evidence/p1-1/p1-1.diff](../../README.md#arsip-pengembangan "evidence/p1-1/p1-1.diff")
 - **Perubahan:**
   1. `resources/views/layouts/partials/bottom-nav.blade.php` — Mengganti subjudul kartu mobile `Arsip Khusus` untuk Admin/Superadmin dari `"BPKB, Sertifikat & Surat"` (yang terpotong pada `360 px`) menjadi subjudul ringkas **`"Dokumen aset"`**, sambil mempertahankan judul `Arsip Khusus`, `aria-label="Arsip Khusus (BPKB, Sertifikat Tanah, Surat Penyerahan)"`, dan tujuan `elabel.dashboard` tanpa mengubah CSS global.
   2. `resources/views/elabel/dashboard-unit.blade.php` — Menyelaraskan tombol `"Stock Opname"` → **`"Cek Fisik Arsip"`** dan kartu `"Stock Opname Berjalan"` → **`"Cek Fisik Berjalan"`** dengan tetap mempertahankan rute, filter `?state=open`, dan sakelar `inventory`.
@@ -18,7 +18,7 @@
 - **Hasil Regresi Terarah P1.1 (sebelum masuk P2):** **PASS** — **`42 / 42` tes lulus, `845` asersi** (`9.705s`, SQLite FK ON).
 
 ### B. Tahap P2A — Redesign Beranda Berbasis Pekerjaan
-- **Bukti diff tahap:** [evidence/p2/p2a.diff](evidence/p2/p2a.diff)
+- **Bukti diff tahap:** [evidence/p2/p2a.diff](../../README.md#arsip-pengembangan "evidence/p2/p2a.diff")
 - **Perubahan:**
   1. `app/Http/Controllers/Elabel/ElabelDashboardController.php` — Hanya menyentuh `renderUnitDashboard()` (dashboard khusus `index()` tidak diubah): mengirim flag eksplisit `schemaReady` (`false`/`true`) dan `reselectRequired` ke `elabel.dashboard-unit`.
   2. `resources/views/elabel/dashboard-unit.blade.php` — Menyusun ulang beranda dengan 4 kondisi halaman yang tegas:
@@ -34,7 +34,7 @@
      - Seluruh formulir & tautan adalah HTML GET/POST standar yang bekerja tanpa JavaScript, tanpa perubahan CSS global maupun dependensi baru.
 
 ### C. Tahap P2B — Hitungan Pinjaman Fisik Menunggu
-- **Bukti diff tahap:** [evidence/p2/p2b.diff](evidence/p2/p2b.diff)
+- **Bukti diff tahap:** [evidence/p2/p2b.diff](../../README.md#arsip-pengembangan "evidence/p2/p2b.diff")
 - **Perubahan:**
   1. `app/Services/Elabel/Dynamic/ArchiveSummaryQuery.php`:
      - Menambahkan `'pending_physical_loans_count' => 0` pada struktur `$empty` (unit null / skema pra-A3).

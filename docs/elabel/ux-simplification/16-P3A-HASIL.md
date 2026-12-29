@@ -75,17 +75,17 @@ Sumber kode yang diaudit:
 
 ## 3. Prototipe P3A & Cara Menjalankan Offline
 
-Seluruh berkas prototipe berada di [`docs/elabel/ux-simplification/prototype-p3a/`](prototype-p3a/) dan **100% dapat dibuka secara offline** tanpa server, tanpa jaringan, tanpa berkas asli, tanpa penyimpanan browser permanen, dan tanpa permintaan `POST`.
+Seluruh berkas prototipe berada di [`docs/elabel/ux-simplification/prototype-p3a/`](../../README.md#arsip-pengembangan "prototype-p3a/") dan **100% dapat dibuka secara offline** tanpa server, tanpa jaringan, tanpa berkas asli, tanpa penyimpanan browser permanen, dan tanpa permintaan `POST`.
 
-- **Halaman Indeks / Peluncur:** [prototype-p3a/index.html](prototype-p3a/index.html)
-- **Variasi A — Satu Halaman:** [prototype-p3a/variasi-a-satu-halaman.html](prototype-p3a/variasi-a-satu-halaman.html)
-- **Variasi B — Wizard Tiga Langkah:** [prototype-p3a/variasi-b-tiga-langkah.html](prototype-p3a/variasi-b-tiga-langkah.html)
-- **Pembanding Statis Tanpa JavaScript:** [prototype-p3a/tanpa-js-statis.html](prototype-p3a/tanpa-js-statis.html)
+- **Halaman Indeks / Peluncur:** [prototype-p3a/index.html](../../README.md#arsip-pengembangan "prototype-p3a/index.html")
+- **Variasi A — Satu Halaman:** [prototype-p3a/variasi-a-satu-halaman.html](../../README.md#arsip-pengembangan "prototype-p3a/variasi-a-satu-halaman.html")
+- **Variasi B — Wizard Tiga Langkah:** [prototype-p3a/variasi-b-tiga-langkah.html](../../README.md#arsip-pengembangan "prototype-p3a/variasi-b-tiga-langkah.html")
+- **Pembanding Statis Tanpa JavaScript:** [prototype-p3a/tanpa-js-statis.html](../../README.md#arsip-pengembangan "prototype-p3a/tanpa-js-statis.html")
 - **Aset Lokal Bersama:**
-  - [prototype-p3a/assets/sipat-p3a.css](prototype-p3a/assets/sipat-p3a.css)
-  - [prototype-p3a/assets/p3a-data.js](prototype-p3a/assets/p3a-data.js)
-  - [prototype-p3a/assets/p3a-engine.js](prototype-p3a/assets/p3a-engine.js)
-  - [prototype-p3a/assets/p3a-ui.js](prototype-p3a/assets/p3a-ui.js)
+  - [prototype-p3a/assets/sipat-p3a.css](../../README.md#arsip-pengembangan "prototype-p3a/assets/sipat-p3a.css")
+  - [prototype-p3a/assets/p3a-data.js](../../README.md#arsip-pengembangan "prototype-p3a/assets/p3a-data.js")
+  - [prototype-p3a/assets/p3a-engine.js](../../README.md#arsip-pengembangan "prototype-p3a/assets/p3a-engine.js")
+  - [prototype-p3a/assets/p3a-ui.js](../../README.md#arsip-pengembangan "prototype-p3a/assets/p3a-ui.js")
 
 ### Cara Menjalankan
 1. Buka langsung berkas `docs/elabel/ux-simplification/prototype-p3a/index.html` di browser modern (Chrome, Firefox, atau Edge) menggunakan protokol `file://` (klik dua kali berkas atau seret ke jendela browser).

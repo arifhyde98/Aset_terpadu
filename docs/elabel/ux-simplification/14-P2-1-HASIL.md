@@ -9,7 +9,7 @@
 
 ## 1. Ringkasan Perubahan Per Temuan (R01 · R02 · R03)
 
-- **Bukti diff khusus P2.1:** [evidence/p2-1/p2-1.diff](evidence/p2-1/p2-1.diff)
+- **Bukti diff khusus P2.1:** [evidence/p2-1/p2-1.diff](../../README.md#arsip-pengembangan "evidence/p2-1/p2-1.diff")
 
 ### R01 · Penyelarasan Angka Statistik dengan Tujuan Klik
 - **Berkas:** `resources/views/elabel/dashboard-unit.blade.php`
@@ -34,7 +34,7 @@
   - Menambahkan verifikasi `services.index` JSON `total === 28` sesudah pencabutan izin sensitif (tindak lanjut catatan review Codex).
   - Menambahkan `test_p2_1_r01_summary_cards_align_numbers_labels_and_target_urls_without_nested_links` (angka berbeda untuk tiap metrik, pasangan teks + angka + `href`, kecocokan total JSON tujuan, 0 tautan bersarang).
   - Menambahkan `test_p2_1_r02_positive_tasks_first_dom_order_empty_queue_and_unavailable_sources` (urutan DOM 1 tugas positif, multi tugas positif, antrean kosong, dan sumber hilang/`null`).
-- **Pengukuran Performa & Kueri:** [evidence/p2-1/perf-benchmark.txt](evidence/p2-1/perf-benchmark.txt)
+- **Pengukuran Performa & Kueri:** [evidence/p2-1/perf-benchmark.txt](../../README.md#arsip-pengembangan "evidence/p2-1/perf-benchmark.txt")
 - **Lembar Observasi Uji Pemahaman (Kosong):** [evidence/p2-1/lembar-observasi-uji-pemahaman-p2.md](evidence/p2-1/lembar-observasi-uji-pemahaman-p2.md) — Status: **BELUM DILAKUKAN** (siap pakai untuk 5 petugas baru & 2 admin berpengalaman, tanpa hasil simulasi).
 
 ---

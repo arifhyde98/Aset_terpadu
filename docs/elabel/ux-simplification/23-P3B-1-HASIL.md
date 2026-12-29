@@ -34,16 +34,16 @@
 
 ## 2. Bukti Pengujian Sebelum & Sesudah Koreksi
 
-Seluruh bukti tersimpan di [`evidence/p3b-1/`](evidence/p3b-1/) tanpa menimpa [`evidence/p3b/`](evidence/p3b/):
+Seluruh bukti tersimpan di [`evidence/p3b-1/`](../../README.md#arsip-pengembangan "evidence/p3b-1/") tanpa menimpa [`evidence/p3b/`](../../README.md#arsip-pengembangan "evidence/p3b/"):
 
 | Pengujian | Sebelum Koreksi (P3B) | Sesudah Koreksi (P3B.1) | Bukti |
 |---|---|---|---|
-| **JS `tests/js/arsip-register-wizard.test.mjs`** (6 skenario: Enter/Ubah/XSS/klik ganda, Elektronik/batal jenis, **R01 refresh tertunda + lokasi ID sama**, **R01 map hilang**, **R01 dua respons terbalik**, **R01 gagal → coba ulang & batal Elektronik**) | **FAIL (`4/6` lulus, `2/6` gagal)** — mereproduksi bug R01 (Langkah 3 & submit tidak tertahan, respons lama membuka kunci prematur) | **PASS (`6/6` lulus, `226.85 ms`)** — 0 submit lolos selama refresh, ringkasan 100% sama dengan lokasi terbaru, tepat 1 submit sah lolos setelah tinjauan | Sebelum: [js-wizard-before-fix.log](evidence/p3b-1/js-wizard-before-fix.log)<br>Sesudah: [js-wizard-after-fix.log](evidence/p3b-1/js-wizard-after-fix.log) |
-| **JS `tests/js/arsip-remote-select.test.mjs`** | PASS (`1/1`) | **PASS (`1/1`, `12.36 s`)** | [js-remote-select.log](evidence/p3b-1/js-remote-select.log) |
+| **JS `tests/js/arsip-register-wizard.test.mjs`** (6 skenario: Enter/Ubah/XSS/klik ganda, Elektronik/batal jenis, **R01 refresh tertunda + lokasi ID sama**, **R01 map hilang**, **R01 dua respons terbalik**, **R01 gagal → coba ulang & batal Elektronik**) | **FAIL (`4/6` lulus, `2/6` gagal)** — mereproduksi bug R01 (Langkah 3 & submit tidak tertahan, respons lama membuka kunci prematur) | **PASS (`6/6` lulus, `226.85 ms`)** — 0 submit lolos selama refresh, ringkasan 100% sama dengan lokasi terbaru, tepat 1 submit sah lolos setelah tinjauan | Sebelum: [js-wizard-before-fix.log](../../README.md#arsip-pengembangan "evidence/p3b-1/js-wizard-before-fix.log")<br>Sesudah: [js-wizard-after-fix.log](../../README.md#arsip-pengembangan "evidence/p3b-1/js-wizard-after-fix.log") |
+| **JS `tests/js/arsip-remote-select.test.mjs`** | PASS (`1/1`) | **PASS (`1/1`, `12.36 s`)** | [js-remote-select.log](../../README.md#arsip-pengembangan "evidence/p3b-1/js-remote-select.log") |
 | **JS `tests/js/arsip-unit-draft-guard.test.mjs`** | NOT TESTED (sandbox) | **NOT TESTED** (butuh Chrome di luar sandbox) | Jalankan oleh Codex |
-| **PHPUnit Regresi Penuh `Archive\|Elabel` (SQLite terisolasi, FK ON, env bersih)** | PASS (`279/279`, `5.230` asersi) | **PASS (`279/279`, `5.238` asersi, `49.923s`)** *(+8 asersi R01/R02 di `ArchiveUxSimplificationP3RegistrationTest`)* | [phpunit-full.log](evidence/p3b-1/phpunit-full.log) |
+| **PHPUnit Regresi Penuh `Archive\|Elabel` (SQLite terisolasi, FK ON, env bersih)** | PASS (`279/279`, `5.230` asersi) | **PASS (`279/279`, `5.238` asersi, `49.923s`)** *(+8 asersi R01/R02 di `ArchiveUxSimplificationP3RegistrationTest`)* | [phpunit-full.log](../../README.md#arsip-pengembangan "evidence/p3b-1/phpunit-full.log") |
 | **PHPUnit Regresi Penuh `Archive\|Elabel` (MySQL 8 privat)** | PASS oleh Codex (`279/279`) | **NOT TESTED** (terhalang sandbox `127.0.0.1:3306`) | Jalankan oleh Codex |
-| **Build Frontend Terisolasi (`/tmp/p3b1_build_copy`, `npm run build`)** | PASS (`2.76 s`) | **PASS (`1.68 s`)** — `app-eTJ_JncK.css` (`419.56 kB`), `app-DvcJEp4x.js` (`266.08 kB`) | [vite-build.log](evidence/p3b-1/vite-build.log) |
+| **Build Frontend Terisolasi (`/tmp/p3b1_build_copy`, `npm run build`)** | PASS (`2.76 s`) | **PASS (`1.68 s`)** — `app-eTJ_JncK.css` (`419.56 kB`), `app-DvcJEp4x.js` (`266.08 kB`) | [vite-build.log](../../README.md#arsip-pengembangan "evidence/p3b-1/vite-build.log") |
 | **Chrome `360×800` & `1366×768` (JS aktif & tanpa JS)** | Diuji Codex pada P3B | **NOT TESTED** (biner Chrome tidak tersedia di sandbox) | Langkah uji di Bagian 3 |
 | **PHP Lint & `git diff --check`** | PASS | **PASS** (bersih) | — |
 

@@ -1,4 +1,0 @@
-
-  0 0 * * *  php artisan backup:run --only-to-disk=backups  Next Due: 15 hours from now
-  0 1 * * *  php artisan backup:clean ............ Next Due: 16 hours from now
-

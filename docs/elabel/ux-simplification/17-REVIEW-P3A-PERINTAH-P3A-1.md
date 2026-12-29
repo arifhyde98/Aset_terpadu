@@ -5,16 +5,16 @@
 ## Hasil audit
 
 - [Hydrogen](16-P3A-HASIL.md) melaporkan SQLite 276/276 dengan 5.175 asersi. Codex menguji ulang di MySQL 8.0.46 privat tanpa TCP pada salinan sementara. Hasilnya 276/276, 5.174 asersi, 47,593 detik. Tes R01 kini menggunakan transaksi keluar resmi dan memeriksa daftar tujuan. Keterbatasan instalasi dari nol pada [P0](09-REVIEW-P0-PERINTAH-P1.md) tetap berlaku.
-- Chrome lokal melalui file:// merender [A](evidence/p3a/A360.png), [B](evidence/p3a/B360.png) dan [halaman statis tanpa JS](evidence/p3a/C360.png) pada 360×800 dan 1366×768 tanpa luapan horizontal dokumen. [Log](evidence/p3a/codex-chrome.log) mencatat 4/4 simulasi Surat Tugas fisik berhasil. Pengujian memakai event DOM di Chrome. Ini belum membuktikan kemudahan penggunaan oleh petugas.
+- Chrome lokal melalui file:// merender [A](../../README.md#arsip-pengembangan "evidence/p3a/A360.png"), [B](../../README.md#arsip-pengembangan "evidence/p3a/B360.png") dan [halaman statis tanpa JS](../../README.md#arsip-pengembangan "evidence/p3a/C360.png") pada 360×800 dan 1366×768 tanpa luapan horizontal dokumen. [Log](../../README.md#arsip-pengembangan "evidence/p3a/codex-chrome.log") mencatat 4/4 simulasi Surat Tugas fisik berhasil. Pengujian memakai event DOM di Chrome. Ini belum membuktikan kemudahan penggunaan oleh petugas.
 - Bukti gambar, log, diff dan pengukuran mentah tersimpan lokal dalam evidence/. Git lokal mengecualikan berkas tersebut. Tautan bukti lokal memerlukan bundel bukti bila dokumen dipindahkan ke mesin lain. Lembar observasi Markdown tetap terlihat di Git.
 
 ## Instruksi P3A.1
 
-Batasi perubahan pada [prototipe offline](prototype-p3a/index.html), pengujiannya dan laporan baru. Jangan mengubah aplikasi, controller, policy, request, database, konfigurasi atau aturan Git.
+Batasi perubahan pada [prototipe offline](../../README.md#arsip-pengembangan "prototype-p3a/index.html"), pengujiannya dan laporan baru. Jangan mengubah aplikasi, controller, policy, request, database, konfigurasi atau aturan Git.
 
 ### 1. Batalkan hasil simpan yang sudah kedaluwarsa
 
-Pada [p3a-ui.js](prototype-p3a/assets/p3a-ui.js), handleSimulatedSubmit menjadwalkan hasil setelah 450 ms dan membaca state yang dapat berubah. resetDraft mengganti state tanpa membatalkan timer. Dalam A dan B di kedua ukuran, simpan lalu reset segera menghasilkan panel sukses dengan savedSeq=1 setelah reset. Ini terjadi di prototipe. Belum ada bukti masalah serupa di aplikasi.
+Pada [p3a-ui.js](../../README.md#arsip-pengembangan "prototype-p3a/assets/p3a-ui.js"), handleSimulatedSubmit menjadwalkan hasil setelah 450 ms dan membaca state yang dapat berubah. resetDraft mengganti state tanpa membatalkan timer. Dalam A dan B di kedua ukuran, simpan lalu reset segera menghasilkan panel sukses dengan savedSeq=1 setelah reset. Ini terjadi di prototipe. Belum ada bukti masalah serupa di aplikasi.
 
 - Batalkan timer dan abaikan callback lama setelah reset atau perubahan konteks. Gunakan snapshot nilai yang sudah divalidasi. Selama simpan, lindungi perubahan unit, peran, isian dan perpindahan langkah. Reset tetap bisa membatalkan simulasi.
 - Uji simpan → reset dalam 50 ms → tunggu minimal 650 ms. Pastikan tidak ada panel sukses, nomor register, data lama atau tombol terkunci. Ulangi dengan simpan baru segera setelah reset, klik ganda dan perubahan unit. Hanya satu hasil yang sah boleh muncul untuk draf baru.

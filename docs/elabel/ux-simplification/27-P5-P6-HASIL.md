@@ -10,19 +10,19 @@
 ## 1. Baseline Lokal Sebelum P5–P6
 
 - **Commit HEAD / Branch:** `1b0e673` pada `main` (melanjutkan keadaan akhir P4 dengan 285 tes / 5.409 asersi).
-- **Salinan Cadangan Pra-P5–P6:** Seluruh berkas target disalin ke [`evidence/p5-p6/`](evidence/p5-p6/) (`*.before-p5`) sebelum penyuntingan, serta diff terpisah khusus perbaikan nilai awal jenis layanan (`p5-1-jenis-layanan.diff`) dan salinan `services.blade.php.after-p5-1`.
+- **Salinan Cadangan Pra-P5–P6:** Seluruh berkas target disalin ke [`evidence/p5-p6/`](../../README.md#arsip-pengembangan "evidence/p5-p6/") (`*.before-p5`) sebelum penyuntingan, serta diff terpisah khusus perbaikan nilai awal jenis layanan (`p5-1-jenis-layanan.diff`) dan salinan `services.blade.php.after-p5-1`.
 
 ---
 
 ## 2. Ringkasan Perubahan per Bagian
 
-### 2.1 P5.1 — Perbaikan Nilai Awal Jenis Layanan (Diff Terpisah: [`p5-1-jenis-layanan.diff`](evidence/p5-p6/p5-1-jenis-layanan.diff))
-- **Reproduksi Sebelum Perbaikan:** [ArchiveUxSimplificationP5ServiceTypeTest.php](../../../tests/Feature/ArchiveUxSimplificationP5ServiceTypeTest.php) mereproduksi bug pada `services.blade.php` baris 46 (`$jenisFilter === 'pinjam_fisik' ? 'pinjam_fisik' : 'pinjam_fisik'`) di mana saat filter `jenis_layanan=scan_digital` aktif, formulir tetap memilih `pinjam_fisik` ([`p5-1-before-fix.log`](evidence/p5-p6/p5-1-before-fix.log)).
+### 2.1 P5.1 — Perbaikan Nilai Awal Jenis Layanan (Diff Terpisah: [`p5-1-jenis-layanan.diff`](../../README.md#arsip-pengembangan "evidence/p5-p6/p5-1-jenis-layanan.diff"))
+- **Reproduksi Sebelum Perbaikan:** [ArchiveUxSimplificationP5ServiceTypeTest.php](../../../tests/Feature/ArchiveUxSimplificationP5ServiceTypeTest.php) mereproduksi bug pada `services.blade.php` baris 46 (`$jenisFilter === 'pinjam_fisik' ? 'pinjam_fisik' : 'pinjam_fisik'`) di mana saat filter `jenis_layanan=scan_digital` aktif, formulir tetap memilih `pinjam_fisik` ([`p5-1-before-fix.log`](../../README.md#arsip-pengembangan "evidence/p5-p6/p5-1-before-fix.log")).
 - **Perbaikan ([`services.blade.php`](../../../resources/views/elabel/dynamic/operations/services.blade.php), [`show-operation-modals.blade.php`](../../../resources/views/elabel/dynamic/catalog/partials/show-operation-modals.blade.php)):**
   1. Urutan prioritas nilai awal `jenis_layanan`: **(a)** jika dokumen terpilih `elektronik`, selalu `scan_digital` (dengan opsi `pinjam_fisik` dan input `due_on` dinonaktifkan sejak render HTML untuk jalur tanpa JS); **(b)** jika ada `old('jenis_layanan')` yang sah setelah validasi gagal, pertahankan; **(c)** ikuti konteks filter halaman (`scan_digital` atau `pinjam_fisik`); **(d)** fallback ke nilai awal lama `pinjam_fisik`.
   2. Memperbaiki sinkronisasi medium saat dokumen diganti lewat pemilih jarak jauh (`onSelect`) maupun `<select>` native (`change`), sehingga beralih dari dokumen elektronik ke fisik kembali mengaktifkan `pinjam_fisik` dan `due_on`.
   3. Memastikan `#serviceDueOn` hanya berlaku untuk `pinjam_fisik` (disembunyikan, dinonaktifkan, dan dikosongkan pada `scan_digital`).
-- **Verifikasi:** **PASS (`1/1` tes, `15` asersi)** ([`p5-1-after-fix.log`](evidence/p5-p6/p5-1-after-fix.log)).
+- **Verifikasi:** **PASS (`1/1` tes, `15` asersi)** ([`p5-1-after-fix.log`](../../README.md#arsip-pengembangan "evidence/p5-p6/p5-1-after-fix.log")).
 
 ### 2.2 P5.2 — Penyederhanaan Layanan & Pengembalian
 - **[`resources/views/elabel/dynamic/operations/services.blade.php`](../../../resources/views/elabel/dynamic/operations/services.blade.php):**
@@ -58,14 +58,14 @@
 
 | Pengujian | Status | Hasil | Bukti |
 |---|---|---|---|
-| **P5.1 Sebelum Perbaikan** (`ArchiveUxSimplificationP5ServiceTypeTest`) | **FAIL (Reproduksi)** | `0/1` lulus — bug baris 46 tereproduksi (`scan_digital` terpilih `0`) | [`p5-1-before-fix.log`](evidence/p5-p6/p5-1-before-fix.log) |
-| **P5.1 Sesudah Perbaikan** (`ArchiveUxSimplificationP5ServiceTypeTest`) | **PASS** | `1/1` tes, `15` asersi | [`p5-1-after-fix.log`](evidence/p5-p6/p5-1-after-fix.log) |
-| **Tes Terarah P4 + P5 + P6** (`P4A`, `P4B`, `P5ServiceType`, `P5P6OperationsStorageHelp`) | **PASS** | `10/10` tes, `247` asersi (mencakup 3 peran, 2 unit, fitur opsional mati, pinjaman ganda 409, pengeluaran saat dipinjam 409, pindah box penuh/lintas unit/elektronik 422, konsistensi slot & riwayat, tepat 1 pintu `Tindakan lain`) | [`p5-p6-targeted-phpunit.log`](evidence/p5-p6/p5-p6-targeted-phpunit.log) |
-| **PHPUnit Regresi Penuh `Archive\|Elabel`** (SQLite terisolasi, FK ON, env bersih) | **PASS** | **`289/289` tes, `5.488` asersi**, `53,030s`, memori `123.50 MB` (+4 tes, +79 asersi dari P4) | [`phpunit-full.log`](evidence/p5-p6/phpunit-full.log) |
+| **P5.1 Sebelum Perbaikan** (`ArchiveUxSimplificationP5ServiceTypeTest`) | **FAIL (Reproduksi)** | `0/1` lulus — bug baris 46 tereproduksi (`scan_digital` terpilih `0`) | [`p5-1-before-fix.log`](../../README.md#arsip-pengembangan "evidence/p5-p6/p5-1-before-fix.log") |
+| **P5.1 Sesudah Perbaikan** (`ArchiveUxSimplificationP5ServiceTypeTest`) | **PASS** | `1/1` tes, `15` asersi | [`p5-1-after-fix.log`](../../README.md#arsip-pengembangan "evidence/p5-p6/p5-1-after-fix.log") |
+| **Tes Terarah P4 + P5 + P6** (`P4A`, `P4B`, `P5ServiceType`, `P5P6OperationsStorageHelp`) | **PASS** | `10/10` tes, `247` asersi (mencakup 3 peran, 2 unit, fitur opsional mati, pinjaman ganda 409, pengeluaran saat dipinjam 409, pindah box penuh/lintas unit/elektronik 422, konsistensi slot & riwayat, tepat 1 pintu `Tindakan lain`) | [`p5-p6-targeted-phpunit.log`](../../README.md#arsip-pengembangan "evidence/p5-p6/p5-p6-targeted-phpunit.log") |
+| **PHPUnit Regresi Penuh `Archive\|Elabel`** (SQLite terisolasi, FK ON, env bersih) | **PASS** | **`289/289` tes, `5.488` asersi**, `53,030s`, memori `123.50 MB` (+4 tes, +79 asersi dari P4) | [`phpunit-full.log`](../../README.md#arsip-pengembangan "evidence/p5-p6/phpunit-full.log") |
 | **PHPUnit Regresi Penuh `Archive\|Elabel`** (MySQL 8 privat) | **NOT TESTED** | Terhalang sandbox (tidak ada akses soket/port MySQL `127.0.0.1:3306`) | Jalankan oleh Codex |
-| **JavaScript Terpisah** (`arsip-services-movements`, `arsip-catalog-modals`, `arsip-register-wizard`, `arsip-remote-select`) | **PASS** | **`12/12` tes lulus** (`2/2` P5 layanan/pemindahan, `3/3` P4 modal, `6/6` P3B.1 wizard, `1/1` remote select) | [`js-all.log`](evidence/p5-p6/js-all.log) |
+| **JavaScript Terpisah** (`arsip-services-movements`, `arsip-catalog-modals`, `arsip-register-wizard`, `arsip-remote-select`) | **PASS** | **`12/12` tes lulus** (`2/2` P5 layanan/pemindahan, `3/3` P4 modal, `6/6` P3B.1 wizard, `1/1` remote select) | [`js-all.log`](../../README.md#arsip-pengembangan "evidence/p5-p6/js-all.log") |
 | **JS `arsip-unit-draft-guard.test.mjs`** | **NOT TESTED** | Terhalang sandbox (membutuhkan biner Chrome/Chromium) | Jalankan oleh Codex |
-| **Build Vite Terisolasi** (`/tmp/p5p6_build_copy`, `npm run build`) | **PASS** | `1,70s` — `app-wYGkulB9.css` (`421.06 kB`), `app-DvcJEp4x.js` (`266.08 kB`) | [`vite-build.log`](evidence/p5-p6/vite-build.log) |
+| **Build Vite Terisolasi** (`/tmp/p5p6_build_copy`, `npm run build`) | **PASS** | `1,70s` — `app-wYGkulB9.css` (`421.06 kB`), `app-DvcJEp4x.js` (`266.08 kB`) | [`vite-build.log`](../../README.md#arsip-pengembangan "evidence/p5-p6/vite-build.log") |
 | **Chrome `1366×768` & `360×800`** (JS aktif & tanpa JS) | **NOT TESTED** | Biner Chrome tidak tersedia di sandbox | Jalankan oleh Codex |
 | **PHP Lint & `git diff --check`** | **PASS** | Bersih tanpa galat sintaks atau whitespace | — |
 
@@ -91,7 +91,7 @@
   14. [`tests/Feature/ArchiveUxSimplificationP5ServiceTypeTest.php`](../../../tests/Feature/ArchiveUxSimplificationP5ServiceTypeTest.php)
   15. [`tests/Feature/ArchiveUxSimplificationP5P6OperationsStorageHelpTest.php`](../../../tests/Feature/ArchiveUxSimplificationP5P6OperationsStorageHelpTest.php)
   16. [`tests/js/arsip-services-movements.test.mjs`](../../../tests/js/arsip-services-movements.test.mjs)
-  17. [`docs/elabel/ux-simplification/27-P5-P6-HASIL.md`](27-P5-P6-HASIL.md) & [`docs/elabel/ux-simplification/evidence/p5-p6/`](evidence/p5-p6/)
+  17. [`docs/elabel/ux-simplification/27-P5-P6-HASIL.md`](27-P5-P6-HASIL.md) & [`docs/elabel/ux-simplification/evidence/p5-p6/`](../../README.md#arsip-pengembangan "evidence/p5-p6/")
 
 ---
 
