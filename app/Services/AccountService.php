@@ -6,7 +6,6 @@ use App\Models\Opd;
 use App\Models\User;
 use App\Enums\UserRole;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Hash;
 
 /**
  * Service untuk manajemen akun pengguna.

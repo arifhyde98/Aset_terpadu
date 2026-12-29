@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Models\Vehicle;
 use App\Models\User;
 use Illuminate\Routing\Controllers\HasMiddleware;

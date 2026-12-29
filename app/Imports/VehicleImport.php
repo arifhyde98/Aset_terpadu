@@ -2,7 +2,6 @@
 
 namespace App\Imports;
 
-use App\Models\Vehicle;
 use App\Models\VehicleType;
 use App\Models\Opd;
 use App\Models\SubOpd;

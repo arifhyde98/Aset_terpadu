@@ -77,12 +77,6 @@ class MasterDataWilayahController extends Controller implements HasMiddleware
     }
 
     // === DESA ===
-    public function desaIndex()
-    {
-        $rows = Desa::with('kecamatan')->orderBy('nama', 'asc')->get();
-        $kecamatanList = Kecamatan::orderBy('nama', 'asc')->get();
-        return view('master.wilayah.desa', compact('rows', 'kecamatanList'));
-    }
 
     public function desaStore(Request $request)
     {
@@ -222,12 +216,6 @@ class MasterDataWilayahController extends Controller implements HasMiddleware
     }
 
     // === KEPALA DESA ===
-    public function kadesIndex()
-    {
-        $rows = KepalaDesa::with('desa.kecamatan')->orderBy('nama_kades', 'asc')->get();
-        $desaList = Desa::orderBy('nama', 'asc')->get();
-        return view('master.wilayah.kades', compact('rows', 'desaList'));
-    }
 
     public function kadesStore(Request $request)
     {
@@ -271,12 +259,6 @@ class MasterDataWilayahController extends Controller implements HasMiddleware
     }
 
     // === CAMAT ===
-    public function camatIndex()
-    {
-        $rows = Camat::with('kecamatan')->orderBy('nama_camat', 'asc')->get();
-        $kecamatanList = Kecamatan::orderBy('nama', 'asc')->get();
-        return view('master.wilayah.camat', compact('rows', 'kecamatanList'));
-    }
 
     public function camatStore(Request $request)
     {
@@ -320,11 +302,6 @@ class MasterDataWilayahController extends Controller implements HasMiddleware
     }
 
     // === PEMOHON SKPT ===
-    public function pemohonIndex()
-    {
-        $rows = Pemohon::orderBy('nama', 'asc')->get();
-        return view('master.wilayah.pemohon', compact('rows'));
-    }
 
     public function pemohonStore(Request $request)
     {
@@ -372,11 +349,6 @@ class MasterDataWilayahController extends Controller implements HasMiddleware
     }
 
     // === JUDUL LAPORAN ===
-    public function judulIndex()
-    {
-        $rows = DB::table('report_titles')->orderBy('judul', 'asc')->get();
-        return view('master.wilayah.judul', compact('rows'));
-    }
 
     public function judulStore(Request $request)
     {

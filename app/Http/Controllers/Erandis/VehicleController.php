@@ -9,8 +9,6 @@ use App\Models\EbmdVehicle;
 use App\Models\User;
 use App\Models\VehicleType;
 use App\Models\Opd;
-use App\Models\Activity;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use App\Http\Requests\Erandis\StoreVehicleRequest;
 use App\Http\Requests\Erandis\UpdateVehicleRequest;
@@ -51,7 +49,7 @@ class VehicleController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('auth', except: ['search', 'searchLandingVehicle']),
+            new Middleware('auth'),
             new Middleware('role:superadmin', only: ['truncate', 'sanitizeIdentifiers', 'sanitizeSwappedIdentifiers']),
             new Middleware('role:superadmin,admin', only: ['import', 'importLegacy', 'importPreview', 'downloadTemplate', 'checkDuplicates', 'resolveDuplicateVehicle', 'resolveDuplicateOpd']),
         ];
@@ -114,62 +112,6 @@ class VehicleController extends Controller implements HasMiddleware
             'vehicles', 'stats', 'ebmdStats', 'vehicleTypes', 
             'opds', 'filterOpds', 'filterSubOpds', 'statuses', 'conditions', 'vehicleDataMap'
         ));
-    }
-
-    /**
-     * Fungsi pencarian untuk Landing Page (Akses Publik).
-     * 
-     * @param Request $request
-     * @return View
-     */
-    public function search(Request $request): View
-    {
-        $query = $request->input('q');
-        $vehicle = $this->vehicleService->findForLanding($query);
-
-        // Statistik untuk Hero Landing Page
-        $stats = $this->vehicleService->getDashboardStats();
-        $total = $stats['total'];
-        $activeCount = $stats['available'];
-        $activePercentage = $total > 0 ? round(($activeCount / $total) * 100) : 0;
-
-        // Ambil Pengaturan Web dalam satu kali proses
-        $settings = [
-            'site_name' => \App\Models\Setting::get('site_name', 'PEMERINTAH DAERAH'),
-            'site_logo' => \App\Models\Setting::get('site_logo'),
-            'hero_title' => \App\Models\Setting::get('hero_title', 'E-RANDIS'),
-            'hero_subtitle' => \App\Models\Setting::get('hero_subtitle', 'Sistem Monitoring Kendaraan Dinas Pemerintah Daerah'),
-            'hero_image' => \App\Models\Setting::get('hero_image', 'images/hero-illustration.png'),
-            'hero_bg_image' => \App\Models\Setting::get('hero_bg_image', 'images/hero-illustration.png'),
-        ];
-
-        return view('welcome', compact('vehicle', 'query', 'total', 'activePercentage', 'settings'));
-    }
-
-    /**
-     * Endpoint API pencarian kendaraan untuk dipanggil via AJAX di landing page.
-     * 
-     * @param Request $request
-     * @return JsonResponse
-     */
-    public function searchLandingVehicle(Request $request): JsonResponse
-    {
-        $query = $request->input('q');
-        $vehicle = $this->vehicleService->findForLanding($query);
-
-        return response()->json([
-            'found' => (bool) $vehicle,
-            'query' => $query,
-            'vehicle' => $vehicle ? [
-                'no_polisi' => $vehicle->no_polisi,
-                'nama' => trim($vehicle->merk.' '.$vehicle->tipe),
-                'opd' => $vehicle->opd,
-                'pemegang' => $vehicle->pemegang,
-                'kondisi' => \App\Enums\VehicleCondition::tryFrom($vehicle->kondisi)?->label() ?? $vehicle->kondisi,
-                'status' => \App\Enums\VehicleStatus::tryFrom($vehicle->status)?->label() ?? $vehicle->status,
-                'foto_kendaraan' => $vehicle->foto_kendaraan,
-            ] : null,
-        ]);
     }
 
     /**

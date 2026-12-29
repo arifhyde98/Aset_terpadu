@@ -2,19 +2,22 @@
 
 namespace App\Http\Controllers\Elabel;
 
-use App\Services\Elabel\BpkbFileService;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Elabel\StoreElabelBpkbRequest;
 use App\Http\Requests\Elabel\UpdateElabelBpkbRequest;
+use App\Imports\BpkbImport;
 use App\Models\Elabel\ElabelActivityLog;
 use App\Models\Elabel\ElabelBox;
 use App\Models\Elabel\ElabelBoxYear;
 use App\Models\Elabel\ElabelBpkb;
-use App\Services\Elabel\BpkbArchiveService;
 use App\Models\Elabel\ElabelBpkbOcrStaging;
+use App\Services\Elabel\BpkbArchiveService;
+use App\Services\Elabel\BpkbFileService;
+use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
@@ -23,10 +26,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -235,35 +236,68 @@ class ElabelBpkbController extends Controller implements HasMiddleware
 
     public function store(StoreElabelBpkbRequest $request): RedirectResponse
     {
-        $year = (int) $request->get('year');
-        $vehicleType = $this->normalizeVehicleType((string) $request->get('vehicle_type')) ?: 'R4';
-        $identity = $this->normalizeBpkbIdentity([
-            'plate_number' => (string) $request->get('plate_number'),
-            'no_bpkb'      => (string) $request->get('no_bpkb'),
-            'nibar'        => (string) $request->get('nibar'),
-            'no_rangka'    => (string) $request->get('no_rangka'),
-            'no_mesin'     => (string) $request->get('no_mesin'),
+        try {
+            $this->createBpkb($request->validated(), $request->file('pdf'));
+        } catch (DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        $type = $this->normalizeVehicleType($request->input('vehicle_type'));
+
+        return redirect()->route('elabel.bpkb.index', ['type' => strtolower($type)])
+            ->with('success', 'Data BPKB berhasil ditambahkan.');
+    }
+
+    public function import(Request $request, BpkbImport $import): RedirectResponse
+    {
+        $request->validate([
+            'import_file' => ['required', 'file', 'extensions:xlsx,xls,csv', 'mimes:xlsx,xls,csv,txt', 'max:5120'],
+            'vehicle_type_context' => ['nullable', 'string', 'in:R2,R4,r2,r4,motor,mobil'],
         ]);
 
+        try {
+            $context = $this->normalizeVehicleType($request->input('vehicle_type_context'));
+            $rows = $import->rows($request->file('import_file'), $context);
+            DB::transaction(function () use ($rows) {
+                foreach ($rows as $line => $data) {
+                    try {
+                        $this->createBpkb($data);
+                    } catch (DomainException $e) {
+                        throw new DomainException("Baris $line gagal. ".$e->getMessage(), 0, $e);
+                    }
+                }
+            });
+        } catch (DomainException $e) {
+            return back()->with('error', 'Impor dibatalkan. '.$e->getMessage());
+        }
+
+        return back()->with('success', count($rows).' data BPKB berhasil diimpor.');
+    }
+
+    private function createBpkb(array $data, ?UploadedFile $pdf = null): void
+    {
+        $year = (int) $data['year'];
+        $vehicleType = $this->normalizeVehicleType($data['vehicle_type']);
+        $identity = $this->normalizeBpkbIdentity($data);
         $duplicate = $this->findDuplicateBpkb($identity, $year);
         if ($duplicate !== null) {
-            return redirect()->back()->withInput()->with('error', $this->duplicateBpkbMessage($duplicate));
+            throw new DomainException($this->duplicateBpkbMessage($duplicate));
         }
 
         if (!$this->isYearAvailable($year, $vehicleType)) {
-            return redirect()->back()->withInput()->with('error', 'Tahun dokumen belum tersedia di data box.');
+            throw new DomainException('Tahun dokumen belum tersedia di data box.');
         }
 
         $boxId = $this->resolveBoxForYear($year, $vehicleType);
         if (!$boxId) {
-            return redirect()->back()->withInput()->with('error', 'Box untuk tahun tersebut belum tersedia.');
+            throw new DomainException('Box untuk tahun tersebut belum tersedia.');
         }
 
         $pdfPath = null;
-        if ($request->hasFile('pdf') && $request->file('pdf')->isValid()) {
+        if ($pdf !== null) {
             $box = ElabelBox::find($boxId);
             $pdfPath = $this->storeBpkbPdf(
-                $request->file('pdf'),
+                $pdf,
                 $identity['plate_number'],
                 $year,
                 (string) ($box->box_code ?? '')
@@ -279,21 +313,18 @@ class ElabelBpkbController extends Controller implements HasMiddleware
             'nibar'        => $identity['nibar'],
             'no_rangka'    => $identity['no_rangka'],
             'no_mesin'     => $identity['no_mesin'],
-            'merek'        => $this->normalizeTextField((string) $request->get('merek')),
-            'tipe'         => $this->normalizeTextField((string) $request->get('tipe')),
-            'isi_silinder' => $this->normalizeTextField((string) $request->get('isi_silinder')),
-            'warna'        => $this->normalizeTextField((string) $request->get('warna')),
-            'pengguna'     => $this->normalizeTextField((string) $request->get('pengguna')),
+            'merek'        => $this->normalizeTextField($data['merek'] ?? null),
+            'tipe'         => $this->normalizeTextField($data['tipe'] ?? null),
+            'isi_silinder' => $this->normalizeTextField($data['isi_silinder'] ?? null),
+            'warna'        => $this->normalizeTextField($data['warna'] ?? null),
+            'pengguna'     => $this->normalizeTextField($data['pengguna'] ?? null),
             'status'       => 'Tersedia',
             'pdf_path'     => $pdfPath,
             'input_by'     => Auth::id() ?: 1,
-            'sipat_opd_id' => $request->get('sipat_opd_id'),
+            'sipat_opd_id' => $data['sipat_opd_id'] ?? null,
         ]);
 
         $this->logActivity('create', 'BPKB', 'Menambahkan BPKB ' . $identity['plate_number'] . ' tahun ' . $year . '.', 'bpkb', $bpkb->id, null, $bpkb->toArray());
-
-        $redirectRoute = $vehicleType === 'R2' ? route('elabel.bpkb.index', ['type' => 'r2']) : route('elabel.bpkb.index', ['type' => 'r4']);
-        return redirect($redirectRoute)->with('success', 'Data BPKB berhasil ditambahkan.');
     }
 
     public function edit(int $id): View|RedirectResponse
@@ -697,7 +728,7 @@ class ElabelBpkbController extends Controller implements HasMiddleware
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Import BPKB');
         $sheet->fromArray([
-            ['No', 'No. Polisi', 'No. BPKB', 'Nibar', 'No. Rangka', 'No. Mesin', 'Merek', 'Tipe', 'Isi Silinder', 'Warna', 'Pengguna', 'Tahun', 'Jenis'],
+            BpkbImport::HEADERS,
             [1, 'DN 1234 AB', 'BPKB001', 'NIBAR001', 'RANGKA001', 'MESIN001', 'Toyota', 'Avanza', '1500 CC', 'Hitam', 'Sekretariat', '2024', $vehicleType ?? 'R4'],
         ], null, 'A1');
 

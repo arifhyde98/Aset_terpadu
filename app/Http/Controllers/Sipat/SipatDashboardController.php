@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Sipat;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
 use App\Services\Sipat\SipatService;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -33,10 +32,5 @@ class SipatDashboardController extends Controller implements HasMiddleware
         }
 
         return view('sipat.dashboard', $data);
-    }
-
-    public function realtimeStats()
-    {
-        return response()->json($this->sipatService->getDashboardStats());
     }
 }

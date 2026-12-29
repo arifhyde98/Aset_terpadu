@@ -9,7 +9,6 @@ use Maatwebsite\Excel\Concerns\ToModel;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Class untuk Mengimport Data Sertifikat Tanah Baru (SIPAT)

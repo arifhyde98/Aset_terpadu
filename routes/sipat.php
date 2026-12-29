@@ -91,18 +91,21 @@ Route::prefix('master-data')->group(function () {
     Route::post('status-proses/kategori', [\App\Http\Controllers\Master\StatusProsesController::class, 'storeKategori'])->name('status-proses.kategori.store');
     Route::put('status-proses/kategori/{id}', [\App\Http\Controllers\Master\StatusProsesController::class, 'updateKategori'])->name('status-proses.kategori.update');
     Route::delete('status-proses/kategori/{id}', [\App\Http\Controllers\Master\StatusProsesController::class, 'destroyKategori'])->name('status-proses.kategori.destroy');
-    Route::resource('status-proses', \App\Http\Controllers\Master\StatusProsesController::class)->names('status-proses');
-    Route::resource('opd-sipat', \App\Http\Controllers\Master\MasterSipatOpdController::class)->names('opd-sipat');
+    Route::resource('status-proses', \App\Http\Controllers\Master\StatusProsesController::class)
+        ->only(['index', 'store', 'update', 'destroy'])->names('status-proses');
+    Route::resource('opd-sipat', \App\Http\Controllers\Master\MasterSipatOpdController::class)
+        ->only(['index', 'store', 'update', 'destroy'])->names('opd-sipat');
     Route::get('opd-sipat-list', [\App\Http\Controllers\Master\MasterSipatOpdController::class, 'index'])->name('master.opd-sipat.index');
 
     // Master Nama Aset Tanah (KIB A)
     Route::patch('nama-aset/{id}/toggle', [\App\Http\Controllers\Master\MasterNamaAsetController::class, 'toggleStatus'])->name('master.nama-aset.toggle');
-    Route::resource('nama-aset', \App\Http\Controllers\Master\MasterNamaAsetController::class)->names([
-        'index'   => 'master.nama-aset.index',
-        'store'   => 'master.nama-aset.store',
-        'update'  => 'master.nama-aset.update',
-        'destroy' => 'master.nama-aset.destroy',
-    ]);
+    Route::resource('nama-aset', \App\Http\Controllers\Master\MasterNamaAsetController::class)
+        ->only(['index', 'store', 'update', 'destroy'])->names([
+            'index'   => 'master.nama-aset.index',
+            'store'   => 'master.nama-aset.store',
+            'update'  => 'master.nama-aset.update',
+            'destroy' => 'master.nama-aset.destroy',
+        ]);
 
     // Rute dari web.php (kop-surat dan log-aktivitas)
     Route::get('kop-surat', [\App\Http\Controllers\Master\KopSettingsController::class, 'index'])->name('master.kop-settings.index');

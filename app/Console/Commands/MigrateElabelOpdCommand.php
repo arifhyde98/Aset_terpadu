@@ -3,8 +3,6 @@
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
-use App\Models\Elabel\ElabelBpkb;
-use App\Models\Elabel\ElabelBpkbDelete;
 use App\Models\Elabel\ElabelSertifikat;
 use App\Models\Elabel\ElabelSuratPenyerahan;
 use App\Models\Elabel\ElabelLoan;

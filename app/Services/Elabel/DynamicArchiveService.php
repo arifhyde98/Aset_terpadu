@@ -7,15 +7,12 @@ use App\Models\Elabel\Dynamic\ArchiveBox;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveType;
 use App\Models\Elabel\ElabelActivityLog;
-use App\Models\User;
 use App\Services\Elabel\Dynamic\ArchiveFileService;
 use App\Services\Elabel\Dynamic\ArchiveLegacyGuard;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 class DynamicArchiveService
 {
@@ -294,21 +291,5 @@ class DynamicArchiveService
             'user_agent'     => request()->userAgent(),
             'created_at'     => now(),
         ]);
-    }
-
-    /**
-     * Ambil jenis arsip dinamis yang aktif untuk navigasi sidebar (dengan cache terversi & fallback aman)
-     */
-    public function getActiveTypesForSidebar(?User $user = null, ?int $unitId = null): Collection
-    {
-        return app(\App\Services\Elabel\Dynamic\ArchiveTypeQuery::class)->activeForNavigation($user, $unitId);
-    }
-
-    /**
-     * Invalidate cache sidebar arsip dinamis secara instan dan aman
-     */
-    public function invalidateSidebarCache(): void
-    {
-        app(\App\Services\Elabel\Dynamic\ArchiveTypeQuery::class)->invalidateCache();
     }
 }

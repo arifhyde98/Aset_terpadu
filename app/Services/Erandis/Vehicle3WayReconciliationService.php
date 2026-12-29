@@ -5,10 +5,7 @@ namespace App\Services\Erandis;
 use App\Models\Activity;
 use App\Models\EbmdVehicle;
 use App\Models\Elabel\ElabelBpkb;
-use App\Models\Opd;
 use App\Models\Vehicle;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 

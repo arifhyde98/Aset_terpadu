@@ -4,7 +4,6 @@ namespace App\Services\Erandis;
 
 use App\Models\Vehicle;
 use App\Models\EbmdVehicle;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class VehicleQueryService
 {

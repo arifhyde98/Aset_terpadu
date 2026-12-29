@@ -11,7 +11,7 @@ class StoreElabelBpkbRequest extends FormRequest
         return true;
     }
 
-    public function rules(): array
+    public static function catalogRules(): array
     {
         return [
             'year'         => ['required', 'integer', 'min:1900', 'max:2100'],
@@ -25,6 +25,13 @@ class StoreElabelBpkbRequest extends FormRequest
             'tipe'         => ['nullable', 'string', 'max:100'],
             'isi_silinder' => ['nullable', 'string', 'max:50'],
             'pengguna'     => ['nullable', 'string', 'max:100'],
+            'warna'        => ['nullable', 'string', 'max:100'],
+        ];
+    }
+
+    public function rules(): array
+    {
+        return self::catalogRules() + [
             'pdf'          => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:20480'],
             'sipat_opd_id' => ['nullable', 'integer', 'exists:opds,id'],
         ];

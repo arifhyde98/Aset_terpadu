@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Bangunan;
 use App\Http\Controllers\Controller;
 use App\Models\Bangunan;
 use App\Models\Opd;
-use App\Models\ReportSetting;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controllers\HasMiddleware;

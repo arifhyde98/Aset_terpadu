@@ -510,7 +510,7 @@
                 <div class="modal-body p-4">
                     <div class="border rounded-3 p-3 bg-light mb-3">
                         <div class="fw-bold text-dark mb-1">Download Format Import</div>
-                        <p class="small text-secondary mb-2">Gunakan format Excel standar untuk mengunggah banyak data sekaligus.</p>
+                        <p class="small text-secondary mb-2">Ganti baris contoh dengan data Anda. Gunakan satu lembar, maksimal {{ \App\Imports\BpkbImport::MAX_ROWS }} baris data dan 5 MB. Jika ada kesalahan atau duplikat, seluruh impor dibatalkan.</p>
                         <a href="{{ route('elabel.bpkb.template', ['type' => request('type')]) }}" class="btn btn-sm btn-outline-primary fw-medium">
                             <i class="bi bi-download me-1"></i> Download Format XLSX
                         </a>

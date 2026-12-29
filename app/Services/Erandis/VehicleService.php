@@ -3,15 +3,8 @@
 namespace App\Services\Erandis;
 
 use App\Models\Vehicle;
-use App\Models\EbmdVehicle;
-use App\Models\Opd;
-use App\Models\VehicleType;
-use App\Models\User;
-use App\Models\OpdMapping;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Service untuk Logika Bisnis Kendaraan
@@ -197,32 +190,6 @@ class VehicleService
         $clean = preg_replace('/\s+/', ' ', $clean);
         
         return $clean;
-    }
-
-    /**
-     * Mencari kendaraan untuk fitur pencarian di landing page.
-     * 
-     * @param string|null $query
-     * @return \App\Models\Vehicle|null
-     */
-    public function findForLanding(?string $query): ?Vehicle
-    {
-        if (!$query) return null;
-
-        $search = $this->formatPlateNumber($query);
-
-        // 1. Prioritaskan Exact Match (Sangat cepat jika ada Index)
-        $exact = Vehicle::where('no_polisi', $search)->first();
-        if ($exact) return $exact;
-
-        // 2. Prioritaskan Prefix Match (Masih bisa menggunakan Index)
-        $prefix = Vehicle::where('no_polisi', 'LIKE', "{$search}%")->first();
-        if ($prefix) return $prefix;
-
-        // 3. Fallback ke pencarian luas (Lambat - Full Table Scan)
-        return Vehicle::where('no_polisi', 'LIKE', "%{$search}%")
-            ->orWhere('pemegang', 'LIKE', "%{$query}%")
-            ->first();
     }
 
     /**

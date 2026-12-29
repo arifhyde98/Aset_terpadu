@@ -8,7 +8,6 @@ use App\Models\Elabel\ElabelActivityLog;
 use App\Models\Elabel\ElabelBpkb;
 use App\Models\Elabel\ElabelLoan;
 use App\Models\Elabel\ElabelLoanHistory;
-use App\Models\Elabel\ElabelSertifikat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -17,7 +16,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ElabelLoanController extends Controller implements HasMiddleware
 {

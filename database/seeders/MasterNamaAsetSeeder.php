@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use App\Models\MasterNamaAset;
-use App\Models\AsetTanah;
 
 class MasterNamaAsetSeeder extends Seeder
 {

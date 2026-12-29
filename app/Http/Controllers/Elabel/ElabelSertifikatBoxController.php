@@ -47,14 +47,6 @@ class ElabelSertifikatBoxController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function create(): View
-    {
-        return view('elabel.sertifikat_boxes.create', [
-            'nextBoxCode' => $this->nextSequentialBoxCode(),
-            'activeMenu'  => 'sertifikat_boxes',
-        ]);
-    }
-
     public function store(Request $request): RedirectResponse
     {
         $request->validate([

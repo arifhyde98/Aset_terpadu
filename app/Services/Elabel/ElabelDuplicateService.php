@@ -6,7 +6,6 @@ use App\Models\Elabel\ElabelBpkb;
 use App\Models\Elabel\ElabelSertifikat;
 use App\Models\Elabel\ElabelLoan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class ElabelDuplicateService
 {

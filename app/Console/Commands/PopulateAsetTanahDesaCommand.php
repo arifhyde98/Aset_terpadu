@@ -6,7 +6,6 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use App\Models\AsetTanah;
 use App\Models\Kecamatan;
-use App\Models\Desa;
 use App\Services\Sipat\SipatService;
 
 class PopulateAsetTanahDesaCommand extends Command

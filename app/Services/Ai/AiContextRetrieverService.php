@@ -8,7 +8,6 @@ use App\Models\Opd;
 use App\Models\SipatTargetSertifikat;
 use App\Models\Vehicle;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 
 /**
  * Service untuk menyuntikkan data kontekstual sistem (RAG Ringan) ke AI Assistant.
