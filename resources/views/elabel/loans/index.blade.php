@@ -67,18 +67,30 @@
                         <th class="py-3">Dokumen BPKB</th>
                         <th class="py-3">Jenis & Jadwal</th>
                         <th class="py-3 text-center">Status</th>
-                        <th class="py-3 px-4 text-center" style="width: 190px;">Aksi</th>
+                        <th class="py-3 px-4 text-center" style="width: 240px;">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($items as $loan)
+                        @php
+                            $pemohon = $loan->requester_name ?: ($loan->requester->name ?? 'Pemohon Eksternal');
+                            $instansi = $loan->opdSipat->nama ?? ($loan->requester_org ?: '-');
+                            // Saat ditolak, note berisi alasan penolakan dari petugas.
+                            $keperluan = $loan->status === 'Ditolak' ? $loan->requester_note : $loan->note;
+                            if (in_array($keperluan, ['Peminjaman fisik BPKB dicatat oleh admin.', 'Permintaan scan manual oleh admin.'], true)) {
+                                $keperluan = null;
+                            }
+                            $keperluan = $keperluan ?: $loan->requester_note;
+                        @endphp
                         <tr>
                             <td class="px-4 text-center fw-medium text-secondary">{{ $loop->iteration }}</td>
                             <td>
-                                <div class="fw-bold text-navy">{{ $loan->requester_name ?: ($loan->requester->name ?? 'Pemohon External') }}</div>
-                                <div class="small text-secondary">{{ $loan->opdSipat ? $loan->opdSipat->nama : ($loan->requester_org ?: '-') }} · {{ $loan->requester_phone ?: '-' }}</div>
-                                @if($loan->note)
-                                    <div class="small text-muted mt-1">{{ Str::limit($loan->note, 50) }}</div>
+                                <div class="fw-bold text-navy">{{ $pemohon }}</div>
+                                <div class="small text-secondary">{{ $instansi }} · {{ $loan->requester_phone ?: '-' }}</div>
+                                @if($keperluan)
+                                    <div class="small text-muted mt-1">{{ Str::limit($keperluan, 50) }}</div>
+                                @elseif($loan->status === 'Ditolak' && $loan->note)
+                                    <div class="small text-danger mt-1">Ditolak · {{ Str::limit($loan->note, 50) }}</div>
                                 @endif
                             </td>
                             <td>
@@ -132,6 +144,15 @@
                             </td>
                             <td class="px-4 text-center">
                                 <div class="d-flex justify-content-center gap-1 flex-wrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary fw-medium text-nowrap"
+                                            data-bs-toggle="modal" data-bs-target="#loanDetailModal"
+                                            data-detail-id="loanDetail{{ $loan->id }}"
+                                            aria-label="Lihat detail {{ $pemohon }} · {{ $loan->bpkb->plate_number ?? 'BPKB' }}">
+                                        <i class="bi bi-eye me-1" aria-hidden="true"></i>Detail
+                                    </button>
+                                    <template id="loanDetail{{ $loan->id }}">
+                                        @include('elabel.loans.detail')
+                                    </template>
                                     @if($loan->status === 'Menunggu')
                                         <form action="{{ route('elabel.peminjaman.approve', $loan->id) }}" method="POST" class="d-inline">
                                             @csrf
@@ -256,6 +277,21 @@
 
 </div>
 
+<div class="modal fade" id="loanDetailModal" tabindex="-1" aria-labelledby="loanDetailTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header px-4">
+                <h5 class="modal-title fw-bold text-navy" id="loanDetailTitle">Detail Peminjaman BPKB</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body p-4 text-break"></div>
+            <div class="modal-footer px-4">
+                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- MANUAL REQUEST / PHYSICAL LOAN MODAL -->
 <div class="modal fade" id="manualRequestModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -344,6 +380,18 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const detailModal = document.getElementById('loanDetailModal');
+    detailModal.addEventListener('show.bs.modal', function (event) {
+        const template = document.getElementById(event.relatedTarget?.dataset.detailId);
+        if (!template) {
+            event.preventDefault();
+            return;
+        }
+        const body = detailModal.querySelector('.modal-body');
+        body.replaceChildren(template.content.cloneNode(true));
+        body.scrollTop = 0;
+    });
+
     const loanTypeSelect = document.getElementById('loanTypeSelect');
     const physicalFields = document.getElementById('physicalLoanFields');
     const modalEl = document.getElementById('manualRequestModal');
