@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\Process\Process;
 
 /**
  * Layanan penyimpanan dan pemversian berkas privat Arsip Bidang.
@@ -101,6 +102,8 @@ class ArchiveFileService
         $diskName = (string) config('archives.storage.disk', 'local');
         $baseDir = trim((string) config('archives.storage.directory', 'dynamic'), '/');
         $relativePath = "{$baseDir}/{$unit->id}/".(string) Str::uuid().'.'.$meta['extension'];
+        $reader = $diskName === 'local' ? config('archives.storage.backup_reader') : null;
+        $newDirectory = $reader && ! Storage::disk($diskName)->directoryExists(dirname($relativePath));
 
         $stream = fopen($file->getRealPath(), 'rb');
         if ($stream === false) {
@@ -124,6 +127,19 @@ class ArchiveFileService
         }
 
         $fullPath = Storage::disk($diskName)->path($relativePath);
+        // Mode privat 0600 menutup akses baca cron meski direktori mewarisi ACL.
+        if ($reader) {
+            try {
+                if ($newDirectory) {
+                    (new Process(['setfacl', '-m', "u:{$reader}:r-x,g::---,m::r-x", '--', dirname($fullPath)]))->mustRun();
+                }
+                (new Process(['setfacl', '-m', "u:{$reader}:r--,g::---,m::r--", '--', $fullPath]))->mustRun();
+            } catch (\Throwable $e) {
+                Storage::disk($diskName)->delete($relativePath);
+                throw new RuntimeException('Gagal memberi akses baca untuk backup arsip.', 0, $e);
+            }
+        }
+
         $checksum = hash_file('sha256', $fullPath);
         if ($checksum === false || strlen($checksum) !== 64) {
             Storage::disk($diskName)->delete($relativePath);

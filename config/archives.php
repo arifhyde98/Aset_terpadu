@@ -52,6 +52,7 @@ return [
     'storage' => [
         'disk' => 'local',
         'directory' => 'dynamic',
+        'backup_reader' => env('ARSIP_BACKUP_READER'),
         'max_upload_bytes' => (int) env('ARSIP_BIDANG_MAX_UPLOAD_BYTES', 20 * 1024 * 1024),
         'allowed_mimes' => ['pdf', 'jpg', 'jpeg', 'png'],
     ],
