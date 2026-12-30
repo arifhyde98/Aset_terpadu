@@ -15,6 +15,7 @@ use App\Models\Elabel\Dynamic\ArchiveMovement;
 use App\Models\Elabel\Dynamic\ArchiveRack;
 use App\Models\Elabel\Dynamic\ArchiveRoom;
 use App\Models\Elabel\Dynamic\ArchiveUnit;
+use App\Services\Elabel\Dynamic\ArchiveActivityPresenter;
 use App\Services\Elabel\Dynamic\ArchiveCatalogQuery;
 use App\Services\Elabel\Dynamic\ArchiveExitService;
 use App\Services\Elabel\Dynamic\ArchiveLoanService;
@@ -416,7 +417,7 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
 
     // ===== MENU 28 · RIWAYAT AKTIVITAS UNIT =====
 
-    public function activityIndex(Request $request): View|JsonResponse
+    public function activityIndex(Request $request, ArchiveActivityPresenter $presenter): View|JsonResponse
     {
         $unit = $this->activeUnit($request);
         $user = $request->user();
@@ -517,6 +518,7 @@ class ArchiveOperationsController extends Controller implements HasMiddleware
         return view('elabel.dynamic.operations.activity', [
             'unit' => $unit,
             'events' => $events,
+            'rows' => $presenter->rows($events->getCollection(), $unit->id, $hiddenItemIds),
             'filters' => $request->only(['action', 'actor_id', 'date_from', 'date_to']),
         ]);
     }

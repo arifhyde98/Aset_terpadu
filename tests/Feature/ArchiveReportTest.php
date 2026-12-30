@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\Elabel\Dynamic\ArchiveAttachment;
 use App\Models\Elabel\Dynamic\ArchiveBox;
+use App\Models\Elabel\Dynamic\ArchiveEvent;
 use App\Models\Elabel\Dynamic\ArchiveInventory;
 use App\Models\Elabel\Dynamic\ArchiveItem;
 use App\Models\Elabel\Dynamic\ArchiveLoan;
@@ -101,6 +103,80 @@ class ArchiveReportTest extends TestCase
             'headersA' => ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitA->id],
             'headersB' => ['Accept' => 'application/json', 'X-Archive-Unit-Id' => (string) $unitB->id],
         ];
+    }
+
+    public function test_activity_explains_events_on_both_layouts_without_exposing_raw_data(): void
+    {
+        $ctx = $this->seedReportContext();
+        $url = route('elabel.dynamic.reports.activity');
+        $record = [
+            'unit_id' => $ctx['unitA']->id,
+            'actor_id' => $ctx['officerA']->id,
+            'subject_type' => ArchiveRoom::class,
+            'occurred_at' => now()->utc(),
+        ];
+        ArchiveEvent::create($record + [
+            'action' => 'room_updated',
+            'old_data' => ['nama' => 'Lantai satu'],
+            'new_data' => ['nama' => 'Ruang <Tim>', 'reason' => 'catatan internal'],
+        ]);
+        ArchiveEvent::create($record + [
+            'action' => 'legacy_event',
+            'new_data' => ['nama' => 'data tersembunyi'],
+        ]);
+        ArchiveEvent::create(['unit_id' => $ctx['unitB']->id] + $record + [
+            'action' => 'room_created',
+            'new_data' => ['nama' => 'Ruang unit lain'],
+        ]);
+
+        ArchiveEvent::create(['subject_type' => ArchiveBox::class, 'subject_id' => $ctx['boxA']->id] + $record + [
+            'action' => 'box_location_updated',
+            'old_data' => ['rack_id' => 999999, 'rack_kode' => 'RAK-ASING'],
+            'new_data' => ['rack_id' => $ctx['boxA']->rack_id, 'rack_kode' => 'RK-RPT-01', 'shelf_no' => 2],
+        ]);
+
+        foreach (['internal' => 'REG-UMUM', 'rahasia' => 'REG-RAHASIA'] as $level => $register) {
+            $item = ArchiveItem::create([
+                'unit_id' => $ctx['unitA']->id,
+                'archive_type_id' => $ctx['typeA']->id,
+                'archive_type_version_id' => $ctx['typeA']->latestVersion->id,
+                'archive_box_id' => $ctx['boxA']->id,
+                'register_no' => $register,
+                'nomor_dokumen' => $register,
+                'nama_dokumen' => 'Dokumen uji',
+                'tahun_dokumen' => 2026,
+                'medium' => 'fisik',
+                'access_level' => $level,
+                'lifecycle' => 'aktif',
+                'created_by' => $ctx['officerA2']->id,
+            ]);
+            ArchiveEvent::create(['subject_type' => ArchiveAttachment::class] + $record + [
+                'action' => 'file_version_previewed',
+                'new_data' => ['archive_item_id' => $item->id, 'version' => 2, 'logical_key' => 'internal_path'],
+            ]);
+        }
+
+        $response = $this->actingAs($ctx['officerA'])->get($url)->assertOk()
+            ->assertSee('Menambahkan jenis arsip')
+            ->assertSee('Boks BOX-RPT-01 · Ke rak RK-RPT-01, tingkat 2')
+            ->assertDontSee('RAK-ASING')
+            ->assertSee('No. register REG-UMUM · Versi 2')
+            ->assertDontSee('REG-RAHASIA')
+            ->assertDontSee('internal_path')
+            ->assertSee('Arsip Uji Laporan')
+            ->assertSee($ctx['officerA2']->name)
+            ->assertSee('Aktivitas arsip lainnya')
+            ->assertDontSee('legacy_event')
+            ->assertDontSee('ArchiveRoom')
+            ->assertDontSee('type_created')
+            ->assertDontSee('catatan internal')
+            ->assertDontSee('data tersembunyi')
+            ->assertDontSee('Ruang unit lain');
+        $this->assertSame(2, substr_count($response->getContent(), 'Nama berubah dari “Lantai satu” menjadi “Ruang &lt;Tim&gt;”'));
+
+        $this->get($url.'?action=no_events')->assertOk()->assertSee('Belum ada aktivitas');
+        $this->getJson($url.'?action=room_updated')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.action', 'room_updated');
     }
 
     public function test_reports_feature_flag_navigation_and_cross_unit_isolation(): void

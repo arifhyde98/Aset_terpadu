@@ -22,18 +22,18 @@
                 <thead class="table-light">
                     <tr>
                         <th class="ps-3">Waktu (WITA)</th>
-                        <th>Aksi</th>
-                        <th>Petugas</th>
-                        <th>Objek</th>
+                        <th>Aktivitas</th>
+                        <th>Dilakukan oleh</th>
+                        <th>Rincian</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($events as $ev)
+                    @forelse($rows as $row)
                         <tr>
-                            <td class="ps-3 small text-nowrap">{{ $ev->occurred_at?->timezone('Asia/Makassar')->format('d/m/Y H:i:s') }}</td>
-                            <td><span class="badge bg-light text-dark border font-monospace">{{ $ev->action }}</span></td>
-                            <td class="small">{{ $ev->actor?->name ?? 'Sistem' }}</td>
-                            <td class="small font-monospace">{{ class_basename($ev->subject_type) }} #{{ $ev->subject_id ?? '-' }}</td>
+                            <td class="ps-3 small text-nowrap">{{ $row['time'] }}</td>
+                            <td><span class="fw-semibold text-navy">{{ $row['label'] }}</span></td>
+                            <td class="small">{{ $row['actor'] }}</td>
+                            <td class="small arsip-break-anywhere">{{ $row['detail'] ?: '—' }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="4" class="text-center text-secondary py-4">Belum ada aktivitas tercatat pada unit ini.</td></tr>
@@ -43,16 +43,18 @@
         </div>
 
         <div class="d-lg-none p-3 d-flex flex-column gap-2" data-mobile-list="activity">
-            @forelse($events as $ev)
+            @forelse($rows as $row)
                 <div class="arsip-card-item small">
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
-                        <span class="badge bg-light text-dark border font-monospace arsip-break-anywhere text-wrap text-start">{{ $ev->action }}</span>
+                        <span class="fw-semibold text-navy arsip-break-anywhere text-wrap text-start">{{ $row['label'] }}</span>
                         <span class="text-secondary text-nowrap flex-shrink-0" style="font-size: 0.74rem;">
-                            {{ $ev->occurred_at?->timezone('Asia/Makassar')->format('d/m/Y H:i:s') }}
+                            {{ $row['time'] }} WITA
                         </span>
                     </div>
-                    <div class="text-navy fw-semibold arsip-break-anywhere">{{ $ev->actor?->name ?? 'Sistem' }}</div>
-                    <div class="text-secondary font-monospace arsip-break-anywhere">{{ class_basename($ev->subject_type) }} #{{ $ev->subject_id ?? '-' }}</div>
+                    <div class="arsip-break-anywhere">Oleh {{ $row['actor'] }}</div>
+                    @if($row['detail'])
+                        <div class="text-secondary arsip-break-anywhere">{{ $row['detail'] }}</div>
+                    @endif
                 </div>
             @empty
                 <div class="text-center text-secondary py-3">Belum ada aktivitas tercatat pada unit ini.</div>
