@@ -316,11 +316,15 @@ Mencegah terjadinya *cascade delete* database yang dapat melenyapkan data histor
 
 ## 4. 📜 Sistem Audit Trail & Log Aktivitas Terpadu
 
-### 4.1 Konsolidasi Tiga Modul & Struktur Diff Data
-Sistem mengonsolidasikan jejak audit dari 3 modul utama melalui `ActivityController@index`:
-- `activities`: Log aktivitas E-RANDIS dan sistem umum.
+### 4.1 Konsolidasi Tiga Sumber Log & Struktur Diff Data (Tahap 1A — Revisi R2)
+Sistem mengonsolidasikan jejak audit lintas modul secara *read-only* melalui `ActivityController` (khusus `role:superadmin`) yang mendelegasikan pembacaan ke `App\Services\ActivityLogService`, dengan validasi `ActivityIndexRequest` dan `ActivityDetailRequest`:
+- `activities`: Log aktivitas E-RANDIS, SIPAT, Pemanfaatan BMD (`module_id = 2, module_key = 'pemanfaatan'`), Bangunan KIB C (`module_key = 'bangunan'` → kategori `Lainnya`), dan sistem umum.
 - `elabel_activity_logs`: Log aktivitas modul pengarsipan eLABEL.
-- `audit_logs`: Log aktivitas modul SIPAT (legacy & operasional pertanahan).
+- `audit_logs`: Log aktivitas historis modul SIPAT (deskripsi kontekstual dihitung di SQL/PHP secara aman untuk JSON rusak).
+
+Identitas unik setiap baris menggunakan pasangan `(source, id)`. Pada daftar tanpa pencarian (`$page * $perPage <= 5000`), digunakan **Two-Phase Top-K Per-Source Candidate Merge** (ambil kandidat ringan `(id, created_at)` per sumber → urutkan deterministik → hidrasi `<= 20` baris terpilih via Primary Key) dengan agregasi hitung `GROUP BY module_key, module_id` pada `activities`. Pada pencarian teks (`$search !== ''`), digunakan **`searchWithConsistentSanitization()`** yang membagi kecocokan per tabel menjadi **Set A** (aman murni SQL) dan **Set B** (berpotensi sensitif, dipindai keyset-streaming `O(500)` tanpa batas 5.000 kandidat; *fail-closed* bersih pada `50.000` dengan `searchWarning` tanpa hasil parsial) menggunakan parameter binding (`ESCAPE '!'`) dan normalisasi collation MySQL.
+
+**Penonaktifan Penghapusan (P0 Tahap 1A):** Endpoint `DELETE /activities/clear` dipertahankan kompatibilitas rutenya namun **dinonaktifkan total** (selalu mengembalikan HTTP `403` tanpa operasi tulis/hapus/truncate) dan kontrol hapus dihilangkan dari antarmuka untuk mencegah penghapusan lintas modul pada tabel `activities`.
 
 **Perekaman Data Sebelum vs Sesudah:**
 Didukung penuh oleh kolom `old_data` dan `new_data` bertipe `longText` pada tabel `activities` dan `elabel_activity_logs` (migrasi `2026_09_04_000001_add_data_fields_to_elabel_activity_logs_table`).
@@ -330,16 +334,12 @@ Didukung penuh oleh kolom `old_data` dan `new_data` bertipe `longText` pada tabe
   - `created`: Mencatat payload data baru (`new_data`).
   - `deleted` / `deleting`: Mencatat snapshot data lama (`old_data`).
   - `updated`: Mengekstrak diff kolom sebelum (`getOriginal`) dan sesudah (`getChanges`), secara cerdas mengabaikan timestamp internal `updated_at`.
-- **Sanitasi Kredensial:** Atribut `password`, `plain_password`, dan `remember_token` dieliminasi otomatis dari payload sebelum disimpan.
-- **Helper SIPAT:** Method `Activity::logSipat($description, $model, $oldData, $newData)` mendukung pencatatan data sebelum dan sesudah yang dimanfaatkan oleh `AsetTanahService` dan `TanahTakTercatatController` pada operasi pembuatan, pembaruan, penghapusan aset, serta pencatatan proses BPN, pengamanan fisik, dan lampiran dengan menyertakan atribut `nibar` (kode aset) dan `nama_aset` secara konsisten.
+- **Sanitasi Kredensial (Tulis & Baca — Revisi R2):** Atribut `password`, `plain_password`, dan `remember_token` dieliminasi saat perekaman. Saat pembacaan daftar/detail (`GET /activities` & `GET /activities/{source}/{id}`), `ActivityLogService::sanitizePayload()` dan `sanitizeInlineText()` memakai pencocokan langsung khusus kunci sensitif (bounded length `0..32`, mendukung `password`, `token`, `secret`, `authorization`, `api_key`, `API-Key`, `private_key`, `otp`, `pin`, `jwt`, `session_id`, `cookie`, pemisah `=`/`:`/`:=`/`=>`, kunci berkutip JSON bersarang, awalan kalimat seperti `Verifikasi: token=...`, query string URL, serta `Bearer`/`Basic`). Respons JSON detail dikirim dengan header `Cache-Control: private, no-store, max-age=0`.
+- **Helper SIPAT:** Method `Activity::logSipat($description, $type, $oldData, $newData)` mendukung pencatatan data sebelum dan sesudah yang dimanfaatkan oleh `AsetTanahService` dan `TanahTakTercatatController`.
 
-### 4.3 UI/UX Tabel Log & Modal Diff Dual-Mode
-- **Tabel Ramping:** Menggabungkan kolom Modul & Aksi dengan indikator dot warna, kolom pengguna & waktu dua baris yang proporsional, serta micro-badge payload (`Perubahan Data`, `Data Baru`, `Data Dihapus`).
-- **Toolbar Filter:** Dilengkapi filter tab modul berkounter dinamis dan pencarian teks cepat (`search`).
-- **Modal Diff Dual-Mode:**
-  1. **Tabel Perbandingan Kolom:** Membandingkan nilai lama vs nilai baru kolom per kolom dengan highlight penanda warna diff, menampilkan `NIBAR` di baris teratas dengan highlight khusus serta fallback otomatis dari `kode_aset`.
-  2. **JSON Mentah:** Menampilkan format raw JSON terstruktur lengkap dengan tombol 1-klik salin ke clipboard.
-- **Keamanan Render Blade:** Payload JSON di-escape menggunakan `{{ json_encode(...) }}` dengan decoding entitas HTML otomatis pada browser untuk mencegah kerusakan struktur DOM akibat karakter kutip.
+### 4.3 UI/UX Tabel Log & Modal Diff Dual-Mode (Tahap 1A — Revisi R2)
+- **Tabel Ramping:** Menampilkan 6 filter tab (`Semua Modul`, `E-RANDIS`, `SIPAT`, `eLABEL`, `Pemanfaatan BMD` hijau, `Lainnya` netral) yang mereset `page` sambil menjaga `search`, memisahkan badge **aksi eksplisit** (`Penambahan Data`, `Pembaruan Data`, `Penghapusan Data`, dll.) dari **label payload netral** (`Perbandingan`, `Data sesudah`, `Data sebelum`, `Pesan Log`), banner peringatan `searchWarning` bila pencarian *fail-closed*, serta status pelaku/timestamp historis jujur (tanpa mengarang label `"Sistem"` atau waktu saat ini).
+- **Modal Diff Dual-Mode via Fetch Aman:** Atribut HTML mentah `data-before`/`data-after` dihapus. Detail diambil dari `GET /activities/{source}/{id}`, dirender murni dengan DOM API & `textContent` (*zero `innerHTML`*), dilengkapi `AbortController` + guard `activeRequestId` + guard transisi `modalOpenSeq`/`activeHideSeq` (mencegah event `hidden.bs.modal` terlambat membatalkan pembukaan modal baru), loading/error/retry state, peringatan aman untuk JSON rusak, dan pembeda tipe nilai (`null`, `false`, `true`, `0`, `""`, nested object/array).
 
 ---
 
@@ -855,7 +855,9 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 | **eLABEL** | GET | `/elabel/dynamic/items/{id}/view-pdf` | `Elabel\Dynamic\ArchiveItemController@viewPdf` | Auth | Viewer Berkas Scan PDF Arsip Dinamis |
 | **eLABEL** | GET/POST | `/elabel/dynamic/loans` | `Elabel\Dynamic\ArchiveLoanController` | Auth | Layanan Peminjaman & Scan Arsip Dinamis |
 | **System** | GET | `/users` | `Admin\UserController@index` | Superadmin, Admin | Manajemen Pengguna & Kredensial Akun |
-| **System** | GET | `/activities` | `Admin\ActivityController@index` | Superadmin, Admin | Audit Trail Terpadu Tiga Modul |
+| **System** | GET | `/activities` | `Admin\ActivityController@index` | Superadmin | Audit Trail Terpadu 3 Sumber (`ActivityLogService`, pagination DB, filter 6 tab) |
+| **System** | GET | `/activities/{source}/{id}` | `Admin\ActivityController@show` | Superadmin | Detail Log Tersanitasi (`private, no-store`, allowlist sumber & ID positif) |
+| **System** | DELETE | `/activities/clear` | `Admin\ActivityController@clear` | Superadmin (Nonaktif) | Ditolak HTTP `403` selama Tahap 1A (proteksi penghapusan lintas modul) |
 | **System** | POST | `/settings/backups/sync-db` | `Admin\BackupController@syncDb` | Auth | Trigger background sinkronisasi DB Staging |
 | **System** | GET | `/settings/backups/sync-db-status` | `Admin\BackupController@syncDbStatus` | Auth | Polling status sinkronisasi DB Staging |
 | **System** | POST | `/settings/backups/restore-sql` | `Admin\BackupController@restoreSql` | Auth | Unggah & restore dump database SQL |

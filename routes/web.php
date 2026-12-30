@@ -112,6 +112,7 @@ Route::resource('users', UserController::class)->except(['create', 'edit', 'show
 
 // Manajemen Aktivitas (Audit Log)
 Route::get('activities', [ActivityController::class, 'index'])->name('activities.index');
+Route::get('activities/{source}/{id}', [ActivityController::class, 'show'])->name('activities.show');
 Route::delete('activities/clear', [ActivityController::class, 'clear'])->name('activities.clear');
 // Modul Kendaraan Pinjam Pakai (eRANDIS)
 Route::get('vehicles/pinjam-pakai/import/template', [\App\Http\Controllers\KendaraanPinjamPakaiController::class, 'downloadImportTemplate'])->name('vehicles.pinjam-pakai.import.template');
