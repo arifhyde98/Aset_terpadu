@@ -2,12 +2,17 @@
 
 namespace App\Observers;
 
-use App\Models\Activity;
+use App\DataTransferObjects\ActivityRecordData;
 use App\Models\Bangunan;
+use App\Services\ActivityRecordingService;
 use Illuminate\Support\Facades\Cache;
 
 class BangunanObserver
 {
+    public function __construct(
+        private readonly ActivityRecordingService $recorder
+    ) {}
+
     /**
      * Handle the Bangunan "created" event.
      */
@@ -15,14 +20,18 @@ class BangunanObserver
     {
         $this->invalidateCache($bangunan);
 
-        Activity::log(
+        $this->recorder->record(new ActivityRecordData(
+            moduleKey: 'bangunan',
+            actionKey: 'create',
             description: "Menambahkan data bangunan baru: {$bangunan->nama_bangunan} ({$bangunan->kode_bangunan})",
             type: 'create',
-            moduleId: 4,
-            moduleKey: 'bangunan',
+            subjectType: 'bangunan',
+            subjectId: (int) $bangunan->id,
             oldData: null,
-            newData: $bangunan->toArray()
-        );
+            newData: $bangunan->toArray(),
+            opdId: $bangunan->opd_id ? (int) $bangunan->opd_id : null,
+            skipWhenBatchSuppressed: true,
+        ));
     }
 
     /**
@@ -41,14 +50,18 @@ class BangunanObserver
                 $old[$key] = $bangunan->getOriginal($key);
             }
 
-            Activity::log(
+            $this->recorder->record(new ActivityRecordData(
+                moduleKey: 'bangunan',
+                actionKey: 'update',
                 description: "Memperbarui data bangunan: {$bangunan->nama_bangunan} ({$bangunan->kode_bangunan})",
                 type: 'update',
-                moduleId: 4,
-                moduleKey: 'bangunan',
+                subjectType: 'bangunan',
+                subjectId: (int) $bangunan->id,
                 oldData: $old,
-                newData: $changes
-            );
+                newData: $changes,
+                opdId: $bangunan->opd_id ? (int) $bangunan->opd_id : null,
+                skipWhenBatchSuppressed: true,
+            ));
         }
     }
 
@@ -59,14 +72,18 @@ class BangunanObserver
     {
         $this->invalidateCache($bangunan);
 
-        Activity::log(
+        $this->recorder->record(new ActivityRecordData(
+            moduleKey: 'bangunan',
+            actionKey: 'delete',
             description: "Menghapus data bangunan: {$bangunan->nama_bangunan} ({$bangunan->kode_bangunan})",
             type: 'delete',
-            moduleId: 4,
-            moduleKey: 'bangunan',
+            subjectType: 'bangunan',
+            subjectId: (int) $bangunan->id,
             oldData: $bangunan->toArray(),
-            newData: null
-        );
+            newData: null,
+            opdId: $bangunan->opd_id ? (int) $bangunan->opd_id : null,
+            skipWhenBatchSuppressed: true,
+        ));
     }
 
     /**

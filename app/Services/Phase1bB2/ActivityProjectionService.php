@@ -35,7 +35,8 @@ class ActivityProjectionService
         object $record,
         ?array $actorSnapshot = null,
         ?string $correlationId = null,
-        ?string $sanitizerVersion = null
+        ?string $sanitizerVersion = null,
+        ?string $eventUuid = null
     ): ActivityEventProjection {
         if (!in_array($sourceTable, ActivityLogService::ALLOWED_SOURCES, true)) {
             throw new InvalidArgumentException("Sumber aktivitas tidak diizinkan: {$sourceTable}");
@@ -103,7 +104,7 @@ class ActivityProjectionService
         $identity = $this->resolveInitialIdentity($sourceTable, $record, $actorSnapshot, $now);
 
         return ActivityEventProjection::query()->create([
-            'event_uuid' => (string) Str::uuid(),
+            'event_uuid' => ($eventUuid !== null && trim($eventUuid) !== '') ? trim($eventUuid) : (string) Str::uuid(),
             'correlation_id' => ($correlationId !== null && $correlationId !== '') ? $correlationId : null,
             'source_table' => $sourceTable,
             'source_id' => $sourceId,

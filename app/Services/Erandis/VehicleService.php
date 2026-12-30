@@ -709,19 +709,22 @@ class VehicleService
                 $source->delete();
             }
 
-            // 7. Catat Log Aktivitas
-            \App\Models\Activity::log(
-                "Menggabungkan " . count($deletedOpdNames) . " OPD ke dalam instansi \"{$target->nama}\"",
-                'warning',
-                \App\Models\Activity::MODULE_ERANDIS,
-                'erandis',
-                [
-                    'Target OPD' => $target->nama,
-                    'OPD Sumber Dilebur' => implode(', ', $deletedOpdNames),
-                    'Kendaraan Real Dipindahkan' => $movedVehiclesReal,
-                    'Kendaraan e-BMD Dipindahkan' => $movedVehiclesEbmd,
-                    'Sub-OPD Dipindahkan' => $movedSubOpds,
-                ]
+            // 7. Catat Log Aktivitas (terstandar B3 dengan correlation_id)
+            app(\App\Services\ActivityRecordingService::class)->recordBatch(
+                moduleKey: 'erandis',
+                actionKey: 'merge',
+                description: 'Menggabungkan ' . count($deletedOpdNames) . " OPD ke dalam instansi \"{$target->nama}\"",
+                summaryPayload: [
+                    'target_opd_id' => $targetOpdId,
+                    'target_opd' => $target->nama,
+                    'merged_opds' => $deletedOpdNames,
+                    'moved_vehicles_real' => $movedVehiclesReal,
+                    'moved_vehicles_ebmd' => $movedVehiclesEbmd,
+                    'moved_sub_opds' => $movedSubOpds,
+                ],
+                type: 'warning',
+                subjectType: 'opd',
+                isMandatoryAudit: true,
             );
 
             // 8. Invalidate seluruh cache statistik

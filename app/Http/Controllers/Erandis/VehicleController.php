@@ -300,10 +300,21 @@ class VehicleController extends Controller implements HasMiddleware
     public function sanitizeIdentifiers(Request $request): RedirectResponse
     {
         $targetTable = $request->input('target_table', 'real');
-        $count = $this->vehicleService->sanitizeIdentifiers($targetTable);
-
         $label = $targetTable === 'ebmd' ? 'e-BMD' : 'Data Real';
-        \App\Models\Activity::log("Melakukan pembersihan massal karakter khusus nomor mesin dan nomor rangka kendaraan {$label} [Jumlah data: {$count}]", 'info');
+
+        $count = app(\App\Support\ActivityBatchContext::class)->suppress(function (string $correlationId) use ($targetTable, $label): int {
+            $affected = $this->vehicleService->sanitizeIdentifiers($targetTable);
+            app(\App\Services\ActivityRecordingService::class)->recordBatch(
+                moduleKey: 'erandis',
+                actionKey: 'bulk_update',
+                description: "Melakukan pembersihan massal karakter khusus nomor mesin dan nomor rangka kendaraan {$label} [Jumlah data: {$affected}]",
+                summaryPayload: ['target_table' => $targetTable, 'affected_count' => $affected],
+                type: 'info',
+                correlationId: $correlationId,
+                subjectType: 'vehicle',
+            );
+            return $affected;
+        });
 
         return redirect()->route('vehicles.index', ['tab' => $targetTable])
             ->with('success', "Pembersihan karakter {$label} berhasil. {$count} data kendaraan telah diperbarui.");
@@ -318,10 +329,21 @@ class VehicleController extends Controller implements HasMiddleware
     public function sanitizeSwappedIdentifiers(Request $request): RedirectResponse
     {
         $targetTable = $request->input('target_table', 'real');
-        $count = $this->vehicleService->fixSwappedIdentifiers($targetTable);
-
         $label = $targetTable === 'ebmd' ? 'e-BMD' : 'Data Real';
-        \App\Models\Activity::log("Melakukan perbaikan massal posisi Nomor Mesin dan Nomor Rangka yang tertukar pada {$label} [Jumlah data: {$count}]", 'info');
+
+        $count = app(\App\Support\ActivityBatchContext::class)->suppress(function (string $correlationId) use ($targetTable, $label): int {
+            $affected = $this->vehicleService->fixSwappedIdentifiers($targetTable);
+            app(\App\Services\ActivityRecordingService::class)->recordBatch(
+                moduleKey: 'erandis',
+                actionKey: 'bulk_update',
+                description: "Melakukan perbaikan massal posisi Nomor Mesin dan Nomor Rangka yang tertukar pada {$label} [Jumlah data: {$affected}]",
+                summaryPayload: ['target_table' => $targetTable, 'affected_count' => $affected],
+                type: 'info',
+                correlationId: $correlationId,
+                subjectType: 'vehicle',
+            );
+            return $affected;
+        });
 
         return redirect()->route('vehicles.index', ['tab' => $targetTable])
             ->with('success', "Perbaikan posisi {$label} berhasil. {$count} data kendaraan telah ditukar posisinya (Nomor Mesin & Rangka).");

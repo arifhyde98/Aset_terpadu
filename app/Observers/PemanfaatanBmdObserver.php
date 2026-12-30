@@ -2,25 +2,35 @@
 
 namespace App\Observers;
 
-use App\Models\Activity;
+use App\DataTransferObjects\ActivityRecordData;
 use App\Models\Pemanfaatan\PemanfaatanBmd;
+use App\Services\ActivityRecordingService;
 use App\Services\Pemanfaatan\PemanfaatanService;
 
 /**
- * Observer untuk pencatatan Audit Trail & invalidasi cache terarah Modul Pemanfaatan BMD.
+ * Observer untuk pencatatan Audit Trail terstandar & invalidasi cache terarah Modul Pemanfaatan BMD.
  */
 class PemanfaatanBmdObserver
 {
+    public function __construct(
+        private readonly ActivityRecordingService $recorder
+    ) {}
+
     public function created(PemanfaatanBmd $pemanfaatan): void
     {
-        Activity::log(
-            "Menambahkan data Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
-            'create',
-            Activity::MODULE_SIPAT,
-            'pemanfaatan',
-            null,
-            $pemanfaatan->toArray()
-        );
+        $this->recorder->record(new ActivityRecordData(
+            moduleKey: 'pemanfaatan',
+            actionKey: 'create',
+            description: "Menambahkan data Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
+            type: 'create',
+            subjectType: 'pemanfaatan_bmd',
+            subjectId: (int) $pemanfaatan->id,
+            oldData: null,
+            newData: $pemanfaatan->toArray(),
+            opdId: $pemanfaatan->opd_id ? (int) $pemanfaatan->opd_id : null,
+            subOpdId: $pemanfaatan->sub_opd_id ? (int) $pemanfaatan->sub_opd_id : null,
+            skipWhenBatchSuppressed: true,
+        ));
 
         app(PemanfaatanService::class)->invalidateDashboardCache($pemanfaatan->opd_id, $pemanfaatan->sub_opd_id);
     }
@@ -36,28 +46,38 @@ class PemanfaatanBmdObserver
 
         $oldData = array_intersect_key($pemanfaatan->getOriginal(), $changes);
 
-        Activity::log(
-            "Memperbarui Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
-            'update',
-            Activity::MODULE_SIPAT,
-            'pemanfaatan',
-            $oldData,
-            $changes
-        );
+        $this->recorder->record(new ActivityRecordData(
+            moduleKey: 'pemanfaatan',
+            actionKey: 'update',
+            description: "Memperbarui Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
+            type: 'update',
+            subjectType: 'pemanfaatan_bmd',
+            subjectId: (int) $pemanfaatan->id,
+            oldData: $oldData,
+            newData: $changes,
+            opdId: $pemanfaatan->opd_id ? (int) $pemanfaatan->opd_id : null,
+            subOpdId: $pemanfaatan->sub_opd_id ? (int) $pemanfaatan->sub_opd_id : null,
+            skipWhenBatchSuppressed: true,
+        ));
 
         app(PemanfaatanService::class)->invalidateDashboardCache($pemanfaatan->opd_id, $pemanfaatan->sub_opd_id);
     }
 
     public function deleted(PemanfaatanBmd $pemanfaatan): void
     {
-        Activity::log(
-            "Menghapus Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
-            'delete',
-            Activity::MODULE_SIPAT,
-            'pemanfaatan',
-            $pemanfaatan->toArray(),
-            null
-        );
+        $this->recorder->record(new ActivityRecordData(
+            moduleKey: 'pemanfaatan',
+            actionKey: 'delete',
+            description: "Menghapus Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
+            type: 'delete',
+            subjectType: 'pemanfaatan_bmd',
+            subjectId: (int) $pemanfaatan->id,
+            oldData: $pemanfaatan->toArray(),
+            newData: null,
+            opdId: $pemanfaatan->opd_id ? (int) $pemanfaatan->opd_id : null,
+            subOpdId: $pemanfaatan->sub_opd_id ? (int) $pemanfaatan->sub_opd_id : null,
+            skipWhenBatchSuppressed: true,
+        ));
 
         app(PemanfaatanService::class)->invalidateDashboardCache($pemanfaatan->opd_id, $pemanfaatan->sub_opd_id);
     }

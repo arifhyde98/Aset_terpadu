@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BackupController extends Controller implements HasMiddleware
@@ -141,7 +142,14 @@ class BackupController extends Controller implements HasMiddleware
         $disk = Storage::disk('backups');
 
         if ($disk->exists($fileName)) {
-            \App\Models\Activity::log("Mengunduh berkas backup: {$fileName}", 'info');
+            app(\App\Services\ActivityRecordingService::class)->record(new \App\DataTransferObjects\ActivityRecordData(
+                moduleKey: 'system',
+                actionKey: 'download',
+                description: "Mengunduh berkas backup: {$fileName}",
+                type: 'info',
+                subjectType: 'backup',
+                newData: ['file_name' => $fileName],
+            ));
             return $disk->download($fileName);
         }
 
@@ -161,8 +169,74 @@ class BackupController extends Controller implements HasMiddleware
         $disk = Storage::disk('backups');
 
         if ($disk->exists($fileName)) {
-            $disk->delete($fileName);
-            \App\Models\Activity::log("Menghapus berkas backup dari server: {$fileName}", 'warning');
+            $correlationId = (string) \Illuminate\Support\Str::uuid();
+            $recorder = app(\App\Services\ActivityRecordingService::class);
+
+            // Langkah 1: Catat niat penghapusan wajib dalam transaksi SEBELUM aksi eksternal disk.
+            // Jika jurnal gagal, pengecualian membatalkan operasi & berkas cadangan tetap utuh.
+            DB::transaction(function () use ($recorder, $fileName, $correlationId): void {
+                $recorder->record(new \App\DataTransferObjects\ActivityRecordData(
+                    moduleKey: 'system',
+                    actionKey: 'delete',
+                    description: "Menghapus berkas backup dari server: {$fileName}",
+                    type: 'warning',
+                    subjectType: 'backup',
+                    oldData: ['file_name' => $fileName],
+                    correlationId: $correlationId,
+                    isMandatoryAudit: true,
+                    journalEventType: 'backup.delete_requested',
+                ));
+            });
+
+            // Langkah 2: Eksekusi penghapusan berkas eksternal dan verifikasi hasil aktual.
+            try {
+                $deleted = $disk->delete($fileName);
+            } catch (\Throwable $e) {
+                $recorder->record(new \App\DataTransferObjects\ActivityRecordData(
+                    moduleKey: 'system',
+                    actionKey: 'delete',
+                    description: "Gagal menghapus berkas backup: {$fileName}",
+                    type: 'danger',
+                    subjectType: 'backup',
+                    oldData: ['file_name' => $fileName, 'error' => $e->getMessage()],
+                    correlationId: $correlationId,
+                    isMandatoryAudit: true,
+                    journalEventType: 'backup.delete_failed',
+                ));
+
+                return redirect()->route('settings.backups.index')
+                    ->with('error', 'Gagal menghapus berkas backup: ' . $e->getMessage());
+            }
+
+            if ($deleted === false) {
+                $recorder->record(new \App\DataTransferObjects\ActivityRecordData(
+                    moduleKey: 'system',
+                    actionKey: 'delete',
+                    description: "Penghapusan berkas backup ditolak storage: {$fileName}",
+                    type: 'danger',
+                    subjectType: 'backup',
+                    oldData: ['file_name' => $fileName],
+                    correlationId: $correlationId,
+                    isMandatoryAudit: true,
+                    journalEventType: 'backup.delete_failed',
+                ));
+
+                return redirect()->route('settings.backups.index')
+                    ->with('error', 'Berkas backup gagal dihapus dari storage; periksa izin berkas.');
+            }
+
+            $recorder->record(new \App\DataTransferObjects\ActivityRecordData(
+                moduleKey: 'system',
+                actionKey: 'delete',
+                description: "Penghapusan berkas backup selesai: {$fileName}",
+                type: 'info',
+                subjectType: 'backup',
+                oldData: ['file_name' => $fileName],
+                correlationId: $correlationId,
+                isMandatoryAudit: true,
+                journalEventType: 'backup.deleted',
+            ));
+
             return redirect()->route('settings.backups.index')
                 ->with('success', 'Berkas backup berhasil dihapus.');
         }
@@ -205,10 +279,30 @@ class BackupController extends Controller implements HasMiddleware
                 flush();
             };
 
+            $correlationId = (string) \Illuminate\Support\Str::uuid();
+            $recorder = app(\App\Services\ActivityRecordingService::class);
+            $actorSnapshot = $recorder->resolveActorSnapshot();
+
             try {
                 $srcDb = config('database.connections.mysql.database', 'db_sipat_terpadu');
                 $srcUser = config('database.connections.mysql.username', 'bpkad.aset');
                 $srcPass = config('database.connections.mysql.password', 'admin123');
+
+                // Catat permintaan wajib audit SEBELUM efek eksternal sinkronisasi.
+                DB::transaction(function () use ($recorder, $srcDb, $correlationId, $actorSnapshot): void {
+                    $recorder->record(new \App\DataTransferObjects\ActivityRecordData(
+                        moduleKey: 'system',
+                        actionKey: 'sync',
+                        description: "Memulai sinkronisasi stream dari {$srcDb} ke db_sipat_staging",
+                        type: 'info',
+                        subjectType: 'database',
+                        newData: ['source_db' => $srcDb, 'target_db' => 'db_sipat_staging', 'status' => 'requested'],
+                        actorSnapshot: $actorSnapshot,
+                        correlationId: $correlationId,
+                        isMandatoryAudit: true,
+                        journalEventType: 'database.sync_requested',
+                    ));
+                });
 
                 $sendEvent([
                     'status' => 'running',
@@ -269,9 +363,15 @@ class BackupController extends Controller implements HasMiddleware
                     }
                 }
 
-                if (class_exists('\App\Models\Activity')) {
-                    \App\Models\Activity::log("Menyinkronkan data penuh (100% replace) dari {$srcDb} ke db_sipat_staging via SSE Stream", 'info');
-                }
+                $this->recordBackupOutcomeSafe(
+                    actionKey: 'sync',
+                    description: "Menyinkronkan data penuh (100% replace) dari {$srcDb} ke db_sipat_staging via SSE Stream",
+                    type: 'info',
+                    journalEventType: 'database.sync_completed',
+                    correlationId: $correlationId,
+                    actorSnapshot: $actorSnapshot,
+                    payload: ['source_db' => $srcDb, 'target_db' => 'db_sipat_staging', 'status' => 'completed'],
+                );
 
                 $sendEvent([
                     'status' => 'success',
@@ -280,8 +380,17 @@ class BackupController extends Controller implements HasMiddleware
                     'log' => "\n[SUKSES] Semua {$total} tabel berhasil disalin dan diperbarui.\n[INFO] Database staging kini 100% identik dengan SIPAT Terpadu.\n"
                 ]);
 
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 Log::error('SSE Sync DB Exception: ' . $e->getMessage());
+                $this->recordBackupOutcomeSafe(
+                    actionKey: 'sync',
+                    description: 'Sinkronisasi SSE stream gagal atau terhenti',
+                    type: 'danger',
+                    journalEventType: 'database.sync_failed',
+                    correlationId: $correlationId,
+                    actorSnapshot: $actorSnapshot,
+                    payload: ['status' => 'failed', 'error' => $e->getMessage()],
+                );
                 $sendEvent([
                     'status' => 'failed',
                     'percentage' => 100,
@@ -316,9 +425,30 @@ class BackupController extends Controller implements HasMiddleware
                     ->with('error', 'Proses sinkronisasi database saat ini sedang berjalan di background.');
             }
 
-            // Jalankan Artisan command di background
-            $command = 'php ' . base_path('artisan') . ' app:sync-db-bg > /dev/null 2>&1 &';
-            exec($command);
+            $correlationId = (string) \Illuminate\Support\Str::uuid();
+            $recorder = app(\App\Services\ActivityRecordingService::class);
+            $actorSnapshot = $recorder->resolveActorSnapshot();
+            $srcDb = config('database.connections.mysql.database', 'db_sipat_terpadu');
+
+            DB::transaction(function () use ($recorder, $srcDb, $correlationId, $actorSnapshot): void {
+                $recorder->record(new \App\DataTransferObjects\ActivityRecordData(
+                    moduleKey: 'system',
+                    actionKey: 'sync',
+                    description: "Mengajukan sinkronisasi background dari {$srcDb} ke db_sipat_staging",
+                    type: 'info',
+                    subjectType: 'database',
+                    newData: ['source_db' => $srcDb, 'target_db' => 'db_sipat_staging', 'status' => 'requested'],
+                    actorSnapshot: $actorSnapshot,
+                    correlationId: $correlationId,
+                    isMandatoryAudit: true,
+                    journalEventType: 'database.sync_requested',
+                ));
+            });
+
+            // Jalankan Artisan command di background dengan correlation_id & actor_id
+            $actorArg = $actorSnapshot['actor_id'] !== null ? ' --actor-id=' . (int) $actorSnapshot['actor_id'] : '';
+            $command = 'php ' . escapeshellarg(base_path('artisan')) . ' app:sync-db-bg --correlation-id=' . escapeshellarg($correlationId) . $actorArg . ' > /dev/null 2>&1 &';
+            $this->dispatchBackgroundSyncCommand($command);
 
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json(['status' => 'success', 'message' => 'Proses sinkronisasi database berhasil dimulai di background.']);
@@ -403,7 +533,29 @@ class BackupController extends Controller implements HasMiddleware
                 $cmd = "mysql -h " . escapeshellarg($dbHost) . " -P " . escapeshellarg($dbPort) . " -u " . escapeshellarg($dbUser) . " {$passFlag} " . escapeshellarg($dbName) . " < " . escapeshellarg($sqlPath) . " 2>&1";
             }
 
-            exec($cmd, $output, $returnCode);
+            $correlationId = (string) \Illuminate\Support\Str::uuid();
+            $recorder = app(\App\Services\ActivityRecordingService::class);
+            $actorSnapshot = $recorder->resolveActorSnapshot();
+
+            // Catat permintaan wajib audit SEBELUM eksekusi restore eksternal.
+            DB::transaction(function () use ($recorder, $origName, $correlationId, $actorSnapshot): void {
+                $recorder->record(new \App\DataTransferObjects\ActivityRecordData(
+                    moduleKey: 'system',
+                    actionKey: 'restore',
+                    description: "Memulai restore database dari berkas unggahan '{$origName}'",
+                    type: 'warning',
+                    subjectType: 'database',
+                    newData: ['file_name' => $origName, 'status' => 'requested'],
+                    actorSnapshot: $actorSnapshot,
+                    correlationId: $correlationId,
+                    isMandatoryAudit: true,
+                    journalEventType: 'database.restore_requested',
+                ));
+            });
+
+            $output = [];
+            $returnCode = 1;
+            $this->executeRestoreCommand($cmd, $output, $returnCode);
 
             // Bersihkan file sementara setelah dieksekusi
             @unlink($fullPath);
@@ -418,6 +570,15 @@ class BackupController extends Controller implements HasMiddleware
             if ($returnCode !== 0) {
                 $errorMsg = !empty($output) ? implode(' ', $output) : 'Kode status: ' . $returnCode;
                 Log::error('Gagal restore database MySQL: ' . $errorMsg);
+                $this->recordBackupOutcomeSafe(
+                    actionKey: 'restore',
+                    description: "Gagal restore database dari berkas '{$origName}'",
+                    type: 'danger',
+                    journalEventType: 'database.restore_failed',
+                    correlationId: $correlationId,
+                    actorSnapshot: $actorSnapshot,
+                    payload: ['file_name' => $origName, 'status' => 'failed', 'error' => $errorMsg],
+                );
                 return redirect()->route('settings.backups.index')
                     ->with('error', 'Gagal memulihkan database ke MySQL: ' . $errorMsg);
             }
@@ -427,16 +588,80 @@ class BackupController extends Controller implements HasMiddleware
                 app(\App\Services\Sipat\SipatService::class)->invalidateDashboardCache();
             }
 
-            if (class_exists('\App\Models\Activity')) {
-                \App\Models\Activity::log("Memulihkan / merestore database secara menyeluruh dari berkas unggahan '{$origName}'", 'warning');
-            }
+            $outcomeRecorded = $this->recordBackupOutcomeSafe(
+                actionKey: 'restore',
+                description: "Memulihkan / merestore database secara menyeluruh dari berkas unggahan '{$origName}'",
+                type: 'warning',
+                journalEventType: 'database.restore_completed',
+                correlationId: $correlationId,
+                actorSnapshot: $actorSnapshot,
+                payload: ['file_name' => $origName, 'status' => 'completed'],
+            );
+
+            $flashMsg = $outcomeRecorded
+                ? "Berhasil merestore dan memperbarui database secara menyeluruh dari berkas: {$origName}!"
+                : "Restore dari {$origName} selesai, tetapi pencatatan hasil akhir belum terverifikasi (lihat log audit_fallback).";
 
             return redirect()->route('settings.backups.index')
-                ->with('success', "Berhasil merestore dan memperbarui database secara menyeluruh dari berkas: {$origName}!");
+                ->with($outcomeRecorded ? 'success' : 'warning', $flashMsg);
         } catch (\Exception $e) {
             Log::error('Gagal restore database: ' . $e->getMessage());
             return redirect()->route('settings.backups.index')
                 ->with('error', 'Gagal memulihkan database: ' . $e->getMessage());
+        }
+    }
+
+    protected function dispatchBackgroundSyncCommand(string $command): void
+    {
+        exec($command);
+    }
+
+    /**
+     * @param  array<int, string>  $output
+     */
+    protected function executeRestoreCommand(string $command, array &$output, int &$returnCode): void
+    {
+        exec($command, $output, $returnCode);
+    }
+
+    /**
+     * @param  array<string, mixed>  $actorSnapshot
+     * @param  array<string, mixed>  $payload
+     */
+    private function recordBackupOutcomeSafe(
+        string $actionKey,
+        string $description,
+        string $type,
+        string $journalEventType,
+        string $correlationId,
+        array $actorSnapshot,
+        array $payload
+    ): bool {
+        try {
+            app(\App\Services\ActivityRecordingService::class)->record(new \App\DataTransferObjects\ActivityRecordData(
+                moduleKey: 'system',
+                actionKey: $actionKey,
+                description: $description,
+                type: $type,
+                subjectType: 'database',
+                newData: $payload,
+                actorSnapshot: $actorSnapshot,
+                correlationId: $correlationId,
+                isMandatoryAudit: true,
+                journalEventType: $journalEventType,
+            ));
+
+            return true;
+        } catch (\Throwable $e) {
+            app(\App\Services\Phase1bB2\AuditFallbackLogger::class)->recordFailure($journalEventType, [
+                'correlation_id' => $correlationId,
+                'actor_id' => $actorSnapshot['actor_id'] ?? null,
+                'actor_type' => $actorSnapshot['actor_type'] ?? 'system',
+                'error_code' => 'BACKUP_OUTCOME_AUDIT_FAILED',
+                'summary' => $e->getMessage(),
+            ]);
+
+            return false;
         }
     }
 

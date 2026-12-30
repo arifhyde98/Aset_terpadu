@@ -1,0 +1,30 @@
+--- a/tests/Feature/Phase1bB3/AuthAndBulkReconciliationRecordingTest.php
++++ b/tests/Feature/Phase1bB3/AuthAndBulkReconciliationRecordingTest.php
+@@ -257,4 +257,27 @@
+         $this->assertSame('erandis', $controller->mapCategory('ebmd_vehicle'));
+         $this->assertSame('other', $controller->mapCategory('unknown'));
+     }
++
++    public function test_director_r1_failed_login_does_not_identify_target_as_actor(): void
++    {
++        config()->set('activity_b2.enabled', false);
++        Event::dispatch(new Failed('web', $this->user, ['email' => $this->user->email]));
++        $row = DB::table('activities')->sole();
++        $this->assertNull($row->user_id, 'Akun yang dituju belum membuktikan identitas pelaku.');
++    }
++
++    public function test_director_r1_repeated_delivery_of_one_reconciliation_summary(): void
++    {
++        config()->set('activity_b2.enabled', false);
++        $recorder = app(ActivityRecordingService::class);
++        $operation = 'RC-20261230-TEST01';
++        for ($i = 0; $i < 2; $i++) {
++            $recorder->recordBatch(
++                moduleKey: 'sipat', actionKey: 'reconcile', description: 'Rekonsiliasi tanah uji',
++                summaryPayload: ['category' => 'tanah', 'updated_count' => 3, 'correlation_id' => $operation],
++                correlationId: $operation, subjectType: 'tanah',
++            );
++        }
++        $this->assertSame(1, DB::table('activities')->count());
++    }
+ }

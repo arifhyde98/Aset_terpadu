@@ -122,7 +122,9 @@ class UserController extends Controller implements HasMiddleware
             $validated['sub_opd_id'] = null;
         }
 
-        $user->update($validated);
+        \Illuminate\Support\Facades\DB::transaction(static function () use ($user, $validated): void {
+            $user->update($validated);
+        });
 
         return redirect()->route('users.index')->with('success', 'Data pengguna berhasil diperbarui.');
     }

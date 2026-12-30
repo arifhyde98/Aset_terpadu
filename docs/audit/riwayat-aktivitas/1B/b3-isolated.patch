@@ -1,0 +1,2748 @@
+diff --git a/app/DataTransferObjects/ActivityRecordData.php b/app/DataTransferObjects/ActivityRecordData.php
+new file mode 100644
+index 0000000..4f7b27f
+--- /dev/null
++++ b/app/DataTransferObjects/ActivityRecordData.php
+@@ -0,0 +1,78 @@
++<?php
++
++namespace App\DataTransferObjects;
++
++use InvalidArgumentException;
++
++/**
++ * DTO terstandar untuk seluruh penulisan aktivitas melalui ActivityRecordingService (B3).
++ *
++ * Mewajibkan module_key eksplisit (menghapus default berbahaya 'erandis').
++ */
++final class ActivityRecordData
++{
++    /** @var array<int, string> */
++    public const ALLOWED_MODULES = [
++        'erandis',
++        'sipat',
++        'elabel',
++        'pemanfaatan',
++        'bangunan',
++        'system',
++        'other',
++    ];
++
++    /** @var array<int, string> */
++    public const ALLOWED_SOURCES = [
++        'activities',
++        'elabel_activity_logs',
++    ];
++
++    /**
++     * @param  array<string, mixed>|null  $oldData
++     * @param  array<string, mixed>|null  $newData
++     * @param  array<string, mixed>|null  $actorSnapshot
++     * @param  array<string, mixed>|null  $journalMetadata
++     */
++    public function __construct(
++        public readonly string $moduleKey,
++        public readonly string $actionKey,
++        public readonly string $description,
++        public readonly string $type = 'info',
++        public readonly ?string $subjectType = null,
++        public readonly int|string|null $subjectId = null,
++        public readonly ?array $oldData = null,
++        public readonly ?array $newData = null,
++        public readonly ?array $actorSnapshot = null,
++        public readonly ?string $correlationId = null,
++        public readonly string $sourceTable = 'activities',
++        public readonly ?string $elabelModule = null,
++        public readonly ?string $referenceType = null,
++        public readonly ?int $referenceId = null,
++        public readonly bool $isMandatoryAudit = false,
++        public readonly ?string $journalEventType = null,
++        public readonly ?array $journalMetadata = null,
++        public readonly ?int $opdId = null,
++        public readonly ?int $subOpdId = null,
++        public readonly bool $skipWhenBatchSuppressed = false,
++        public readonly ?string $ipAddress = null,
++        public readonly ?string $userAgent = null,
++    ) {
++        $normalizedModule = strtolower(trim($this->moduleKey));
++        if (!in_array($normalizedModule, self::ALLOWED_MODULES, true)) {
++            throw new InvalidArgumentException("module_key tidak valid atau belum eksplisit: '{$this->moduleKey}'.");
++        }
++
++        if (trim($this->actionKey) === '') {
++            throw new InvalidArgumentException('action_key wajib diisi secara eksplisit.');
++        }
++
++        if (trim($this->description) === '') {
++            throw new InvalidArgumentException('description aktivitas tidak boleh kosong.');
++        }
++
++        if (!in_array($this->sourceTable, self::ALLOWED_SOURCES, true)) {
++            throw new InvalidArgumentException("source_table penulisan tidak valid: '{$this->sourceTable}'.");
++        }
++    }
++}
+diff --git a/app/Http/Controllers/Admin/BackupController.php b/app/Http/Controllers/Admin/BackupController.php
+index faf9c7f..28bc6e5 100644
+--- a/app/Http/Controllers/Admin/BackupController.php
++++ b/app/Http/Controllers/Admin/BackupController.php
+@@ -11,6 +11,7 @@
+ use Illuminate\Routing\Controllers\HasMiddleware;
+ use Illuminate\Routing\Controllers\Middleware;
+ use Illuminate\Support\Facades\Cache;
++use Illuminate\Support\Facades\DB;
+ use Symfony\Component\HttpFoundation\StreamedResponse;
+ 
+ class BackupController extends Controller implements HasMiddleware
+@@ -141,7 +142,14 @@ public function download($fileName)
+         $disk = Storage::disk('backups');
+ 
+         if ($disk->exists($fileName)) {
+-            \App\Models\Activity::log("Mengunduh berkas backup: {$fileName}", 'info');
++            app(\App\Services\ActivityRecordingService::class)->record(new \App\DataTransferObjects\ActivityRecordData(
++                moduleKey: 'system',
++                actionKey: 'download',
++                description: "Mengunduh berkas backup: {$fileName}",
++                type: 'info',
++                subjectType: 'backup',
++                newData: ['file_name' => $fileName],
++            ));
+             return $disk->download($fileName);
+         }
+ 
+@@ -161,8 +169,19 @@ public function destroy($fileName): RedirectResponse
+         $disk = Storage::disk('backups');
+ 
+         if ($disk->exists($fileName)) {
+-            $disk->delete($fileName);
+-            \App\Models\Activity::log("Menghapus berkas backup dari server: {$fileName}", 'warning');
++            DB::transaction(function () use ($disk, $fileName): void {
++                $disk->delete($fileName);
++                app(\App\Services\ActivityRecordingService::class)->record(new \App\DataTransferObjects\ActivityRecordData(
++                    moduleKey: 'system',
++                    actionKey: 'delete',
++                    description: "Menghapus berkas backup dari server: {$fileName}",
++                    type: 'warning',
++                    subjectType: 'backup',
++                    oldData: ['file_name' => $fileName],
++                    isMandatoryAudit: true,
++                    journalEventType: 'backup.deleted',
++                ));
++            });
+             return redirect()->route('settings.backups.index')
+                 ->with('success', 'Berkas backup berhasil dihapus.');
+         }
+@@ -269,9 +288,16 @@ public function syncDbStream(Request $request): StreamedResponse
+                     }
+                 }
+ 
+-                if (class_exists('\App\Models\Activity')) {
+-                    \App\Models\Activity::log("Menyinkronkan data penuh (100% replace) dari {$srcDb} ke db_sipat_staging via SSE Stream", 'info');
+-                }
++                app(\App\Services\ActivityRecordingService::class)->record(new \App\DataTransferObjects\ActivityRecordData(
++                    moduleKey: 'system',
++                    actionKey: 'sync',
++                    description: "Menyinkronkan data penuh (100% replace) dari {$srcDb} ke db_sipat_staging via SSE Stream",
++                    type: 'info',
++                    subjectType: 'database',
++                    newData: ['source_db' => $srcDb, 'target_db' => 'db_sipat_staging'],
++                    isMandatoryAudit: true,
++                    journalEventType: 'database.staging_synced',
++                ));
+ 
+                 $sendEvent([
+                     'status' => 'success',
+@@ -427,9 +453,16 @@ public function restoreSql(Request $request): RedirectResponse
+                 app(\App\Services\Sipat\SipatService::class)->invalidateDashboardCache();
+             }
+ 
+-            if (class_exists('\App\Models\Activity')) {
+-                \App\Models\Activity::log("Memulihkan / merestore database secara menyeluruh dari berkas unggahan '{$origName}'", 'warning');
+-            }
++            app(\App\Services\ActivityRecordingService::class)->record(new \App\DataTransferObjects\ActivityRecordData(
++                moduleKey: 'system',
++                actionKey: 'restore',
++                description: "Memulihkan / merestore database secara menyeluruh dari berkas unggahan '{$origName}'",
++                type: 'warning',
++                subjectType: 'database',
++                newData: ['file_name' => $origName],
++                isMandatoryAudit: true,
++                journalEventType: 'database.restored',
++            ));
+ 
+             return redirect()->route('settings.backups.index')
+                 ->with('success', "Berhasil merestore dan memperbarui database secara menyeluruh dari berkas: {$origName}!");
+diff --git a/app/Http/Controllers/EbmdReconciliationController.php b/app/Http/Controllers/EbmdReconciliationController.php
+index 162b3e9..83e7905 100644
+--- a/app/Http/Controllers/EbmdReconciliationController.php
++++ b/app/Http/Controllers/EbmdReconciliationController.php
+@@ -731,7 +731,19 @@ public function adjustOpd(Request $request): JsonResponse
+                 $this->vehicleService->invalidateDashboardStats(invalidateAllOpd: true);
+             }
+ 
+-            Activity::log("Penyesuaian OPD Rekonsiliasi NIBAR [{$correlationId}] Kategori ({$category}). Total {$adjustedCount} aset dipindahkan ke {$targetOpdName}.", 'info');
++            app(\App\Services\ActivityRecordingService::class)->recordBatch(
++                moduleKey: 'erandis',
++                actionKey: 'reconcile',
++                description: "Penyesuaian OPD Rekonsiliasi NIBAR [{$correlationId}] Kategori ({$category}). Total {$adjustedCount} aset dipindahkan ke {$targetOpdName}.",
++                summaryPayload: [
++                    'category' => $category,
++                    'adjusted_count' => $adjustedCount,
++                    'target_opd' => $targetOpdName,
++                ],
++                type: 'info',
++                correlationId: $correlationId,
++                subjectType: $category,
++            );
+ 
+             return response()->json([
+                 'success'        => true,
+@@ -997,7 +1009,21 @@ public function execute(Request $request): JsonResponse
+             }
+ 
+             $columnListStr = implode(', ', $selectedColumns);
+-            Activity::log("Rekonsiliasi e-BMD NIBAR [{$correlationId}] Kategori ({$category}). Diperbarui: {$updatedCount}, Ditambahkan: {$insertedCount}, Dilewati: {$skippedCount}. Kolom: [{$columnListStr}]", 'success');
++            app(\App\Services\ActivityRecordingService::class)->recordBatch(
++                moduleKey: 'erandis',
++                actionKey: 'reconcile',
++                description: "Rekonsiliasi e-BMD NIBAR [{$correlationId}] Kategori ({$category}). Diperbarui: {$updatedCount}, Ditambahkan: {$insertedCount}, Dilewati: {$skippedCount}. Kolom: [{$columnListStr}]",
++                summaryPayload: [
++                    'category' => $category,
++                    'updated_count' => $updatedCount,
++                    'inserted_count' => $insertedCount,
++                    'skipped_count' => $skippedCount,
++                    'columns' => $selectedColumns,
++                ],
++                type: 'success',
++                correlationId: $correlationId,
++                subjectType: $category,
++            );
+ 
+             return response()->json([
+                 'success'        => true,
+diff --git a/app/Http/Controllers/Erandis/VehicleController.php b/app/Http/Controllers/Erandis/VehicleController.php
+index 911638c..9d0b490 100644
+--- a/app/Http/Controllers/Erandis/VehicleController.php
++++ b/app/Http/Controllers/Erandis/VehicleController.php
+@@ -300,10 +300,21 @@ public function truncate(Request $request): RedirectResponse
+     public function sanitizeIdentifiers(Request $request): RedirectResponse
+     {
+         $targetTable = $request->input('target_table', 'real');
+-        $count = $this->vehicleService->sanitizeIdentifiers($targetTable);
+-
+         $label = $targetTable === 'ebmd' ? 'e-BMD' : 'Data Real';
+-        \App\Models\Activity::log("Melakukan pembersihan massal karakter khusus nomor mesin dan nomor rangka kendaraan {$label} [Jumlah data: {$count}]", 'info');
++
++        $count = app(\App\Support\ActivityBatchContext::class)->suppress(function (string $correlationId) use ($targetTable, $label): int {
++            $affected = $this->vehicleService->sanitizeIdentifiers($targetTable);
++            app(\App\Services\ActivityRecordingService::class)->recordBatch(
++                moduleKey: 'erandis',
++                actionKey: 'bulk_update',
++                description: "Melakukan pembersihan massal karakter khusus nomor mesin dan nomor rangka kendaraan {$label} [Jumlah data: {$affected}]",
++                summaryPayload: ['target_table' => $targetTable, 'affected_count' => $affected],
++                type: 'info',
++                correlationId: $correlationId,
++                subjectType: 'vehicle',
++            );
++            return $affected;
++        });
+ 
+         return redirect()->route('vehicles.index', ['tab' => $targetTable])
+             ->with('success', "Pembersihan karakter {$label} berhasil. {$count} data kendaraan telah diperbarui.");
+@@ -318,10 +329,21 @@ public function sanitizeIdentifiers(Request $request): RedirectResponse
+     public function sanitizeSwappedIdentifiers(Request $request): RedirectResponse
+     {
+         $targetTable = $request->input('target_table', 'real');
+-        $count = $this->vehicleService->fixSwappedIdentifiers($targetTable);
+-
+         $label = $targetTable === 'ebmd' ? 'e-BMD' : 'Data Real';
+-        \App\Models\Activity::log("Melakukan perbaikan massal posisi Nomor Mesin dan Nomor Rangka yang tertukar pada {$label} [Jumlah data: {$count}]", 'info');
++
++        $count = app(\App\Support\ActivityBatchContext::class)->suppress(function (string $correlationId) use ($targetTable, $label): int {
++            $affected = $this->vehicleService->fixSwappedIdentifiers($targetTable);
++            app(\App\Services\ActivityRecordingService::class)->recordBatch(
++                moduleKey: 'erandis',
++                actionKey: 'bulk_update',
++                description: "Melakukan perbaikan massal posisi Nomor Mesin dan Nomor Rangka yang tertukar pada {$label} [Jumlah data: {$affected}]",
++                summaryPayload: ['target_table' => $targetTable, 'affected_count' => $affected],
++                type: 'info',
++                correlationId: $correlationId,
++                subjectType: 'vehicle',
++            );
++            return $affected;
++        });
+ 
+         return redirect()->route('vehicles.index', ['tab' => $targetTable])
+             ->with('success', "Perbaikan posisi {$label} berhasil. {$count} data kendaraan telah ditukar posisinya (Nomor Mesin & Rangka).");
+diff --git a/app/Listeners/AuthActivityListener.php b/app/Listeners/AuthActivityListener.php
+new file mode 100644
+index 0000000..082c628
+--- /dev/null
++++ b/app/Listeners/AuthActivityListener.php
+@@ -0,0 +1,144 @@
++<?php
++
++namespace App\Listeners;
++
++use App\DataTransferObjects\ActivityRecordData;
++use App\Models\User;
++use App\Services\ActivityRecordingService;
++use Illuminate\Auth\Events\Failed;
++use Illuminate\Auth\Events\Lockout;
++use Illuminate\Auth\Events\Login;
++use Illuminate\Auth\Events\Logout;
++use Illuminate\Auth\Events\PasswordReset;
++
++/**
++ * Listener terstandar untuk kejadian autentikasi Laravel (Tahap 1B Paket B3).
++ *
++ * Mencatat login, logout, gagal login, lockout, dan reset password
++ * tanpa pernah mencatat password maupun token reset.
++ */
++class AuthActivityListener
++{
++    public function __construct(
++        private readonly ActivityRecordingService $recorder
++    ) {}
++
++    public function handleLogin(Login $event): void
++    {
++        $user = $event->user;
++        $email = $user instanceof User ? $user->email : (string) ($user->email ?? 'unknown');
++        $snapshot = $user instanceof User ? $this->recorder->snapshotFromUser($user) : null;
++
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'login',
++            description: "Pengguna berhasil login: {$email}",
++            type: 'info',
++            subjectType: 'user',
++            subjectId: $user instanceof User ? (int) $user->id : null,
++            newData: [
++                'guard' => $event->guard,
++                'remember' => $event->remember,
++                'ip_address' => request()?->ip(),
++            ],
++            actorSnapshot: $snapshot,
++        ));
++    }
++
++    public function handleLogout(Logout $event): void
++    {
++        $user = $event->user;
++        if (!$user) {
++            return;
++        }
++
++        $email = $user instanceof User ? $user->email : (string) ($user->email ?? 'unknown');
++        $snapshot = $user instanceof User ? $this->recorder->snapshotFromUser($user) : null;
++
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'logout',
++            description: "Pengguna logout: {$email}",
++            type: 'info',
++            subjectType: 'user',
++            subjectId: $user instanceof User ? (int) $user->id : null,
++            newData: [
++                'guard' => $event->guard,
++                'ip_address' => request()?->ip(),
++            ],
++            actorSnapshot: $snapshot,
++        ));
++    }
++
++    public function handleFailed(Failed $event): void
++    {
++        $user = $event->user;
++        $email = isset($event->credentials['email'])
++            ? (string) $event->credentials['email']
++            : ($user instanceof User ? $user->email : 'unknown');
++
++        // Jangan pernah menyertakan password/credentials mentah!
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'login_failed',
++            description: "Percobaan login gagal untuk akun: {$email}",
++            type: 'warning',
++            subjectType: 'user',
++            subjectId: $user instanceof User ? (int) $user->id : null,
++            newData: [
++                'guard' => $event->guard,
++                'email' => $email,
++                'ip_address' => request()?->ip(),
++            ],
++            actorSnapshot: [
++                'actor_id' => $user instanceof User ? (int) $user->id : null,
++                'actor_name' => $user instanceof User ? (string) $user->name : null,
++                'actor_type' => $user instanceof User ? 'user' : 'unknown',
++            ],
++        ));
++    }
++
++    public function handleLockout(Lockout $event): void
++    {
++        $email = (string) ($event->request->input('email') ?? 'unknown');
++
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'lockout',
++            description: "Akun dikunci sementara akibat terlalu banyak percobaan login: {$email}",
++            type: 'danger',
++            subjectType: 'user',
++            newData: [
++                'email' => $email,
++                'ip_address' => $event->request->ip(),
++            ],
++            actorSnapshot: [
++                'actor_id' => null,
++                'actor_type' => 'unknown',
++            ],
++        ));
++    }
++
++    public function handlePasswordReset(PasswordReset $event): void
++    {
++        $user = $event->user;
++        $email = $user instanceof User ? $user->email : (string) ($user->email ?? 'unknown');
++        $snapshot = $user instanceof User ? $this->recorder->snapshotFromUser($user) : null;
++
++        // Jangan pernah mencatat password baru maupun token reset!
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'password_reset',
++            description: "Reset kata sandi berhasil untuk akun: {$email}",
++            type: 'warning',
++            subjectType: 'user',
++            subjectId: $user instanceof User ? (int) $user->id : null,
++            newData: [
++                'ip_address' => request()?->ip(),
++            ],
++            actorSnapshot: $snapshot,
++            isMandatoryAudit: true,
++            journalEventType: 'auth.password_reset',
++        ));
++    }
++}
+diff --git a/app/Observers/BangunanObserver.php b/app/Observers/BangunanObserver.php
+index 64e1d99..e30941b 100644
+--- a/app/Observers/BangunanObserver.php
++++ b/app/Observers/BangunanObserver.php
+@@ -2,12 +2,17 @@
+ 
+ namespace App\Observers;
+ 
+-use App\Models\Activity;
++use App\DataTransferObjects\ActivityRecordData;
+ use App\Models\Bangunan;
++use App\Services\ActivityRecordingService;
+ use Illuminate\Support\Facades\Cache;
+ 
+ class BangunanObserver
+ {
++    public function __construct(
++        private readonly ActivityRecordingService $recorder
++    ) {}
++
+     /**
+      * Handle the Bangunan "created" event.
+      */
+@@ -15,14 +20,18 @@ public function created(Bangunan $bangunan): void
+     {
+         $this->invalidateCache($bangunan);
+ 
+-        Activity::log(
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'bangunan',
++            actionKey: 'create',
+             description: "Menambahkan data bangunan baru: {$bangunan->nama_bangunan} ({$bangunan->kode_bangunan})",
+             type: 'create',
+-            moduleId: 4,
+-            moduleKey: 'bangunan',
++            subjectType: 'bangunan',
++            subjectId: (int) $bangunan->id,
+             oldData: null,
+-            newData: $bangunan->toArray()
+-        );
++            newData: $bangunan->toArray(),
++            opdId: $bangunan->opd_id ? (int) $bangunan->opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ 
+     /**
+@@ -41,14 +50,18 @@ public function updated(Bangunan $bangunan): void
+                 $old[$key] = $bangunan->getOriginal($key);
+             }
+ 
+-            Activity::log(
++            $this->recorder->record(new ActivityRecordData(
++                moduleKey: 'bangunan',
++                actionKey: 'update',
+                 description: "Memperbarui data bangunan: {$bangunan->nama_bangunan} ({$bangunan->kode_bangunan})",
+                 type: 'update',
+-                moduleId: 4,
+-                moduleKey: 'bangunan',
++                subjectType: 'bangunan',
++                subjectId: (int) $bangunan->id,
+                 oldData: $old,
+-                newData: $changes
+-            );
++                newData: $changes,
++                opdId: $bangunan->opd_id ? (int) $bangunan->opd_id : null,
++                skipWhenBatchSuppressed: true,
++            ));
+         }
+     }
+ 
+@@ -59,14 +72,18 @@ public function deleted(Bangunan $bangunan): void
+     {
+         $this->invalidateCache($bangunan);
+ 
+-        Activity::log(
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'bangunan',
++            actionKey: 'delete',
+             description: "Menghapus data bangunan: {$bangunan->nama_bangunan} ({$bangunan->kode_bangunan})",
+             type: 'delete',
+-            moduleId: 4,
+-            moduleKey: 'bangunan',
++            subjectType: 'bangunan',
++            subjectId: (int) $bangunan->id,
+             oldData: $bangunan->toArray(),
+-            newData: null
+-        );
++            newData: null,
++            opdId: $bangunan->opd_id ? (int) $bangunan->opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ 
+     /**
+diff --git a/app/Observers/OpdObserver.php b/app/Observers/OpdObserver.php
+index 8050051..72e9c1e 100644
+--- a/app/Observers/OpdObserver.php
++++ b/app/Observers/OpdObserver.php
+@@ -2,53 +2,57 @@
+ 
+ namespace App\Observers;
+ 
++use App\DataTransferObjects\ActivityRecordData;
+ use App\Models\Opd;
+-use App\Models\Activity;
+ use App\Services\AccountService;
++use App\Services\ActivityRecordingService;
+ 
+ /**
+  * Observer untuk Model Opd.
+- * 
+- * Mengelola otomatisasi pembuatan akun admin saat OPD baru didaftarkan.
++ *
++ * Mengelola otomatisasi pembuatan akun admin saat OPD baru didaftarkan
++ * dan pencatatan aktivitas terstandar via ActivityRecordingService.
+  */
+ class OpdObserver
+ {
++    public function __construct(
++        private readonly ActivityRecordingService $recorder
++    ) {}
++
+     /**
+      * Menangani event "created" OPD.
+-     * 
+-     * @param Opd $opd
+-     * @return void
+      */
+     public function created(Opd $opd): void
+     {
+         // Auto-generate akun setiap kali OPD baru dibuat (Form/Import/Seeder)
+         $result = app(AccountService::class)->createOpdAccount($opd);
+ 
+-        // Jika dalam konteks request web, flash password ke session 
++        // Jika dalam konteks request web, flash password ke session
+         // agar bisa ditampilkan di UI SweetAlert
+         if (request()->hasSession()) {
+             session()->flash('new_account', [
+                 'opd_nama' => $opd->nama,
+                 'email' => $result['user']->email,
+-                'password' => $result['password']
++                'password' => $result['password'],
+             ]);
+         }
+ 
+-        Activity::log(
+-            "Menambahkan Master Data OPD: {$opd->nama}",
+-            'success',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            null,
+-            $opd->toArray()
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'create',
++            description: "Menambahkan Master Data OPD: {$opd->nama}",
++            type: 'success',
++            subjectType: 'opd',
++            subjectId: (int) $opd->id,
++            oldData: null,
++            newData: $opd->toArray(),
++            opdId: (int) $opd->id,
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ 
+     /**
+      * Menangani event "updated" OPD.
+-     * 
+-     * @param Opd $opd
+-     * @return void
+      */
+     public function updated(Opd $opd): void
+     {
+@@ -66,31 +70,38 @@ public function updated(Opd $opd): void
+             $newData[$key] = $newVal;
+         }
+ 
+-        Activity::log(
+-            "Memperbarui Master Data OPD: {$opd->nama}",
+-            'warning',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            $oldData,
+-            $newData
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'update',
++            description: "Memperbarui Master Data OPD: {$opd->nama}",
++            type: 'warning',
++            subjectType: 'opd',
++            subjectId: (int) $opd->id,
++            oldData: $oldData,
++            newData: $newData,
++            opdId: (int) $opd->id,
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ 
+     /**
+      * Menangani event "deleted" OPD.
+-     * 
+-     * @param Opd $opd
+-     * @return void
+      */
+     public function deleted(Opd $opd): void
+     {
+-        Activity::log(
+-            "Menghapus Master Data OPD: {$opd->nama}",
+-            'danger',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            $opd->toArray(),
+-            null
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'delete',
++            description: "Menghapus Master Data OPD: {$opd->nama}",
++            type: 'danger',
++            subjectType: 'opd',
++            subjectId: (int) $opd->id,
++            oldData: $opd->toArray(),
++            newData: null,
++            opdId: (int) $opd->id,
++            isMandatoryAudit: true,
++            journalEventType: 'opd.deleted',
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ }
+diff --git a/app/Observers/PemanfaatanBmdObserver.php b/app/Observers/PemanfaatanBmdObserver.php
+index 06fbfdb..4b84ea5 100644
+--- a/app/Observers/PemanfaatanBmdObserver.php
++++ b/app/Observers/PemanfaatanBmdObserver.php
+@@ -2,25 +2,35 @@
+ 
+ namespace App\Observers;
+ 
+-use App\Models\Activity;
++use App\DataTransferObjects\ActivityRecordData;
+ use App\Models\Pemanfaatan\PemanfaatanBmd;
++use App\Services\ActivityRecordingService;
+ use App\Services\Pemanfaatan\PemanfaatanService;
+ 
+ /**
+- * Observer untuk pencatatan Audit Trail & invalidasi cache terarah Modul Pemanfaatan BMD.
++ * Observer untuk pencatatan Audit Trail terstandar & invalidasi cache terarah Modul Pemanfaatan BMD.
+  */
+ class PemanfaatanBmdObserver
+ {
++    public function __construct(
++        private readonly ActivityRecordingService $recorder
++    ) {}
++
+     public function created(PemanfaatanBmd $pemanfaatan): void
+     {
+-        Activity::log(
+-            "Menambahkan data Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
+-            'create',
+-            Activity::MODULE_SIPAT,
+-            'pemanfaatan',
+-            null,
+-            $pemanfaatan->toArray()
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'pemanfaatan',
++            actionKey: 'create',
++            description: "Menambahkan data Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
++            type: 'create',
++            subjectType: 'pemanfaatan_bmd',
++            subjectId: (int) $pemanfaatan->id,
++            oldData: null,
++            newData: $pemanfaatan->toArray(),
++            opdId: $pemanfaatan->opd_id ? (int) $pemanfaatan->opd_id : null,
++            subOpdId: $pemanfaatan->sub_opd_id ? (int) $pemanfaatan->sub_opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+ 
+         app(PemanfaatanService::class)->invalidateDashboardCache($pemanfaatan->opd_id, $pemanfaatan->sub_opd_id);
+     }
+@@ -36,28 +46,38 @@ public function updated(PemanfaatanBmd $pemanfaatan): void
+ 
+         $oldData = array_intersect_key($pemanfaatan->getOriginal(), $changes);
+ 
+-        Activity::log(
+-            "Memperbarui Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
+-            'update',
+-            Activity::MODULE_SIPAT,
+-            'pemanfaatan',
+-            $oldData,
+-            $changes
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'pemanfaatan',
++            actionKey: 'update',
++            description: "Memperbarui Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
++            type: 'update',
++            subjectType: 'pemanfaatan_bmd',
++            subjectId: (int) $pemanfaatan->id,
++            oldData: $oldData,
++            newData: $changes,
++            opdId: $pemanfaatan->opd_id ? (int) $pemanfaatan->opd_id : null,
++            subOpdId: $pemanfaatan->sub_opd_id ? (int) $pemanfaatan->sub_opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+ 
+         app(PemanfaatanService::class)->invalidateDashboardCache($pemanfaatan->opd_id, $pemanfaatan->sub_opd_id);
+     }
+ 
+     public function deleted(PemanfaatanBmd $pemanfaatan): void
+     {
+-        Activity::log(
+-            "Menghapus Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
+-            'delete',
+-            Activity::MODULE_SIPAT,
+-            'pemanfaatan',
+-            $pemanfaatan->toArray(),
+-            null
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'pemanfaatan',
++            actionKey: 'delete',
++            description: "Menghapus Pemanfaatan BMD [{$pemanfaatan->kode_pemanfaatan}] - {$pemanfaatan->judul_peruntukan}",
++            type: 'delete',
++            subjectType: 'pemanfaatan_bmd',
++            subjectId: (int) $pemanfaatan->id,
++            oldData: $pemanfaatan->toArray(),
++            newData: null,
++            opdId: $pemanfaatan->opd_id ? (int) $pemanfaatan->opd_id : null,
++            subOpdId: $pemanfaatan->sub_opd_id ? (int) $pemanfaatan->sub_opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+ 
+         app(PemanfaatanService::class)->invalidateDashboardCache($pemanfaatan->opd_id, $pemanfaatan->sub_opd_id);
+     }
+diff --git a/app/Observers/UserObserver.php b/app/Observers/UserObserver.php
+index 4670ad0..9d64018 100644
+--- a/app/Observers/UserObserver.php
++++ b/app/Observers/UserObserver.php
+@@ -2,8 +2,9 @@
+ 
+ namespace App\Observers;
+ 
+-use App\Models\Activity;
++use App\DataTransferObjects\ActivityRecordData;
+ use App\Models\User;
++use App\Services\ActivityRecordingService;
+ use App\Services\UserDeletionContextStore;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Log;
+@@ -12,17 +13,17 @@
+ /**
+  * Observer untuk Model User.
+  *
+- * Tahap 1B B1.5 (Revisi R1):
+- * - Konteks penghapusan disimpan dalam layanan scoped WeakMap<User, array>
+- *   sehingga tetap konsisten walau Dispatcher membuat instance Observer baru.
+- * - Tidak menghapus berkas fisik atau menulis log sukses di deleting().
+- * - Log penghapusan ditulis pada deleted() (ikut rollback bila transaksi batal).
++ * Tahap 1B B1.5 + B3:
++ * - Konteks penghapusan disimpan dalam layanan scoped WeakMap<User, array>.
++ * - Seluruh pencatatan diarahkan ke ActivityRecordingService (modul 'system').
++ * - Penghapusan akun bersifat wajib audit (menulis jurnal B2 di transaksi yang sama bila aktif).
+  * - Berkas avatar dihapus hanya di DB::afterCommit() dengan penanganan error aman.
+  */
+ class UserObserver
+ {
+     public function __construct(
+-        private readonly UserDeletionContextStore $deletionContexts
++        private readonly UserDeletionContextStore $deletionContexts,
++        private readonly ActivityRecordingService $recorder,
+     ) {}
+ 
+     /**
+@@ -31,14 +32,19 @@ public function __construct(
+     public function created(User $user): void
+     {
+         $roleName = $user->role instanceof \UnitEnum ? $user->role->value : $user->role;
+-        Activity::log(
+-            "Membuat akun baru: {$user->email} ({$roleName})",
+-            'info',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            null,
+-            $this->sanitizeUserData($user->toArray())
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'create',
++            description: "Membuat akun baru: {$user->email} ({$roleName})",
++            type: 'info',
++            subjectType: 'user',
++            subjectId: (int) $user->id,
++            oldData: null,
++            newData: $this->sanitizeUserData($user->toArray()),
++            opdId: $user->opd_id ? (int) $user->opd_id : null,
++            subOpdId: $user->sub_opd_id ? (int) $user->sub_opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ 
+     /**
+@@ -60,14 +66,21 @@ public function updated(User $user): void
+             $newData[$key] = $newVal;
+         }
+ 
+-        Activity::log(
+-            "Memperbarui akun pengguna: {$user->email}",
+-            'warning',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            $this->sanitizeUserData($oldData),
+-            $this->sanitizeUserData($newData)
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'update',
++            description: "Memperbarui akun pengguna: {$user->email}",
++            type: 'warning',
++            subjectType: 'user',
++            subjectId: (int) $user->id,
++            oldData: $this->sanitizeUserData($oldData),
++            newData: $this->sanitizeUserData($newData),
++            opdId: $user->opd_id ? (int) $user->opd_id : null,
++            subOpdId: $user->sub_opd_id ? (int) $user->sub_opd_id : null,
++            isMandatoryAudit: array_key_exists('role', $changes) || array_key_exists('opd_id', $changes),
++            journalEventType: 'user.updated',
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ 
+     /**
+@@ -77,9 +90,12 @@ public function updated(User $user): void
+     public function deleting(User $user): void
+     {
+         $this->deletionContexts->put($user, [
++            'actor_snapshot' => $this->recorder->resolveActorSnapshot(),
+             'actor_id' => auth()->id(),
+             'user_id' => (int) $user->id,
+             'email' => (string) $user->email,
++            'opd_id' => $user->opd_id ? (int) $user->opd_id : null,
++            'sub_opd_id' => $user->sub_opd_id ? (int) $user->sub_opd_id : null,
+             'avatar' => $user->avatar ? (string) $user->avatar : null,
+             'old_data' => $this->sanitizeUserData($user->toArray()),
+         ]);
+@@ -87,32 +103,42 @@ public function deleting(User $user): void
+ 
+     /**
+      * Hanya dipanggil setelah SQL DELETE berhasil.
+-     * - Log aktivitas dicatat dalam transaksi aktif sehingga ikut rollback bila transaksi gagal sesudahnya.
++     * - Log aktivitas & jurnal wajib dicatat dalam transaksi aktif sehingga ikut rollback bila transaksi gagal sesudahnya.
+      * - Berkas avatar dihapus setelah commit melalui DB::afterCommit().
+      */
+     public function deleted(User $user): void
+     {
+         $context = $this->deletionContexts->pull($user) ?? [
++            'actor_snapshot' => $this->recorder->resolveActorSnapshot(),
+             'actor_id' => auth()->id(),
+             'user_id' => (int) $user->id,
+             'email' => (string) $user->email,
++            'opd_id' => $user->opd_id ? (int) $user->opd_id : null,
++            'sub_opd_id' => $user->sub_opd_id ? (int) $user->sub_opd_id : null,
+             'avatar' => $user->avatar ? (string) $user->avatar : null,
+             'old_data' => $this->sanitizeUserData($user->toArray()),
+         ];
+ 
+-        $actorId = $context['actor_id'];
+-        if ($actorId !== null && (int) $actorId === (int) $context['user_id']) {
+-            $actorId = null;
++        $actorSnapshot = $context['actor_snapshot'];
++        if (($actorSnapshot['actor_id'] ?? null) !== null && (int) $actorSnapshot['actor_id'] === (int) $context['user_id']) {
++            $actorSnapshot['actor_id'] = null;
+         }
+ 
+-        Activity::create([
+-            'user_id' => $actorId,
+-            'module_id' => Activity::MODULE_ERANDIS,
+-            'module_key' => 'erandis',
+-            'description' => "Menghapus akun pengguna: {$context['email']}",
+-            'type' => 'danger',
+-            'old_data' => json_encode($context['old_data']),
+-        ]);
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'system',
++            actionKey: 'delete',
++            description: "Menghapus akun pengguna: {$context['email']}",
++            type: 'danger',
++            subjectType: 'user',
++            subjectId: (int) $context['user_id'],
++            oldData: $context['old_data'],
++            newData: null,
++            actorSnapshot: $actorSnapshot,
++            isMandatoryAudit: true,
++            journalEventType: 'user.deleted',
++            opdId: $context['opd_id'],
++            subOpdId: $context['sub_opd_id'],
++        ));
+ 
+         $avatarPath = $context['avatar'];
+         if ($avatarPath === null || $avatarPath === '') {
+diff --git a/app/Observers/VehicleObserver.php b/app/Observers/VehicleObserver.php
+index 20bf9da..b99b396 100644
+--- a/app/Observers/VehicleObserver.php
++++ b/app/Observers/VehicleObserver.php
+@@ -2,29 +2,31 @@
+ 
+ namespace App\Observers;
+ 
+-use App\Models\Vehicle;
+-use App\Models\Activity;
++use App\DataTransferObjects\ActivityRecordData;
+ use App\Enums\UserRole;
++use App\Models\Vehicle;
++use App\Services\ActivityRecordingService;
+ 
+ /**
+  * Observer untuk Model Vehicle.
+- * 
+- * Mengelola audit trail dan otomatisasi data kendaraan.
++ *
++ * Mengelola audit trail terstandar via ActivityRecordingService dan otomatisasi OPD.
+  */
+ class VehicleObserver
+ {
++    public function __construct(
++        private readonly ActivityRecordingService $recorder
++    ) {}
++
+     /**
+      * Menangani event "creating" kendaraan.
+-     * 
+-     * @param Vehicle $vehicle
+-     * @return void
+      */
+     public function creating(Vehicle $vehicle): void
+     {
+         // Otomatis set opd_id saat create jika user adalah Admin OPD
+         if (auth()->check() && auth()->user()->role === UserRole::OPD) {
+             $vehicle->opd_id = auth()->user()->opd_id;
+-            
++
+             // Sinkronisasi teks OPD jika tersedia
+             if (auth()->user()->opd) {
+                 $vehicle->opd = auth()->user()->opd->nama;
+@@ -34,27 +36,26 @@ public function creating(Vehicle $vehicle): void
+ 
+     /**
+      * Menangani event "created" kendaraan.
+-     * 
+-     * @param Vehicle $vehicle
+-     * @return void
+      */
+     public function created(Vehicle $vehicle): void
+     {
+-        Activity::log(
+-            "Menambahkan kendaraan baru: {$vehicle->no_polisi} ({$vehicle->merk})",
+-            'success',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            null,
+-            $vehicle->toArray()
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'erandis',
++            actionKey: 'create',
++            description: "Menambahkan kendaraan baru: {$vehicle->no_polisi} ({$vehicle->merk})",
++            type: 'success',
++            subjectType: 'vehicle',
++            subjectId: (int) $vehicle->id,
++            oldData: null,
++            newData: $vehicle->toArray(),
++            opdId: $vehicle->opd_id ? (int) $vehicle->opd_id : null,
++            subOpdId: $vehicle->sub_opd_id ? (int) $vehicle->sub_opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ 
+     /**
+      * Menangani event "updated" kendaraan.
+-     * 
+-     * @param Vehicle $vehicle
+-     * @return void
+      */
+     public function updated(Vehicle $vehicle): void
+     {
+@@ -72,31 +73,38 @@ public function updated(Vehicle $vehicle): void
+             $newData[$key] = $newVal;
+         }
+ 
+-        Activity::log(
+-            "Memperbarui data kendaraan: {$vehicle->no_polisi}",
+-            'warning',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            $oldData,
+-            $newData
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'erandis',
++            actionKey: 'update',
++            description: "Memperbarui data kendaraan: {$vehicle->no_polisi}",
++            type: 'warning',
++            subjectType: 'vehicle',
++            subjectId: (int) $vehicle->id,
++            oldData: $oldData,
++            newData: $newData,
++            opdId: $vehicle->opd_id ? (int) $vehicle->opd_id : null,
++            subOpdId: $vehicle->sub_opd_id ? (int) $vehicle->sub_opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ 
+     /**
+      * Menangani event "deleted" kendaraan.
+-     * 
+-     * @param Vehicle $vehicle
+-     * @return void
+      */
+     public function deleted(Vehicle $vehicle): void
+     {
+-        Activity::log(
+-            "Menghapus data kendaraan: {$vehicle->no_polisi}",
+-            'danger',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            $vehicle->toArray(),
+-            null
+-        );
++        $this->recorder->record(new ActivityRecordData(
++            moduleKey: 'erandis',
++            actionKey: 'delete',
++            description: "Menghapus data kendaraan: {$vehicle->no_polisi}",
++            type: 'danger',
++            subjectType: 'vehicle',
++            subjectId: (int) $vehicle->id,
++            oldData: $vehicle->toArray(),
++            newData: null,
++            opdId: $vehicle->opd_id ? (int) $vehicle->opd_id : null,
++            subOpdId: $vehicle->sub_opd_id ? (int) $vehicle->sub_opd_id : null,
++            skipWhenBatchSuppressed: true,
++        ));
+     }
+ }
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index d33b7ae..327069a 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -16,6 +16,7 @@ public function register(): void
+         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
+         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
+         $this->app->scoped(\App\Services\UserDeletionContextStore::class);
++        $this->app->scoped(\App\Support\ActivityBatchContext::class);
+     }
+ 
+     /**
+@@ -123,5 +124,8 @@ public function boot(): void
+                 }
+             }
+         });
++
++        // Listener autentikasi AuthActivityListener ditemukan otomatis oleh Laravel 12 Event Discovery
++        // (tidak didaftarkan ulang manual untuk mencegah eksekusi ganda).
+     }
+ }
+diff --git a/app/Services/ActivityLogService.php b/app/Services/ActivityLogService.php
+index c3ba35c..073e1b6 100644
+--- a/app/Services/ActivityLogService.php
++++ b/app/Services/ActivityLogService.php
+@@ -383,6 +383,21 @@ public function resolveExplicitAction(string $rawTypeOrAction): array
+             'merge' => ['key' => 'merge', 'label' => 'Penggabungan Data', 'badge' => 'warning'],
+             'split' => ['key' => 'split', 'label' => 'Pemisahan Data', 'badge' => 'warning'],
+             'migrate' => ['key' => 'migrate', 'label' => 'Migrasi Data', 'badge' => 'info'],
++            'purge' => ['key' => 'purge', 'label' => 'Pembersihan Data', 'badge' => 'danger'],
++            'return' => ['key' => 'return', 'label' => 'Pengembalian', 'badge' => 'info'],
++            'login' => ['key' => 'login', 'label' => 'Login', 'badge' => 'info'],
++            'logout' => ['key' => 'logout', 'label' => 'Logout', 'badge' => 'secondary'],
++            'login_failed' => ['key' => 'login_failed', 'label' => 'Login Gagal', 'badge' => 'warning'],
++            'lockout' => ['key' => 'lockout', 'label' => 'Kunci Sementara', 'badge' => 'danger'],
++            'password_reset' => ['key' => 'password_reset', 'label' => 'Reset Kata Sandi', 'badge' => 'warning'],
++            'sync' => ['key' => 'sync', 'label' => 'Sinkronisasi', 'badge' => 'info'],
++            'truncate' => ['key' => 'truncate', 'label' => 'Pengosongan Tabel', 'badge' => 'danger'],
++            'backup' => ['key' => 'backup', 'label' => 'Cadangan Data', 'badge' => 'info'],
++            'hold' => ['key' => 'hold', 'label' => 'Penahanan Riwayat', 'badge' => 'warning'],
++            'release_hold' => ['key' => 'release_hold', 'label' => 'Pelepasan Penahanan', 'badge' => 'info'],
++            'download' => ['key' => 'download', 'label' => 'Unduh Berkas', 'badge' => 'info'],
++            'bulk_update' => ['key' => 'bulk_update', 'label' => 'Pembaruan Massal', 'badge' => 'warning'],
++            'reconcile' => ['key' => 'reconcile', 'label' => 'Rekonsiliasi', 'badge' => 'info'],
+             default => ['key' => null, 'label' => null, 'badge' => 'secondary'],
+         };
+     }
+@@ -413,44 +428,7 @@ public function resolvePayloadLabel(bool $hasBefore, bool $hasAfter): string
+      */
+     public function sanitizePayload(mixed $value, int $depth = 0): mixed
+     {
+-        if ($depth >= self::MAX_SANITIZE_DEPTH) {
+-            return '[TERPOTONG: KEDALAMAN MAKSIMUM]';
+-        }
+-
+-        if (is_array($value)) {
+-            $sanitized = [];
+-            foreach ($value as $k => $v) {
+-                if (is_string($k) && $this->isSensitiveKey($k)) {
+-                    $sanitized[$k] = self::REDACTED_VALUE;
+-                } else {
+-                    $sanitized[$k] = $this->sanitizePayload($v, $depth + 1);
+-                }
+-            }
+-
+-            return $sanitized;
+-        }
+-
+-        if (is_object($value)) {
+-            return $this->sanitizePayload((array) $value, $depth + 1);
+-        }
+-
+-        if (is_string($value)) {
+-            $trimmed = trim($value);
+-            if (
+-                strlen($trimmed) >= 2
+-                && (($trimmed[0] === '{' && str_ends_with($trimmed, '}')) || ($trimmed[0] === '[' && str_ends_with($trimmed, ']')))
+-            ) {
+-                $nested = json_decode($trimmed, true);
+-                if (json_last_error() === JSON_ERROR_NONE && is_array($nested)) {
+-                    $sanitizedNested = $this->sanitizePayload($nested, $depth + 1);
+-                    return json_encode($sanitizedNested, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+-                }
+-            }
+-
+-            return $this->sanitizeInlineText($value);
+-        }
+-
+-        return $value;
++        return ActivitySanitizer::sanitizePayload($value, $depth);
+     }
+ 
+     /**
+@@ -495,52 +473,7 @@ public function decodePayload(mixed $raw): array
+      */
+     public function sanitizeInlineText(string $text): string
+     {
+-        if ($text === '') {
+-            return '';
+-        }
+-
+-        // Tahap 1: Samarkan skema Authorization Bearer / Basic (termasuk nilai berkutip).
+-        $text = preg_replace_callback(
+-            '/\b(Bearer|Basic)\s+(?:"([^"]+)"|\'([^\']+)\'|([A-Za-z0-9\-._~+\/=]{6,}))/i',
+-            static function (array $m): string {
+-                if (isset($m[2]) && $m[2] !== '') {
+-                    return $m[1] . ' "' . self::REDACTED_VALUE . '"';
+-                }
+-                if (isset($m[3]) && $m[3] !== '') {
+-                    return $m[1] . " '" . self::REDACTED_VALUE . "'";
+-                }
+-                return $m[1] . ' ' . self::REDACTED_VALUE;
+-            },
+-            $text
+-        ) ?? $text;
+-
+-        // Tahap 2: Cocokkan HANYA kunci sensitif yang diikuti pemisah (=>, :=, =, :) agar awalan
+-        // nonsensitif seperti "Verifikasi:" atau "Payload:" tidak mengonsumsi teks di depannya.
+-        $subParts = implode('|', self::sensitiveSpellings());
+-        $segParts = implode('|', self::SENSITIVE_SEGMENTS);
+-        $keyExpr = "(?:[A-Za-z0-9_\\-]{0,32}(?:{$subParts})[A-Za-z0-9_\\-]{0,32}|(?:[A-Za-z0-9_\\-]{0,32}[_\\-])?(?:{$segParts})(?:[_\\-][A-Za-z0-9_\\-]{0,32})?)";
+-
+-        $pattern = '/(?<![A-Za-z0-9_\-])(["\']?)(' . $keyExpr . ')\1(\s*(?:=>|:=|=|:)\s*)(?:"((?:\\\\.|[^"\\\\])*)"|\'((?:\\\\.|[^\'\\\\])*)\'|([^\s,;\]\)\}"\'&]+))/i';
+-
+-        return preg_replace_callback(
+-            $pattern,
+-            static function (array $m): string {
+-                $keyQuote = $m[1];
+-                $key = $m[2];
+-                $sep = $m[3];
+-                $afterSep = substr($m[0], strlen($keyQuote . $key . $keyQuote . $sep));
+-
+-                if (str_starts_with($afterSep, '"')) {
+-                    return $keyQuote . $key . $keyQuote . $sep . '"' . self::REDACTED_VALUE . '"';
+-                }
+-                if (str_starts_with($afterSep, "'")) {
+-                    return $keyQuote . $key . $keyQuote . $sep . "'" . self::REDACTED_VALUE . "'";
+-                }
+-
+-                return $keyQuote . $key . $keyQuote . $sep . self::REDACTED_VALUE;
+-            },
+-            $text
+-        ) ?? $text;
++        return ActivitySanitizer::sanitizeInlineText($text);
+     }
+ 
+     /**
+@@ -548,25 +481,7 @@ static function (array $m): string {
+      */
+     public function isSensitiveKey(string $key): bool
+     {
+-        $normalized = strtolower(trim($key));
+-        if ($normalized === '') {
+-            return false;
+-        }
+-
+-        foreach (self::sensitiveSpellings() as $needle) {
+-            if (str_contains($normalized, $needle)) {
+-                return true;
+-            }
+-        }
+-
+-        $segments = preg_split('/[^a-z0-9]+/i', $normalized) ?: [];
+-        foreach ($segments as $segment) {
+-            if (in_array($segment, self::SENSITIVE_SEGMENTS, true)) {
+-                return true;
+-            }
+-        }
+-
+-        return false;
++        return ActivitySanitizer::isSensitiveKey($key);
+     }
+ 
+     /**
+diff --git a/app/Services/ActivityRecordingService.php b/app/Services/ActivityRecordingService.php
+new file mode 100644
+index 0000000..0e45b14
+--- /dev/null
++++ b/app/Services/ActivityRecordingService.php
+@@ -0,0 +1,401 @@
++<?php
++
++namespace App\Services;
++
++use App\DataTransferObjects\ActivityRecordData;
++use App\Models\Activity;
++use App\Models\Elabel\ElabelActivityLog;
++use App\Models\User;
++use App\Services\Phase1bB2\ActivityAdminJournalService;
++use App\Services\Phase1bB2\ActivityProjectionService;
++use App\Services\Phase1bB2\AuditFallbackLogger;
++use App\Support\ActivityBatchContext;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++use Illuminate\Support\Str;
++use Throwable;
++
++/**
++ * Layanan terpusat satu pintu untuk penulisan aktivitas bisnis & audit (Tahap 1B Paket B3).
++ *
++ * Terpisah tegas dari ActivityLogService (layanan baca-saja Tahap 1A).
++ * - Mewajibkan module_key & action_key eksplisit.
++ * - Menangkap snapshot identitas pelaku saat kejadian (tanpa fallback Auth::id() ?: 1).
++ * - Menyamarkan data sensitif sebelum disimpan via ActivitySanitizer.
++ * - Menjaga atomisitas transaksi bisnis & jurnal wajib, serta menjalankan proyeksi B2 di afterCommit().
++ */
++class ActivityRecordingService
++{
++    private const MAX_DESCRIPTION_LENGTH = 255;
++
++    /** @var array<string, bool> */
++    private static array $columnCache = [];
++
++    public function __construct(
++        private readonly ActivityBatchContext $batchContext,
++        private readonly ActivityProjectionService $projectionService,
++        private readonly ActivityAdminJournalService $journalService,
++        private readonly AuditFallbackLogger $fallbackLogger,
++    ) {}
++
++    public static function resetColumnCache(): void
++    {
++        self::$columnCache = [];
++    }
++
++    /**
++     * Mencatat satu aktivitas bisnis/audit secara terstandar.
++     *
++     * @return array{
++     *     recorded: bool,
++     *     suppressed: bool,
++     *     event_uuid: ?string,
++     *     correlation_id: ?string,
++     *     source_table: string,
++     *     source_id: ?int,
++     *     journal_id: ?int
++     * }
++     */
++    public function record(ActivityRecordData $data): array
++    {
++        if ($data->skipWhenBatchSuppressed && $this->batchContext->isSuppressed()) {
++            return [
++                'recorded' => false,
++                'suppressed' => true,
++                'event_uuid' => null,
++                'correlation_id' => $this->batchContext->currentCorrelationId(),
++                'source_table' => $data->sourceTable,
++                'source_id' => null,
++                'journal_id' => null,
++            ];
++        }
++
++        $eventUuid = (string) Str::uuid();
++        $correlationId = ($data->correlationId !== null && trim($data->correlationId) !== '')
++            ? trim($data->correlationId)
++            : $this->batchContext->currentCorrelationId();
++
++        $actorSnapshot = $this->resolveActorSnapshot($data->actorSnapshot);
++        $sanitizedDesc = $this->truncateDescription(ActivitySanitizer::sanitizeInlineText(trim($data->description)));
++        $sanitizedOld = $data->oldData !== null ? ActivitySanitizer::sanitizePayload($data->oldData) : null;
++        $sanitizedNew = $data->newData !== null ? ActivitySanitizer::sanitizePayload($data->newData) : null;
++
++        $moduleKey = strtolower(trim($data->moduleKey));
++        $moduleId = $this->resolveModuleId($moduleKey);
++
++        $sourceId = null;
++        $sourceRecord = null;
++
++        if ($data->sourceTable === 'elabel_activity_logs') {
++            $sourceRecord = ElabelActivityLog::create([
++                'user_id' => $actorSnapshot['actor_id'],
++                'action' => mb_substr(trim($data->actionKey), 0, 40),
++                'module' => mb_substr(trim((string) ($data->elabelModule ?? 'BPKB')), 0, 80),
++                'description' => $sanitizedDesc,
++                'old_data' => $sanitizedOld !== null ? json_encode($sanitizedOld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
++                'new_data' => $sanitizedNew !== null ? json_encode($sanitizedNew, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
++                'reference_type' => $data->referenceType,
++                'reference_id' => $data->referenceId,
++                'ip_address' => $data->ipAddress ?? $this->safeRequestIp(),
++                'user_agent' => $this->truncateUserAgent($data->userAgent ?? $this->safeUserAgent()),
++                'created_at' => now(),
++            ]);
++            $sourceId = (int) $sourceRecord->id;
++        } else {
++            $payload = [
++                'user_id' => $actorSnapshot['actor_id'],
++                'description' => $sanitizedDesc,
++                'type' => $data->type,
++            ];
++
++            if ($this->hasActivityColumn('module_id')) {
++                $payload['module_id'] = $moduleId;
++            }
++            if ($this->hasActivityColumn('module_key')) {
++                $payload['module_key'] = $moduleKey;
++            }
++            if ($this->hasActivityColumn('old_data') && $sanitizedOld !== null) {
++                $payload['old_data'] = json_encode($sanitizedOld, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
++            }
++            if ($this->hasActivityColumn('new_data') && $sanitizedNew !== null) {
++                $payload['new_data'] = json_encode($sanitizedNew, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
++            }
++
++            $sourceRecord = Activity::create($payload);
++            $sourceId = (int) $sourceRecord->id;
++        }
++
++        // Bukti audit wajib: tulis ke jurnal administratif DI DALAM transaksi bisnis yang sama.
++        // Bila gagal, pengecualian tidak ditangkap sehingga transaksi bisnis ikut rollback (fail-closed).
++        $journalId = null;
++        if (
++            $data->isMandatoryAudit
++            && config('activity_b2.enabled', false)
++            && Schema::hasTable('activity_admin_journals')
++        ) {
++            $meta = array_merge([
++                'event_uuid' => $eventUuid,
++                'source_table' => $data->sourceTable,
++                'source_id' => $sourceId,
++                'module_key' => $moduleKey,
++                'action_key' => $data->actionKey,
++                'opd_id' => $data->opdId,
++                'sub_opd_id' => $data->subOpdId,
++            ], $data->journalMetadata ?? []);
++
++            $journal = $this->journalService->append([
++                'correlation_id' => $correlationId,
++                'event_type' => $data->journalEventType ?? "{$moduleKey}.{$data->actionKey}",
++                'actor_id' => $actorSnapshot['actor_id'],
++                'actor_name' => $actorSnapshot['actor_name'],
++                'actor_role' => $actorSnapshot['actor_role'],
++                'actor_opd_id' => $actorSnapshot['actor_opd_id'],
++                'actor_opd_name' => $actorSnapshot['actor_opd_name'],
++                'actor_type' => $actorSnapshot['actor_type'],
++                'target_type' => $data->subjectType,
++                'target_id' => $data->subjectId !== null ? (string) $data->subjectId : null,
++                'summary' => $sanitizedDesc,
++                'metadata' => $meta,
++            ]);
++            $journalId = (int) $journal->id;
++        }
++
++        // Pekerjaan turunan: tulis proyeksi B2 di afterCommit() bila B2 diaktifkan.
++        if (
++            config('activity_b2.enabled', false)
++            && Schema::hasTable('activity_event_projections')
++            && $sourceRecord !== null
++        ) {
++            $projectionRecord = (object) [
++                'id' => $sourceId,
++                'user_id' => $actorSnapshot['actor_id'],
++                'module_id' => $moduleId,
++                'module_key' => $moduleKey,
++                'type' => $data->type,
++                'action' => $data->actionKey,
++                'description' => $sanitizedDesc,
++                'old_data' => $sanitizedOld,
++                'new_data' => $sanitizedNew,
++                'created_at' => $sourceRecord->created_at ?? now(),
++            ];
++
++            $projectionService = $this->projectionService;
++            $fallbackLogger = $this->fallbackLogger;
++            $sourceTable = $data->sourceTable;
++
++            DB::afterCommit(static function () use (
++                $projectionService,
++                $fallbackLogger,
++                $sourceTable,
++                $projectionRecord,
++                $actorSnapshot,
++                $correlationId,
++                $eventUuid
++            ): void {
++                try {
++                    $projectionService->projectRecord($sourceTable, $projectionRecord, $actorSnapshot, $correlationId);
++                } catch (Throwable $e) {
++                    $fallbackLogger->recordFailure('projection.after_commit_failed', [
++                        'correlation_id' => $correlationId,
++                        'actor_id' => $actorSnapshot['actor_id'],
++                        'actor_type' => $actorSnapshot['actor_type'],
++                        'error_code' => 'PROJECTION_WRITE_FAILED',
++                        'summary' => "Gagal memproyeksikan {$sourceTable}#{$projectionRecord->id} ({$eventUuid}): " . $e->getMessage(),
++                    ]);
++                }
++            });
++        }
++
++        return [
++            'recorded' => true,
++            'suppressed' => false,
++            'event_uuid' => $eventUuid,
++            'correlation_id' => $correlationId,
++            'source_table' => $data->sourceTable,
++            'source_id' => $sourceId,
++            'journal_id' => $journalId,
++        ];
++    }
++
++    /**
++     * Pembantu ringkas untuk pencatatan operasi massal (batch) dengan correlation_id.
++     *
++     * @param  array<string, mixed>  $summaryPayload
++     */
++    public function recordBatch(
++        string $moduleKey,
++        string $actionKey,
++        string $description,
++        array $summaryPayload = [],
++        string $type = 'info',
++        ?string $correlationId = null,
++        ?string $subjectType = null,
++        bool $isMandatoryAudit = false
++    ): array {
++        return $this->record(new ActivityRecordData(
++            moduleKey: $moduleKey,
++            actionKey: $actionKey,
++            description: $description,
++            type: $type,
++            subjectType: $subjectType,
++            subjectId: null,
++            oldData: null,
++            newData: $summaryPayload,
++            correlationId: $correlationId,
++            isMandatoryAudit: $isMandatoryAudit,
++        ));
++    }
++
++    /**
++     * Menangkap snapshot identitas pelaku secara jujur pada saat kejadian.
++     * Tidak pernah melakukan fallback Auth::id() ?: 1.
++     *
++     * @param  array<string, mixed>|null  $override
++     * @return array{
++     *     actor_id: ?int,
++     *     actor_name: ?string,
++     *     actor_role: ?string,
++     *     actor_opd_id: ?int,
++     *     actor_opd_name: ?string,
++     *     actor_opd_source: ?string,
++     *     actor_type: string
++     * }
++     */
++    public function resolveActorSnapshot(?array $override = null): array
++    {
++        if ($override !== null) {
++            return [
++                'actor_id' => isset($override['actor_id']) && $override['actor_id'] !== null ? (int) $override['actor_id'] : null,
++                'actor_name' => isset($override['actor_name']) && $override['actor_name'] !== '' ? (string) $override['actor_name'] : null,
++                'actor_role' => isset($override['actor_role']) && $override['actor_role'] !== '' ? (string) $override['actor_role'] : null,
++                'actor_opd_id' => isset($override['actor_opd_id']) && $override['actor_opd_id'] !== null ? (int) $override['actor_opd_id'] : null,
++                'actor_opd_name' => isset($override['actor_opd_name']) && $override['actor_opd_name'] !== '' ? (string) $override['actor_opd_name'] : null,
++                'actor_opd_source' => isset($override['actor_opd_source']) && $override['actor_opd_source'] !== '' ? (string) $override['actor_opd_source'] : null,
++                'actor_type' => (string) ($override['actor_type'] ?? (isset($override['actor_id']) && $override['actor_id'] !== null ? 'user' : 'unknown')),
++            ];
++        }
++
++        $user = auth()->user();
++        if ($user instanceof User) {
++            return $this->snapshotFromUser($user);
++        }
++
++        $userId = auth()->id();
++        if ($userId !== null) {
++            return [
++                'actor_id' => (int) $userId,
++                'actor_name' => null,
++                'actor_role' => null,
++                'actor_opd_id' => null,
++                'actor_opd_name' => null,
++                'actor_opd_source' => null,
++                'actor_type' => 'user',
++            ];
++        }
++
++        return [
++            'actor_id' => null,
++            'actor_name' => null,
++            'actor_role' => null,
++            'actor_opd_id' => null,
++            'actor_opd_name' => null,
++            'actor_opd_source' => null,
++            'actor_type' => app()->runningInConsole() ? 'cli' : 'system',
++        ];
++    }
++
++    /**
++     * @return array<string, mixed>
++     */
++    public function snapshotFromUser(User $user): array
++    {
++        $role = $user->role instanceof \UnitEnum ? $user->role->value : ($user->role !== null ? (string) $user->role : null);
++        $opdId = $user->opd_id !== null ? (int) $user->opd_id : null;
++        $opdName = null;
++        $opdSource = null;
++
++        if ($opdId !== null) {
++            try {
++                if ($user->relationLoaded('opd') && $user->opd) {
++                    $opdName = (string) $user->opd->nama;
++                    $opdSource = 'opds';
++                } elseif (Schema::hasTable('opds')) {
++                    $nama = DB::table('opds')->where('id', $opdId)->value('nama');
++                    if ($nama !== null) {
++                        $opdName = (string) $nama;
++                        $opdSource = 'opds';
++                    }
++                }
++            } catch (Throwable) {
++                $opdName = null;
++            }
++        }
++
++        return [
++            'actor_id' => (int) $user->id,
++            'actor_name' => (string) $user->name,
++            'actor_role' => $role,
++            'actor_opd_id' => $opdId,
++            'actor_opd_name' => $opdName,
++            'actor_opd_source' => $opdSource,
++            'actor_type' => 'user',
++        ];
++    }
++
++    private function resolveModuleId(string $moduleKey): int
++    {
++        return match ($moduleKey) {
++            'erandis' => Activity::MODULE_ERANDIS,
++            'sipat', 'pemanfaatan' => Activity::MODULE_SIPAT,
++            'elabel' => Activity::MODULE_ELABEL,
++            'bangunan' => 4,
++            'system' => 5,
++            default => 9,
++        };
++    }
++
++    private function hasActivityColumn(string $column): bool
++    {
++        if (!array_key_exists($column, self::$columnCache)) {
++            self::$columnCache[$column] = Schema::hasColumn('activities', $column);
++        }
++
++        return self::$columnCache[$column];
++    }
++
++    private function truncateDescription(string $text): string
++    {
++        if (mb_strlen($text, 'UTF-8') <= self::MAX_DESCRIPTION_LENGTH) {
++            return $text;
++        }
++
++        return mb_substr($text, 0, self::MAX_DESCRIPTION_LENGTH - 3, 'UTF-8') . '...';
++    }
++
++    private function truncateUserAgent(?string $ua): ?string
++    {
++        if ($ua === null) {
++            return null;
++        }
++
++        return mb_substr($ua, 0, 255, 'UTF-8');
++    }
++
++    private function safeRequestIp(): ?string
++    {
++        try {
++            return request()?->ip();
++        } catch (Throwable) {
++            return null;
++        }
++    }
++
++    private function safeUserAgent(): ?string
++    {
++        try {
++            return request()?->userAgent();
++        } catch (Throwable) {
++            return null;
++        }
++    }
++}
+diff --git a/app/Services/ActivitySanitizer.php b/app/Services/ActivitySanitizer.php
+new file mode 100644
+index 0000000..a5d877b
+--- /dev/null
++++ b/app/Services/ActivitySanitizer.php
+@@ -0,0 +1,167 @@
++<?php
++
++namespace App\Services;
++
++/**
++ * Utilitas sanitasi data sensitif terpusat (Tahap 1A R2.1 + Tahap 1B B3).
++ *
++ * Digunakan bersama oleh ActivityLogService (jalur baca) dan
++ * ActivityRecordingService (jalur tulis) agar aturan penyamaran 100% identik.
++ */
++final class ActivitySanitizer
++{
++    public const MAX_SANITIZE_DEPTH = 20;
++    public const REDACTED_VALUE = '[DISAMARKAN]';
++
++    /** @var array<int, string> */
++    public const SENSITIVE_SUBSTRINGS = [
++        'password',
++        'passwd',
++        'secret',
++        'token',
++        'api_key',
++        'private_key',
++        'authorization',
++        'credential',
++        'passphrase',
++        'session_id',
++        'phpsessid',
++        'set_cookie',
++    ];
++
++    /** @var array<int, string> */
++    public const SENSITIVE_SEGMENTS = [
++        'pwd',
++        'pin',
++        'otp',
++        'cookie',
++        'jwt',
++        'bearer',
++    ];
++
++    /**
++     * @return list<string>
++     */
++    public static function sensitiveSpellings(): array
++    {
++        static $spellings = null;
++
++        return $spellings ??= array_values(array_unique(array_merge(
++            self::SENSITIVE_SUBSTRINGS,
++            str_replace('_', '-', self::SENSITIVE_SUBSTRINGS),
++            str_replace('_', '', self::SENSITIVE_SUBSTRINGS),
++        )));
++    }
++
++    public static function isSensitiveKey(string $key): bool
++    {
++        $normalized = strtolower(trim($key));
++        if ($normalized === '') {
++            return false;
++        }
++
++        foreach (self::sensitiveSpellings() as $needle) {
++            if (str_contains($normalized, $needle)) {
++                return true;
++            }
++        }
++
++        $segments = preg_split('/[^a-z0-9]+/i', $normalized) ?: [];
++        foreach ($segments as $segment) {
++            if (in_array($segment, self::SENSITIVE_SEGMENTS, true)) {
++                return true;
++            }
++        }
++
++        return false;
++    }
++
++    public static function sanitizePayload(mixed $value, int $depth = 0): mixed
++    {
++        if ($depth >= self::MAX_SANITIZE_DEPTH) {
++            return '[TERPOTONG: KEDALAMAN MAKSIMUM]';
++        }
++
++        if (is_array($value)) {
++            $sanitized = [];
++            foreach ($value as $k => $v) {
++                if (is_string($k) && self::isSensitiveKey($k)) {
++                    $sanitized[$k] = self::REDACTED_VALUE;
++                } else {
++                    $sanitized[$k] = self::sanitizePayload($v, $depth + 1);
++                }
++            }
++
++            return $sanitized;
++        }
++
++        if (is_object($value)) {
++            return self::sanitizePayload((array) $value, $depth + 1);
++        }
++
++        if (is_string($value)) {
++            $trimmed = trim($value);
++            if (
++                strlen($trimmed) >= 2
++                && (($trimmed[0] === '{' && str_ends_with($trimmed, '}')) || ($trimmed[0] === '[' && str_ends_with($trimmed, ']')))
++            ) {
++                $nested = json_decode($trimmed, true);
++                if (json_last_error() === JSON_ERROR_NONE && is_array($nested)) {
++                    $sanitizedNested = self::sanitizePayload($nested, $depth + 1);
++                    return json_encode($sanitizedNested, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
++                }
++            }
++
++            return self::sanitizeInlineText($value);
++        }
++
++        return $value;
++    }
++
++    public static function sanitizeInlineText(string $text): string
++    {
++        if ($text === '') {
++            return '';
++        }
++
++        $text = preg_replace_callback(
++            '/\b(Bearer|Basic)\s+(?:"([^"]+)"|\'([^\']+)\'|([A-Za-z0-9\-._~+\/=]{6,}))/i',
++            static function (array $m): string {
++                if (isset($m[2]) && $m[2] !== '') {
++                    return $m[1] . ' "' . self::REDACTED_VALUE . '"';
++                }
++                if (isset($m[3]) && $m[3] !== '') {
++                    return $m[1] . " '" . self::REDACTED_VALUE . "'";
++                }
++                return $m[1] . ' ' . self::REDACTED_VALUE;
++            },
++            $text
++        ) ?? $text;
++
++        $subParts = implode('|', self::sensitiveSpellings());
++        $segParts = implode('|', self::SENSITIVE_SEGMENTS);
++        $keyExpr = "(?:[A-Za-z0-9_\\-]{0,32}(?:{$subParts})[A-Za-z0-9_\\-]{0,32}|(?:[A-Za-z0-9_\\-]{0,32}[_\\-])?(?:{$segParts})(?:[_\\-][A-Za-z0-9_\\-]{0,32})?)";
++
++        $pattern = '/(?<![A-Za-z0-9_\-])(["\']?)(' . $keyExpr . ')\1(\s*(?:=>|:=|=|:)\s*)(?:"((?:\\\\.|[^"\\\\])*)"|\'((?:\\\\.|[^\'\\\\])*)\'|([^\s,;\]\)\}"\'&]+))/i';
++
++        return preg_replace_callback(
++            $pattern,
++            static function (array $m): string {
++                $keyQuote = $m[1];
++                $key = $m[2];
++                $sep = $m[3];
++                $afterSep = substr($m[0], strlen($keyQuote . $key . $keyQuote . $sep));
++
++                if (str_starts_with($afterSep, '"')) {
++                    return $keyQuote . $key . $keyQuote . $sep . '"' . self::REDACTED_VALUE . '"';
++                }
++                if (str_starts_with($afterSep, "'")) {
++                    return $keyQuote . $key . $keyQuote . $sep . "'" . self::REDACTED_VALUE . "'";
++                }
++
++                return $keyQuote . $key . $keyQuote . $sep . self::REDACTED_VALUE;
++            },
++            $text
++        ) ?? $text;
++    }
++}
+diff --git a/app/Services/Elabel/DynamicArchiveService.php b/app/Services/Elabel/DynamicArchiveService.php
+index e70c410..510b4bd 100644
+--- a/app/Services/Elabel/DynamicArchiveService.php
++++ b/app/Services/Elabel/DynamicArchiveService.php
+@@ -280,16 +280,17 @@ public function storeUploadedFile(UploadedFile $file, string $subfolder, string
+      */
+     public function logActivity(string $action, string $module, string $description, ?string $refType = null, ?int $refId = null): void
+     {
+-        ElabelActivityLog::create([
+-            'user_id'        => Auth::id() ?: 1,
+-            'action'         => $action,
+-            'module'         => $module,
+-            'description'    => $description,
+-            'reference_type' => $refType,
+-            'reference_id'   => $refId,
+-            'ip_address'     => request()->ip(),
+-            'user_agent'     => request()->userAgent(),
+-            'created_at'     => now(),
+-        ]);
++        app(\App\Services\ActivityRecordingService::class)->record(new \App\DataTransferObjects\ActivityRecordData(
++            moduleKey: 'elabel',
++            actionKey: $action,
++            description: $description,
++            type: 'info',
++            subjectType: $refType,
++            subjectId: $refId,
++            sourceTable: 'elabel_activity_logs',
++            elabelModule: $module,
++            referenceType: $refType,
++            referenceId: $refId,
++        ));
+     }
+ }
+diff --git a/app/Services/Erandis/VehicleService.php b/app/Services/Erandis/VehicleService.php
+index e7d1e74..4838696 100644
+--- a/app/Services/Erandis/VehicleService.php
++++ b/app/Services/Erandis/VehicleService.php
+@@ -709,19 +709,22 @@ public function mergeMultipleOpds(int $targetOpdId, array $sourceOpdIds): array
+                 $source->delete();
+             }
+ 
+-            // 7. Catat Log Aktivitas
+-            \App\Models\Activity::log(
+-                "Menggabungkan " . count($deletedOpdNames) . " OPD ke dalam instansi \"{$target->nama}\"",
+-                'warning',
+-                \App\Models\Activity::MODULE_ERANDIS,
+-                'erandis',
+-                [
+-                    'Target OPD' => $target->nama,
+-                    'OPD Sumber Dilebur' => implode(', ', $deletedOpdNames),
+-                    'Kendaraan Real Dipindahkan' => $movedVehiclesReal,
+-                    'Kendaraan e-BMD Dipindahkan' => $movedVehiclesEbmd,
+-                    'Sub-OPD Dipindahkan' => $movedSubOpds,
+-                ]
++            // 7. Catat Log Aktivitas (terstandar B3 dengan correlation_id)
++            app(\App\Services\ActivityRecordingService::class)->recordBatch(
++                moduleKey: 'erandis',
++                actionKey: 'merge',
++                description: 'Menggabungkan ' . count($deletedOpdNames) . " OPD ke dalam instansi \"{$target->nama}\"",
++                summaryPayload: [
++                    'target_opd_id' => $targetOpdId,
++                    'target_opd' => $target->nama,
++                    'merged_opds' => $deletedOpdNames,
++                    'moved_vehicles_real' => $movedVehiclesReal,
++                    'moved_vehicles_ebmd' => $movedVehiclesEbmd,
++                    'moved_sub_opds' => $movedSubOpds,
++                ],
++                type: 'warning',
++                subjectType: 'opd',
++                isMandatoryAudit: true,
+             );
+ 
+             // 8. Invalidate seluruh cache statistik
+diff --git a/app/Support/ActivityBatchContext.php b/app/Support/ActivityBatchContext.php
+new file mode 100644
+index 0000000..6f04245
+--- /dev/null
++++ b/app/Support/ActivityBatchContext.php
+@@ -0,0 +1,73 @@
++<?php
++
++namespace App\Support;
++
++use Illuminate\Support\Str;
++
++/**
++ * Konteks eksekusi batch untuk mencegah pencatatan ganda oleh Observer
++ * selama operasi massal atau rekonsiliasi lintas modul, serta membawa
++ * correlation_id yang konsisten.
++ */
++final class ActivityBatchContext
++{
++    private int $suppressDepth = 0;
++
++    /** @var array<int, string> */
++    private array $correlationStack = [];
++
++    public function isSuppressed(): bool
++    {
++        return $this->suppressDepth > 0;
++    }
++
++    public function currentCorrelationId(): ?string
++    {
++        if (empty($this->correlationStack)) {
++            return null;
++        }
++
++        return $this->correlationStack[array_key_last($this->correlationStack)];
++    }
++
++    /**
++     * Menjalankan callback dengan Observer pencatatan ditekan (mencegah duplikasi per baris)
++     * dan tetap menyediakan correlation_id untuk entri ringkasan batch.
++     *
++     * @template TReturn
++     * @param  callable(string): TReturn  $callback
++     * @return TReturn
++     */
++    public function suppress(callable $callback, ?string $correlationId = null): mixed
++    {
++        $cid = ($correlationId !== null && trim($correlationId) !== '') ? trim($correlationId) : (string) Str::uuid();
++        $this->suppressDepth++;
++        $this->correlationStack[] = $cid;
++
++        try {
++            return $callback($cid);
++        } finally {
++            array_pop($this->correlationStack);
++            $this->suppressDepth = max(0, $this->suppressDepth - 1);
++        }
++    }
++
++    /**
++     * Menjalankan callback dengan correlation_id aktif tanpa menekan Observer.
++     *
++     * @template TReturn
++     * @param  callable(string): TReturn  $callback
++     * @return TReturn
++     */
++    public function withCorrelation(callable $callback, ?string $correlationId = null): mixed
++    {
++        $cid = ($correlationId !== null && trim($correlationId) !== '') ? trim($correlationId) : (string) Str::uuid();
++        $this->correlationStack[] = $cid;
++
++        try {
++            return $callback($cid);
++        } finally {
++            array_pop($this->correlationStack);
++        }
++    }
++}
+diff --git a/tests/Feature/Phase1bB3/ActivityRecordingCoreTest.php b/tests/Feature/Phase1bB3/ActivityRecordingCoreTest.php
+new file mode 100644
+index 0000000..cc806a0
+--- /dev/null
++++ b/tests/Feature/Phase1bB3/ActivityRecordingCoreTest.php
+@@ -0,0 +1,292 @@
++<?php
++
++namespace Tests\Feature\Phase1bB3;
++
++use App\DataTransferObjects\ActivityRecordData;
++use App\Enums\UserRole;
++use App\Models\Opd;
++use App\Models\User;
++use App\Services\ActivityLogService;
++use App\Services\ActivityRecordingService;
++use App\Services\ActivitySanitizer;
++use App\Support\Phase1bB2\B2CandidateSchemaManager;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++use Illuminate\Support\Str;
++use InvalidArgumentException;
++use RuntimeException;
++use Tests\Support\IsolatedDatabaseGuard;
++use Tests\TestCase;
++
++/**
++ * Pengujian inti ActivityRecordingService, ActivitySanitizer, dan konsistensi transaksi (B3).
++ */
++class ActivityRecordingCoreTest extends TestCase
++{
++    protected function setUp(): void
++    {
++        parent::setUp();
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++        $this->cleanupRows();
++        $this->ensureMinimalSchema();
++        ActivityRecordingService::resetColumnCache();
++    }
++
++    protected function tearDown(): void
++    {
++        try {
++            IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++            $this->cleanupRows();
++        } finally {
++            parent::tearDown();
++        }
++    }
++
++    private function cleanupRows(): void
++    {
++        B2CandidateSchemaManager::uninstallInIsolatedTestOnly();
++        foreach (['activities', 'elabel_activity_logs', 'users', 'opds'] as $t) {
++            if (Schema::hasTable($t)) {
++                DB::table($t)->delete();
++            }
++        }
++    }
++
++    private function ensureMinimalSchema(): void
++    {
++        if (DB::getDriverName() !== 'sqlite') {
++            B2CandidateSchemaManager::install(['projections', 'journals']);
++            return;
++        }
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe(true);
++
++        if (!Schema::hasTable('opds')) {
++            Schema::create('opds', function (Blueprint $table) {
++                $table->id();
++                $table->string('nama');
++                $table->string('singkatan')->nullable();
++                $table->text('alamat')->nullable();
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('users')) {
++            Schema::create('users', function (Blueprint $table) {
++                $table->id();
++                $table->string('name');
++                $table->string('email')->unique();
++                $table->timestamp('email_verified_at')->nullable();
++                $table->string('password');
++                $table->string('role')->default('opd');
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('avatar')->nullable();
++                $table->text('plain_password')->nullable();
++                $table->string('admin_template')->nullable();
++                $table->rememberToken();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('activities')) {
++            Schema::create('activities', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->unsignedTinyInteger('module_id')->default(1);
++                $table->string('module_key', 32)->default('erandis');
++                $table->string('description');
++                $table->string('type')->default('info');
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('elabel_activity_logs')) {
++            Schema::create('elabel_activity_logs', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->string('action', 40);
++                $table->string('module', 80);
++                $table->string('description', 255);
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->string('reference_type', 80)->nullable();
++                $table->unsignedInteger('reference_id')->nullable();
++                $table->string('ip_address', 45)->nullable();
++                $table->string('user_agent', 255)->nullable();
++                $table->dateTime('created_at')->nullable();
++            });
++        }
++
++        B2CandidateSchemaManager::install(['projections', 'journals']);
++    }
++
++    public function test_dto_requires_explicit_valid_module_and_action(): void
++    {
++        $this->expectException(InvalidArgumentException::class);
++        new ActivityRecordData(
++            moduleKey: 'modul_asal',
++            actionKey: 'create',
++            description: 'Tidak boleh diterima',
++        );
++    }
++
++    public function test_sanitizer_matches_read_service_and_truncates_description_safely(): void
++    {
++        $recorder = app(ActivityRecordingService::class);
++        $reader = app(ActivityLogService::class);
++
++        $longDesc = str_repeat('A', 240) . ' token=SECRET_WRITE_999 Bearer abcdefghij ' . str_repeat('Z', 50);
++        $res = $recorder->record(new ActivityRecordData(
++            moduleKey: 'sipat',
++            actionKey: 'update',
++            description: $longDesc,
++            type: 'warning',
++            oldData: ['api_key' => 'RAHASIA_KEY_1', 'nama' => 'Tanah A'],
++            newData: ['nested' => ['password' => 'RAHASIA_PWD_2'], 'nama' => 'Tanah B'],
++        ));
++
++        $row = DB::table('activities')->where('id', $res['source_id'])->first();
++        $this->assertLessThanOrEqual(255, mb_strlen($row->description, 'UTF-8'));
++        $this->assertStringNotContainsString('SECRET_WRITE_999', $row->description);
++        $this->assertStringNotContainsString('RAHASIA_KEY_1', (string) $row->old_data);
++        $this->assertStringNotContainsString('RAHASIA_PWD_2', (string) $row->new_data);
++        $this->assertStringContainsString(ActivitySanitizer::REDACTED_VALUE, (string) $row->old_data);
++
++        // Pastikan pembacaan R2.1 menghasilkan output identik
++        $this->assertSame(
++            ActivitySanitizer::sanitizeInlineText('Verifikasi: token=UJI_B3'),
++            $reader->sanitizeInlineText('Verifikasi: token=UJI_B3')
++        );
++    }
++
++    public function test_actor_snapshot_captured_and_distinguished_from_correlation_id_when_b2_enabled(): void
++    {
++        config()->set('activity_b2.enabled', true);
++
++        $opd = Opd::create(['nama' => 'Dinas Bina Marga Uji', 'singkatan' => 'DBM', 'aktif' => true]);
++        $user = User::factory()->create([
++            'name' => 'Operator Historis B3',
++            'email' => 'op.hist@test.local',
++            'role' => UserRole::OPD,
++            'opd_id' => $opd->id,
++        ]);
++
++        $this->actingAs($user);
++        $correlationId = (string) Str::uuid();
++        $recorder = app(ActivityRecordingService::class);
++
++        $res = $recorder->record(new ActivityRecordData(
++            moduleKey: 'sipat',
++            actionKey: 'update',
++            description: 'Perbarui bidang tanah uji',
++            type: 'warning',
++            subjectType: 'aset_tanah',
++            subjectId: 99,
++            correlationId: $correlationId,
++        ));
++
++        $this->assertTrue($res['recorded']);
++        $this->assertNotNull($res['event_uuid']);
++        $this->assertSame($correlationId, $res['correlation_id']);
++        $this->assertNotSame($res['event_uuid'], $res['correlation_id']);
++
++        $proj = DB::table('activity_event_projections')
++            ->where('source_table', 'activities')
++            ->where('source_id', $res['source_id'])
++            ->first();
++
++        $this->assertNotNull($proj);
++        $this->assertSame('captured', $proj->actor_identity_status);
++        $this->assertSame('Operator Historis B3', $proj->actor_name);
++        $this->assertSame('opd', $proj->actor_role);
++        $this->assertSame((int) $opd->id, (int) $proj->actor_opd_id);
++        $this->assertSame('Dinas Bina Marga Uji', $proj->actor_opd_name);
++
++        // Mutasi profil user saat ini tidak boleh mengubah snapshot historis
++        $user->update(['name' => 'Nama Berubah Setelah Kejadian']);
++        $projAfter = DB::table('activity_event_projections')->where('id', $proj->id)->first();
++        $this->assertSame('Operator Historis B3', $projAfter->actor_name);
++    }
++
++    public function test_compatible_when_b2_disabled_and_recovers_safely_if_projection_fails_after_commit(): void
++    {
++        // 1. Saat B2 non-aktif (default production), penulisan sukses hanya ke tabel sumber
++        config()->set('activity_b2.enabled', false);
++        $recorder = app(ActivityRecordingService::class);
++
++        $r1 = $recorder->record(new ActivityRecordData(
++            moduleKey: 'erandis',
++            actionKey: 'create',
++            description: 'Aktivitas saat B2 non-aktif',
++            type: 'success',
++        ));
++        $this->assertTrue($r1['recorded']);
++        $this->assertNull($r1['journal_id']);
++        $this->assertSame(0, DB::table('activity_event_projections')->count());
++
++        // 2. Saat B2 aktif tetapi proyeksi gagal di afterCommit(), transaksi bisnis tetap bertahan & fallback tersanitasi ditulis
++        $tmpLog = sys_get_temp_dir() . '/sipat_b3_fallback_' . uniqid() . '.log';
++        config()->set('logging.channels.audit_fallback_b3_test', [
++            'driver' => 'single',
++            'path' => $tmpLog,
++            'level' => 'warning',
++        ]);
++        config()->set('activity_b2.enabled', true);
++        config()->set('activity_b2.fallback_channel', 'audit_fallback_b3_test');
++
++        $mockProj = $this->createMock(\App\Services\Phase1bB2\ActivityProjectionService::class);
++        $mockProj->method('projectRecord')->willThrowException(new RuntimeException('Simulasi gagal proyeksi token=RAHASIA_LOG_ERROR'));
++        $this->app->instance(\App\Services\Phase1bB2\ActivityProjectionService::class, $mockProj);
++
++        $recorderWithFail = app(ActivityRecordingService::class);
++        $r2 = $recorderWithFail->record(new ActivityRecordData(
++            moduleKey: 'sipat',
++            actionKey: 'update',
++            description: 'Transaksi bisnis tetap commit meski proyeksi gagal',
++            type: 'info',
++        ));
++
++        $this->assertTrue($r2['recorded']);
++        $this->assertDatabaseHas('activities', ['id' => $r2['source_id']]);
++        $this->assertFileExists($tmpLog);
++        $logContent = (string) file_get_contents($tmpLog);
++        $this->assertStringContainsString('PROJECTION_WRITE_FAILED', $logContent);
++        $this->assertStringNotContainsString('RAHASIA_LOG_ERROR', $logContent);
++        @unlink($tmpLog);
++    }
++
++    public function test_mandatory_audit_rolls_back_business_transaction_if_journal_fails(): void
++    {
++        config()->set('activity_b2.enabled', true);
++
++        $mockJournal = $this->createMock(\App\Services\Phase1bB2\ActivityAdminJournalService::class);
++        $mockJournal->method('append')->willThrowException(new RuntimeException('Simulasi kegagalan jurnal wajib'));
++        $this->app->instance(\App\Services\Phase1bB2\ActivityAdminJournalService::class, $mockJournal);
++
++        $recorder = app(ActivityRecordingService::class);
++        $rolledBack = false;
++
++        try {
++            DB::transaction(function () use ($recorder): void {
++                Opd::withoutEvents(function (): void {
++                    Opd::create(['nama' => 'OPD Harus Rollback', 'singkatan' => 'OHR', 'aktif' => true]);
++                });
++
++                $recorder->record(new ActivityRecordData(
++                    moduleKey: 'system',
++                    actionKey: 'delete',
++                    description: 'Aksi administratif wajib audit',
++                    type: 'danger',
++                    isMandatoryAudit: true,
++                ));
++            });
++        } catch (RuntimeException) {
++            $rolledBack = true;
++        }
++
++        $this->assertTrue($rolledBack);
++        $this->assertSame(0, DB::table('opds')->where('nama', 'OPD Harus Rollback')->count());
++        $this->assertSame(0, DB::table('activities')->count());
++    }
++}
+diff --git a/tests/Feature/Phase1bB3/AuthAndBulkReconciliationRecordingTest.php b/tests/Feature/Phase1bB3/AuthAndBulkReconciliationRecordingTest.php
+new file mode 100644
+index 0000000..973ecef
+--- /dev/null
++++ b/tests/Feature/Phase1bB3/AuthAndBulkReconciliationRecordingTest.php
+@@ -0,0 +1,225 @@
++<?php
++
++namespace Tests\Feature\Phase1bB3;
++
++use App\Enums\UserRole;
++use App\Models\Bangunan;
++use App\Models\Opd;
++use App\Models\Pemanfaatan\PemanfaatanBmd;
++use App\Models\User;
++use App\Services\ActivityRecordingService;
++use App\Services\Elabel\DynamicArchiveService;
++use Illuminate\Auth\Events\Failed;
++use Illuminate\Auth\Events\Lockout;
++use Illuminate\Auth\Events\Login;
++use Illuminate\Auth\Events\Logout;
++use Illuminate\Auth\Events\PasswordReset;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Event;
++use Illuminate\Support\Facades\Schema;
++use Tests\Support\IsolatedDatabaseGuard;
++use Tests\TestCase;
++
++/**
++ * Pengujian listener autentikasi, observer modul prioritas (OPD, Bangunan, Pemanfaatan),
++ * dan perbaikan DynamicArchiveService (tanpa Auth::id() ?: 1).
++ */
++class AuthAndBulkReconciliationRecordingTest extends TestCase
++{
++    private Opd $opd;
++    private User $user;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++        $this->ensureSchema();
++        $this->cleanupRows();
++        ActivityRecordingService::resetColumnCache();
++
++        $this->opd = Opd::withoutEvents(fn () => Opd::create(['nama' => 'Dinas Pendidikan Uji', 'singkatan' => 'DISDIK', 'aktif' => true]));
++        $this->user = User::withoutEvents(fn () => User::factory()->create([
++            'name' => 'Pegawai Auth Uji',
++            'email' => 'auth.b3@test.local',
++            'role' => UserRole::OPD,
++            'opd_id' => $this->opd->id,
++        ]));
++    }
++
++    protected function tearDown(): void
++    {
++        try {
++            IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++            $this->cleanupRows();
++        } finally {
++            parent::tearDown();
++        }
++    }
++
++    private function cleanupRows(): void
++    {
++        foreach (['activities', 'elabel_activity_logs', 'pemanfaatan_bmd', 'aset_bangunan', 'users', 'opds'] as $t) {
++            if (Schema::hasTable($t)) {
++                DB::table($t)->delete();
++            }
++        }
++    }
++
++    private function ensureSchema(): void
++    {
++        if (DB::getDriverName() !== 'sqlite') {
++            return;
++        }
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe(true);
++
++        if (!Schema::hasTable('opds')) {
++            Schema::create('opds', function (Blueprint $table) {
++                $table->id();
++                $table->string('nama');
++                $table->string('singkatan')->nullable();
++                $table->text('alamat')->nullable();
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('sub_opds')) {
++            Schema::create('sub_opds', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->string('nama');
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('users')) {
++            Schema::create('users', function (Blueprint $table) {
++                $table->id();
++                $table->string('name');
++                $table->string('email')->unique();
++                $table->timestamp('email_verified_at')->nullable();
++                $table->string('password');
++                $table->string('role')->default('opd');
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('avatar')->nullable();
++                $table->text('plain_password')->nullable();
++                $table->string('admin_template')->nullable();
++                $table->rememberToken();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('activities')) {
++            Schema::create('activities', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->unsignedTinyInteger('module_id')->default(1);
++                $table->string('module_key', 32)->default('erandis');
++                $table->string('description');
++                $table->string('type')->default('info');
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('elabel_activity_logs')) {
++            Schema::create('elabel_activity_logs', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->string('action', 40);
++                $table->string('module', 80);
++                $table->string('description', 255);
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->string('reference_type', 80)->nullable();
++                $table->unsignedInteger('reference_id')->nullable();
++                $table->string('ip_address', 45)->nullable();
++                $table->string('user_agent', 255)->nullable();
++                $table->dateTime('created_at')->nullable();
++            });
++        }
++        if (!Schema::hasTable('aset_bangunan')) {
++            Schema::create('aset_bangunan', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->string('kode_bangunan')->nullable();
++                $table->string('nama_bangunan')->nullable();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('pemanfaatan_bmd')) {
++            Schema::create('pemanfaatan_bmd', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('kode_pemanfaatan')->nullable();
++                $table->string('judul_peruntukan')->nullable();
++                $table->string('bentuk_pemanfaatan')->default('sewa');
++                $table->string('status')->default('draft');
++                $table->timestamps();
++            });
++        }
++    }
++
++    public function test_auth_events_are_recorded_without_leaking_passwords_or_tokens(): void
++    {
++        Event::dispatch(new Login('web', $this->user, false));
++        Event::dispatch(new Logout('web', $this->user));
++        Event::dispatch(new Failed('web', $this->user, [
++            'email' => 'auth.b3@test.local',
++            'password' => 'PASSWORD_MENTAH_JANGAN_BOCOR_99',
++        ]));
++        Event::dispatch(new Lockout(Request::create('/login', 'POST', ['email' => 'auth.b3@test.local'])));
++        Event::dispatch(new PasswordReset($this->user));
++
++        $rows = DB::table('activities')->orderBy('id')->get();
++        $this->assertCount(5, $rows);
++
++        foreach ($rows as $row) {
++            $this->assertSame('system', $row->module_key);
++            $this->assertStringNotContainsString('PASSWORD_MENTAH_JANGAN_BOCOR_99', (string) $row->description);
++            $this->assertStringNotContainsString('PASSWORD_MENTAH_JANGAN_BOCOR_99', (string) $row->new_data);
++        }
++    }
++
++    public function test_dynamic_archive_service_does_not_fabricate_user_1_when_unauthenticated(): void
++    {
++        $service = app(DynamicArchiveService::class);
++        $service->logActivity('create', 'ARSIP_BIDANG', 'Registrasi arsip token=SECRET_ELABEL_99', 'archive_item', 12);
++
++        $row = DB::table('elabel_activity_logs')->first();
++        $this->assertNotNull($row);
++        $this->assertNull($row->user_id, 'Pelaku tidak boleh dikarang menjadi user_id=1 saat tidak login.');
++        $this->assertStringNotContainsString('SECRET_ELABEL_99', $row->description);
++        $this->assertStringContainsString('[DISAMARKAN]', $row->description);
++    }
++
++    public function test_bangunan_and_pemanfaatan_observers_record_explicit_modules(): void
++    {
++        $this->actingAs($this->user);
++
++        Bangunan::create([
++            'opd_id' => $this->opd->id,
++            'kode_bangunan' => 'KIBC-001',
++            'nama_bangunan' => 'Gedung Arsip Uji',
++        ]);
++
++        PemanfaatanBmd::create([
++            'opd_id' => $this->opd->id,
++            'kode_pemanfaatan' => 'PBMD-001',
++            'judul_peruntukan' => 'Sewa Kantin Uji',
++            'bentuk_pemanfaatan' => 'sewa',
++            'status' => 'draft',
++        ]);
++
++        $this->assertDatabaseHas('activities', [
++            'module_key' => 'bangunan',
++            'description' => 'Menambahkan data bangunan baru: Gedung Arsip Uji (KIBC-001)',
++        ]);
++        $this->assertDatabaseHas('activities', [
++            'module_key' => 'pemanfaatan',
++            'description' => 'Menambahkan data Pemanfaatan BMD [PBMD-001] - Sewa Kantin Uji',
++        ]);
++    }
++}
+diff --git a/tests/Feature/Phase1bB3/UserAndVehicleRecordingTest.php b/tests/Feature/Phase1bB3/UserAndVehicleRecordingTest.php
+new file mode 100644
+index 0000000..d224075
+--- /dev/null
++++ b/tests/Feature/Phase1bB3/UserAndVehicleRecordingTest.php
+@@ -0,0 +1,234 @@
++<?php
++
++namespace Tests\Feature\Phase1bB3;
++
++use App\Enums\UserRole;
++use App\Models\Opd;
++use App\Models\User;
++use App\Models\Vehicle;
++use App\Services\ActivityRecordingService;
++use App\Support\ActivityBatchContext;
++use App\Support\Phase1bB2\B2CandidateSchemaManager;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++use Illuminate\Support\Facades\Storage;
++use Tests\Support\IsolatedDatabaseGuard;
++use Tests\TestCase;
++
++/**
++ * Pembuktian mekanisme B3 pada dua jalur prioritas pertama:
++ * 1. Penghapusan & pengelolaan akun (UserObserver + jurnal wajib).
++ * 2. Perubahan & pembaruan massal kendaraan (VehicleObserver + ActivityBatchContext).
++ */
++class UserAndVehicleRecordingTest extends TestCase
++{
++    private User $superadmin;
++    private Opd $opd;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++        $this->cleanupRows();
++        $this->ensureSchema();
++        ActivityRecordingService::resetColumnCache();
++
++        if (DB::getDriverName() === 'sqlite') {
++            DB::statement('PRAGMA foreign_keys = ON');
++        }
++
++        Storage::fake('public');
++
++        $this->opd = Opd::withoutEvents(fn () => Opd::create(['nama' => 'Dinas Perhubungan Uji', 'singkatan' => 'DISHUB', 'aktif' => true]));
++        $this->superadmin = User::withoutEvents(fn () => User::factory()->create([
++            'name' => 'Superadmin B3',
++            'email' => 'sa.b3@test.local',
++            'role' => UserRole::SUPERADMIN,
++            'opd_id' => $this->opd->id,
++        ]));
++    }
++
++    protected function tearDown(): void
++    {
++        try {
++            IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++            $this->cleanupRows();
++        } finally {
++            parent::tearDown();
++        }
++    }
++
++    private function cleanupRows(): void
++    {
++        B2CandidateSchemaManager::uninstallInIsolatedTestOnly();
++        foreach (['activities', 'vehicles', 'users', 'opds'] as $t) {
++            if (Schema::hasTable($t)) {
++                DB::table($t)->delete();
++            }
++        }
++    }
++
++    private function ensureSchema(): void
++    {
++        if (DB::getDriverName() !== 'sqlite') {
++            B2CandidateSchemaManager::install(['projections', 'journals']);
++            return;
++        }
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe(true);
++
++        if (!Schema::hasTable('opds')) {
++            Schema::create('opds', function (Blueprint $table) {
++                $table->id();
++                $table->string('nama');
++                $table->string('singkatan')->nullable();
++                $table->text('alamat')->nullable();
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('sub_opds')) {
++            Schema::create('sub_opds', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->string('nama');
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('users')) {
++            Schema::create('users', function (Blueprint $table) {
++                $table->id();
++                $table->string('name');
++                $table->string('email')->unique();
++                $table->timestamp('email_verified_at')->nullable();
++                $table->string('password');
++                $table->string('role')->default('opd');
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('avatar')->nullable();
++                $table->text('plain_password')->nullable();
++                $table->string('admin_template')->nullable();
++                $table->rememberToken();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('vehicles')) {
++            Schema::create('vehicles', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('opd')->nullable();
++                $table->string('no_polisi')->nullable();
++                $table->string('merk')->nullable();
++                $table->string('tipe')->default('Minibus');
++                $table->string('jenis')->default('Roda 4');
++                $table->string('status')->default('Tersedia');
++                $table->string('no_rangka')->nullable();
++                $table->string('no_mesin')->nullable();
++                $table->string('nibar')->nullable();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('activities')) {
++            Schema::create('activities', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->unsignedTinyInteger('module_id')->default(1);
++                $table->string('module_key', 32)->default('erandis');
++                $table->string('description');
++                $table->string('type')->default('info');
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->timestamps();
++            });
++        }
++
++        B2CandidateSchemaManager::install(['projections', 'journals']);
++    }
++
++    public function test_user_deletion_records_standardized_system_activity_and_mandatory_journal(): void
++    {
++        config()->set('activity_b2.enabled', true);
++
++        $avatarPath = 'avatars/b3-target.png';
++        Storage::disk('public')->put($avatarPath, 'png');
++
++        $target = User::withoutEvents(fn () => User::factory()->create([
++            'name' => 'Target Hapus B3',
++            'email' => 'target.b3@test.local',
++            'role' => UserRole::OPD,
++            'opd_id' => $this->opd->id,
++            'avatar' => $avatarPath,
++        ]));
++
++        $this->actingAs($this->superadmin);
++        $target->delete();
++
++        $this->assertDatabaseHas('activities', [
++            'user_id' => $this->superadmin->id,
++            'module_key' => 'system',
++            'type' => 'danger',
++            'description' => 'Menghapus akun pengguna: target.b3@test.local',
++        ]);
++        $this->assertSame(1, DB::table('activities')->count());
++        $this->assertSame(1, DB::table('activity_admin_journals')->where('event_type', 'user.deleted')->count());
++        $this->assertSame(1, DB::table('activity_event_projections')->where('source_table', 'activities')->count());
++        Storage::disk('public')->assertMissing($avatarPath);
++    }
++
++    public function test_vehicle_observer_and_batch_suppression_prevent_duplicate_logs(): void
++    {
++        $this->actingAs($this->superadmin);
++
++        // 1. Mutasi tunggal melalui model Vehicle -> tercatat oleh VehicleObserver
++        $v1 = Vehicle::create([
++            'opd_id' => $this->opd->id,
++            'opd' => $this->opd->nama,
++            'no_polisi' => 'DN 1111 AB',
++            'merk' => 'Toyota Avanza',
++            'tipe' => 'Minibus',
++            'jenis' => 'Roda 4',
++            'status' => 'Tersedia',
++            'no_rangka' => 'RANGKA-111',
++            'no_mesin' => 'MESIN-111',
++        ]);
++        $v1->update(['merk' => 'Toyota Innova']);
++
++        $this->assertSame(2, DB::table('activities')->where('module_key', 'erandis')->count());
++
++        // 2. Operasi massal dengan ActivityBatchContext::suppress() -> hanya 1 entri ringkasan batch, BUKAN N log observer!
++        DB::table('activities')->delete();
++
++        app(ActivityBatchContext::class)->suppress(function (string $cid) use ($v1): void {
++            $v1->update(['no_rangka' => 'RANGKA111CLEAN']);
++            Vehicle::create([
++                'opd_id' => $this->opd->id,
++                'opd' => $this->opd->nama,
++                'no_polisi' => 'DN 2222 CD',
++                'merk' => 'Honda Beat',
++                'tipe' => 'Matic',
++                'jenis' => 'Roda 2',
++                'status' => 'Tersedia',
++                'no_rangka' => 'RANGKA-222',
++                'no_mesin' => 'MESIN-222',
++            ]);
++
++            app(ActivityRecordingService::class)->recordBatch(
++                moduleKey: 'erandis',
++                actionKey: 'bulk_update',
++                description: 'Pembersihan massal kendaraan uji [Jumlah data: 2]',
++                summaryPayload: ['affected_count' => 2],
++                type: 'info',
++                correlationId: $cid,
++                subjectType: 'vehicle',
++            );
++        });
++
++        $this->assertSame(1, DB::table('activities')->count());
++        $this->assertDatabaseHas('activities', [
++            'module_key' => 'erandis',
++            'description' => 'Pembersihan massal kendaraan uji [Jumlah data: 2]',
++        ]);
++    }
++}

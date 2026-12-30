@@ -280,16 +280,17 @@ class DynamicArchiveService
      */
     public function logActivity(string $action, string $module, string $description, ?string $refType = null, ?int $refId = null): void
     {
-        ElabelActivityLog::create([
-            'user_id'        => Auth::id() ?: 1,
-            'action'         => $action,
-            'module'         => $module,
-            'description'    => $description,
-            'reference_type' => $refType,
-            'reference_id'   => $refId,
-            'ip_address'     => request()->ip(),
-            'user_agent'     => request()->userAgent(),
-            'created_at'     => now(),
-        ]);
+        app(\App\Services\ActivityRecordingService::class)->record(new \App\DataTransferObjects\ActivityRecordData(
+            moduleKey: 'elabel',
+            actionKey: $action,
+            description: $description,
+            type: 'info',
+            subjectType: $refType,
+            subjectId: $refId,
+            sourceTable: 'elabel_activity_logs',
+            elabelModule: $module,
+            referenceType: $refType,
+            referenceId: $refId,
+        ));
     }
 }

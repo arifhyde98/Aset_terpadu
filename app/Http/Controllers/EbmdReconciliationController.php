@@ -725,13 +725,26 @@ class EbmdReconciliationController extends Controller implements HasMiddleware
                 IntegrationAuditLog::insert($auditLogsToInsert);
             }
 
+            app(\App\Services\ActivityRecordingService::class)->recordBatch(
+                moduleKey: $this->resolveActivityModuleForCategory($category),
+                actionKey: 'reconcile',
+                description: "Penyesuaian OPD Rekonsiliasi NIBAR [{$correlationId}] Kategori ({$category}). Total {$adjustedCount} aset dipindahkan ke {$targetOpdName}.",
+                summaryPayload: [
+                    'category' => $category,
+                    'adjusted_count' => $adjustedCount,
+                    'target_opd' => $targetOpdName,
+                    'correlation_id' => $correlationId,
+                ],
+                type: 'info',
+                correlationId: $correlationId,
+                subjectType: $category,
+            );
+
             DB::commit();
 
             if (in_array($category, ['vehicle', 'ebmd_vehicle'])) {
                 $this->vehicleService->invalidateDashboardStats(invalidateAllOpd: true);
             }
-
-            Activity::log("Penyesuaian OPD Rekonsiliasi NIBAR [{$correlationId}] Kategori ({$category}). Total {$adjustedCount} aset dipindahkan ke {$targetOpdName}.", 'info');
 
             return response()->json([
                 'success'        => true,
@@ -979,10 +992,28 @@ class EbmdReconciliationController extends Controller implements HasMiddleware
                 }
             }
 
-            // Simpan batch audit logs ke database
+            // Simpan batch audit logs ke database bersama ringkasan aktivitas dalam transaksi yang sama
             if (!empty($auditLogsToInsert)) {
                 IntegrationAuditLog::insert($auditLogsToInsert);
             }
+
+            $columnListStr = implode(', ', $selectedColumns);
+            app(\App\Services\ActivityRecordingService::class)->recordBatch(
+                moduleKey: $this->resolveActivityModuleForCategory($category),
+                actionKey: 'reconcile',
+                description: "Rekonsiliasi e-BMD NIBAR [{$correlationId}] Kategori ({$category}). Diperbarui: {$updatedCount}, Ditambahkan: {$insertedCount}, Dilewati: {$skippedCount}. Kolom: [{$columnListStr}]",
+                summaryPayload: [
+                    'category' => $category,
+                    'updated_count' => $updatedCount,
+                    'inserted_count' => $insertedCount,
+                    'skipped_count' => $skippedCount,
+                    'columns' => $selectedColumns,
+                    'correlation_id' => $correlationId,
+                ],
+                type: 'success',
+                correlationId: $correlationId,
+                subjectType: $category,
+            );
 
             // COMMIT TRANSAKSI
             DB::commit();
@@ -995,9 +1026,6 @@ class EbmdReconciliationController extends Controller implements HasMiddleware
             if (in_array($category, ['vehicle', 'ebmd_vehicle'])) {
                 $this->vehicleService->invalidateDashboardStats(invalidateAllOpd: true);
             }
-
-            $columnListStr = implode(', ', $selectedColumns);
-            Activity::log("Rekonsiliasi e-BMD NIBAR [{$correlationId}] Kategori ({$category}). Diperbarui: {$updatedCount}, Ditambahkan: {$insertedCount}, Dilewati: {$skippedCount}. Kolom: [{$columnListStr}]", 'success');
 
             return response()->json([
                 'success'        => true,
@@ -1015,6 +1043,19 @@ class EbmdReconciliationController extends Controller implements HasMiddleware
                 'message' => 'Gagal mengeksekusi rekonsiliasi data (Transaksi dibatalkan): ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Memetakan kategori rekonsiliasi e-BMD ke module_key resmi.
+     */
+    protected function resolveActivityModuleForCategory(string $category): string
+    {
+        return match (strtolower(trim($category))) {
+            'tanah' => 'sipat',
+            'bangunan' => 'bangunan',
+            'vehicle', 'ebmd_vehicle' => 'erandis',
+            default => 'other',
+        };
     }
 
     /**

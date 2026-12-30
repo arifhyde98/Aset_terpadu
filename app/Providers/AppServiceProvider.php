@@ -16,6 +16,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
         $this->app->scoped(\App\Services\UserDeletionContextStore::class);
+        $this->app->scoped(\App\Support\ActivityBatchContext::class);
     }
 
     /**
@@ -123,5 +124,8 @@ class AppServiceProvider extends ServiceProvider
                 }
             }
         });
+
+        // Listener autentikasi AuthActivityListener ditemukan otomatis oleh Laravel 12 Event Discovery
+        // (tidak didaftarkan ulang manual untuk mencegah eksekusi ganda).
     }
 }

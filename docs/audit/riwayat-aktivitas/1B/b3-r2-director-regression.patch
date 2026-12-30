@@ -1,0 +1,29 @@
+--- a/tests/Feature/Phase1bB3/AuthAndBulkReconciliationRecordingTest.php
++++ b/tests/Feature/Phase1bB3/AuthAndBulkReconciliationRecordingTest.php
+@@ -375,4 +375,26 @@
+ 
+         \App\Support\Phase1bB2\B2CandidateSchemaManager::uninstallInIsolatedTestOnly();
+     }
++
++    public function test_director_r2_adjust_opd_same_request_has_one_summary(): void
++    {
++        config()->set('activity_b2.enabled', false);
++        $this->actingAs($this->user);
++        $disk = \Illuminate\Support\Facades\Storage::fake('local');
++        $disk->put('sim.csv', "NIBAR\nGEDUNG-UJI\n");
++        \Illuminate\Support\Facades\Cache::put('op-test-b3', [
++            'user_id' => $this->user->id, 'file_path' => 'sim.csv',
++        ], 60);
++        $controller = app(\App\Http\Controllers\EbmdReconciliationController::class);
++        for ($i = 0; $i < 2; $i++) {
++            $request = Request::create('/rekon-ebmd/adjust-opd', 'POST', [
++                'import_token' => 'op-test-b3', 'asset_category' => 'bangunan',
++                'opd_id' => $this->opd->id, 'mapping' => ['nibar' => 0],
++            ]);
++            $request->headers->set('Idempotency-Key', 'test-adjust-b3');
++            $result = $controller->adjustOpd($request);
++            $this->assertSame(200, $result->getStatusCode(), $result->getContent());
++        }
++        $this->assertSame(1, DB::table('activities')->where('module_key', 'bangunan')->count());
++    }
+ }

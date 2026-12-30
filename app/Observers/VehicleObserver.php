@@ -2,29 +2,31 @@
 
 namespace App\Observers;
 
-use App\Models\Vehicle;
-use App\Models\Activity;
+use App\DataTransferObjects\ActivityRecordData;
 use App\Enums\UserRole;
+use App\Models\Vehicle;
+use App\Services\ActivityRecordingService;
 
 /**
  * Observer untuk Model Vehicle.
- * 
- * Mengelola audit trail dan otomatisasi data kendaraan.
+ *
+ * Mengelola audit trail terstandar via ActivityRecordingService dan otomatisasi OPD.
  */
 class VehicleObserver
 {
+    public function __construct(
+        private readonly ActivityRecordingService $recorder
+    ) {}
+
     /**
      * Menangani event "creating" kendaraan.
-     * 
-     * @param Vehicle $vehicle
-     * @return void
      */
     public function creating(Vehicle $vehicle): void
     {
         // Otomatis set opd_id saat create jika user adalah Admin OPD
         if (auth()->check() && auth()->user()->role === UserRole::OPD) {
             $vehicle->opd_id = auth()->user()->opd_id;
-            
+
             // Sinkronisasi teks OPD jika tersedia
             if (auth()->user()->opd) {
                 $vehicle->opd = auth()->user()->opd->nama;
@@ -34,27 +36,26 @@ class VehicleObserver
 
     /**
      * Menangani event "created" kendaraan.
-     * 
-     * @param Vehicle $vehicle
-     * @return void
      */
     public function created(Vehicle $vehicle): void
     {
-        Activity::log(
-            "Menambahkan kendaraan baru: {$vehicle->no_polisi} ({$vehicle->merk})",
-            'success',
-            Activity::MODULE_ERANDIS,
-            'erandis',
-            null,
-            $vehicle->toArray()
-        );
+        $this->recorder->record(new ActivityRecordData(
+            moduleKey: 'erandis',
+            actionKey: 'create',
+            description: "Menambahkan kendaraan baru: {$vehicle->no_polisi} ({$vehicle->merk})",
+            type: 'success',
+            subjectType: 'vehicle',
+            subjectId: (int) $vehicle->id,
+            oldData: null,
+            newData: $vehicle->toArray(),
+            opdId: $vehicle->opd_id ? (int) $vehicle->opd_id : null,
+            subOpdId: $vehicle->sub_opd_id ? (int) $vehicle->sub_opd_id : null,
+            skipWhenBatchSuppressed: true,
+        ));
     }
 
     /**
      * Menangani event "updated" kendaraan.
-     * 
-     * @param Vehicle $vehicle
-     * @return void
      */
     public function updated(Vehicle $vehicle): void
     {
@@ -72,31 +73,38 @@ class VehicleObserver
             $newData[$key] = $newVal;
         }
 
-        Activity::log(
-            "Memperbarui data kendaraan: {$vehicle->no_polisi}",
-            'warning',
-            Activity::MODULE_ERANDIS,
-            'erandis',
-            $oldData,
-            $newData
-        );
+        $this->recorder->record(new ActivityRecordData(
+            moduleKey: 'erandis',
+            actionKey: 'update',
+            description: "Memperbarui data kendaraan: {$vehicle->no_polisi}",
+            type: 'warning',
+            subjectType: 'vehicle',
+            subjectId: (int) $vehicle->id,
+            oldData: $oldData,
+            newData: $newData,
+            opdId: $vehicle->opd_id ? (int) $vehicle->opd_id : null,
+            subOpdId: $vehicle->sub_opd_id ? (int) $vehicle->sub_opd_id : null,
+            skipWhenBatchSuppressed: true,
+        ));
     }
 
     /**
      * Menangani event "deleted" kendaraan.
-     * 
-     * @param Vehicle $vehicle
-     * @return void
      */
     public function deleted(Vehicle $vehicle): void
     {
-        Activity::log(
-            "Menghapus data kendaraan: {$vehicle->no_polisi}",
-            'danger',
-            Activity::MODULE_ERANDIS,
-            'erandis',
-            $vehicle->toArray(),
-            null
-        );
+        $this->recorder->record(new ActivityRecordData(
+            moduleKey: 'erandis',
+            actionKey: 'delete',
+            description: "Menghapus data kendaraan: {$vehicle->no_polisi}",
+            type: 'danger',
+            subjectType: 'vehicle',
+            subjectId: (int) $vehicle->id,
+            oldData: $vehicle->toArray(),
+            newData: null,
+            opdId: $vehicle->opd_id ? (int) $vehicle->opd_id : null,
+            subOpdId: $vehicle->sub_opd_id ? (int) $vehicle->sub_opd_id : null,
+            skipWhenBatchSuppressed: true,
+        ));
     }
 }

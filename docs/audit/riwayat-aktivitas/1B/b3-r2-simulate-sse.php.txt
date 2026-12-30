@@ -1,0 +1,29 @@
+<?php
+namespace App\Http\Controllers\Admin;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
+function exec($command, &$output, &$code) {
+    $output = ['synthetic failure'];
+    $code = 1;
+}
+if (function_exists('exec') || getenv('APP_ENV') !== 'testing' || getenv('DB_DATABASE') !== ':memory:') exit(1);
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+\Tests\Support\IsolatedDatabaseGuard::assertCurrentConnectionSafe();
+config(['activity_b2.enabled'=>true]);
+DB::statement('CREATE TABLE activities (id INTEGER PRIMARY KEY, user_id INTEGER, module_key TEXT, module_id INTEGER, description TEXT, type TEXT, old_data TEXT, new_data TEXT, created_at TEXT, updated_at TEXT)');
+\App\Support\Phase1bB2\B2CandidateSchemaManager::install(['journals']);
+DB::swap(new class(DB::getFacadeRoot()) {
+    public function __construct(private $db) {}
+    public function __call($name,$args) {
+        if($name==='select' && str_starts_with($args[0], 'SHOW TABLES')) return [(object)['name'=>'synthetic_table']];
+        return $this->db->$name(...$args);
+    }
+});
+app(BackupController::class)->syncDbStream(Request::create('/test'))->sendContent();
+echo json_encode(DB::table('activity_admin_journals')->pluck('event_type'));
+
+$events = DB::table('activity_admin_journals')->pluck('event_type')->all();
+exit(in_array('database.sync_failed', $events, true) && !in_array('database.sync_completed', $events, true) ? 0 : 1);
