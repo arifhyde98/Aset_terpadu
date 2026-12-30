@@ -693,6 +693,10 @@ class ActivityLogService
             $hasCreatedAt = in_array('created_at', $srcCols, true);
 
             $descExpr = $this->sourceDescriptionSql($source, $srcCols);
+            // Ekstraksi JSON dan kolom audit lama dapat memiliki kolasi berbeda saat LIKE.
+            if ($source === self::SOURCE_AUDIT_LOGS) {
+                $descExpr = $this->normalizeStringSql($descExpr);
+            }
             $userMatchSql = $this->buildUserMatchSql($hasUserName, $hasUserEmail);
             $sensitiveSql = $this->buildSensitiveIndicatorSql($descExpr);
             $needsForList = in_array($source, $relevantSources, true);
