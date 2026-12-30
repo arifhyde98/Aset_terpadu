@@ -728,12 +728,12 @@
                             <div class="flex-grow-1 min-width-0">
                                 <h6 class="mb-0.5 fw-bold text-body small text-truncate" title="{{ $log->nama_aset ?? 'Update Status BPN' }}">{{ $log->nama_aset ?? 'Update Status BPN' }}</h6>
                                 <p class="mb-0 text-secondary small text-truncate" title="{{ $log->nama_status ?? 'Pembaruan data' }}">
-                                    {{ $log->nama_status ?? 'Pembaruan data' }} oleh <strong class="text-body">{{ $log->user_name ?? 'Sistem' }}</strong>
+                                    {{ $log->nama_status ?? 'Pembaruan data' }} oleh <strong class="text-body">{{ $log->user_name ?? 'Pelaku tidak diketahui' }}</strong>
                                 </p>
                             </div>
                             <div class="text-end flex-shrink-0">
                                 <span class="badge bg-body text-secondary font-monospace" style="font-size: 0.7rem;">
-                                    {{ \Carbon\Carbon::parse($log->created_at)->diffForHumans() }}
+                                    {{ !empty($log->created_at) ? \Carbon\Carbon::parse($log->created_at)->diffForHumans() : 'Waktu tidak tersedia' }}
                                 </span>
                             </div>
                         </div>

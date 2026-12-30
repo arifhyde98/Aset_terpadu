@@ -37,9 +37,9 @@ class UnifiedAssetSearchService
             $totalArsip = $totalBpkb + $totalSertifikat + $totalPenyerahan;
             $totalAset = $totalKendaraan + $totalTanah;
 
-            // Integrasikan langsung dengan Rekap Resmi SIPAT Dashboard agar 100% identik & real-time
+            // Integrasikan langsung dengan Rekap Resmi SIPAT Dashboard (agregat kabupaten tanpa recentLogs)
             $sipatService = app(\App\Services\Sipat\SipatService::class);
-            $sipatStats = $sipatService->getDashboardStats();
+            $sipatStats = $sipatService->getPortalDashboardStats();
 
             $bersertifikat = (int) ($sipatStats['asetBersertifikat'] ?? 396);
             $proses = (int) (($sipatStats['asetProses'] ?? 54) + ($sipatStats['asetKendala'] ?? 23));

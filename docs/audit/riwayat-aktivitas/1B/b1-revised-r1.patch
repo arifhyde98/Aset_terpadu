@@ -1,0 +1,3400 @@
+diff --git a/app/Console/Commands/ImportElabelDataCommand.php b/app/Console/Commands/ImportElabelDataCommand.php
+index 4bdbbbe..edc8374 100644
+--- a/app/Console/Commands/ImportElabelDataCommand.php
++++ b/app/Console/Commands/ImportElabelDataCommand.php
+@@ -3,34 +3,63 @@
+ namespace App\Console\Commands;
+ 
+ use Illuminate\Console\Command;
++use Illuminate\Support\ConfigurationUrlParser;
+ use Illuminate\Support\Facades\DB;
++use PDO;
++use RuntimeException;
+ 
+ class ImportElabelDataCommand extends Command
+ {
++    /** @var array<int, string> */
++    private const FORBIDDEN_DBS = [
++        'db_sipat_terpadu',
++        'db_sipat_staging',
++        'elabel',
++        'e_randis_php_testing',
++        'mysql',
++        'information_schema',
++        'performance_schema',
++        'sys',
++    ];
++
++    private const ISOLATED_SOCKET_PREFIX = '/tmp/sipat_';
++    private const ISOLATED_DB_PATTERN = '/^sipat_[a-z0-9_]*isolated[a-z0-9_]*$/i';
++    private const SQL_IDENTIFIER_PATTERN = '/^[a-zA-Z0-9_]+$/';
++
+     /**
+      * The name and signature of the console command.
+      *
+      * @var string
+      */
+-    protected $signature = 'elabel:import-data';
++    protected $signature = 'elabel:import-data
++        {--allow-isolated-test-import : Izinkan eksekusi hanya pada lingkungan uji terisolasi}
++        {--source-connection=mysql : Nama koneksi database sumber terisolasi}
++        {--source-db=elabel : Nama database sumber terisolasi}';
+ 
+     /**
+      * The console command description.
+      *
+      * @var string
+      */
+-    protected $description = 'Import all legacy data from elabel database into db_sipat_terpadu elabel_* tables';
++    protected $description = 'Import legacy eLabel data (DIBLOKIR di production; hanya untuk uji terisolasi)';
+ 
+     /**
+      * Execute the console command.
+      */
+-    public function handle()
++    public function handle(): int
+     {
+-        $this->info('Starting eLabel Data Migration...');
++        try {
++            [$sourceConnection, $sourceDb] = $this->guardIsolatedExecution();
++        } catch (RuntimeException $e) {
++            $this->error($e->getMessage());
++            return self::FAILURE;
++        }
++
++        $this->info('Starting isolated eLabel Data Migration...');
+ 
+-        // 1. Build User Mapping Map (elabel user_id -> sipat_terpadu user_id)
++        // 1. Build User Mapping Map (source user_id -> target user_id)
+         $this->info('Mapping users...');
+-        $legacyUsers = DB::connection('mysql')->select("SELECT * FROM elabel.users");
++        $legacyUsers = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`users`");
+         $defaultAdminId = DB::table('users')->value('id') ?? 1;
+         $userMap = [];
+ 
+@@ -39,15 +68,13 @@ public function handle()
+                 ->where('email', $lUser->email)
+                 ->value('id');
+ 
+-            if ($matchedId) {
+-                $userMap[$lUser->id] = $matchedId;
+-            } else {
+-                $userMap[$lUser->id] = $defaultAdminId;
+-            }
++            $userMap[$lUser->id] = $matchedId ?: $defaultAdminId;
+         }
+ 
+-        $resolveUser = function ($oldId) use ($userMap, $defaultAdminId) {
+-            if (!$oldId) return $defaultAdminId;
++        $resolveUser = static function ($oldId) use ($userMap, $defaultAdminId) {
++            if (!$oldId) {
++                return $defaultAdminId;
++            }
+             return $userMap[$oldId] ?? $defaultAdminId;
+         };
+ 
+@@ -58,7 +85,7 @@ public function handle()
+             // 1. elabel_boxes
+             $this->info('Migrating boxes...');
+             DB::table('elabel_boxes')->truncate();
+-            $boxes = DB::connection('mysql')->select("SELECT * FROM elabel.boxes");
++            $boxes = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`boxes`");
+             foreach ($boxes as $row) {
+                 DB::table('elabel_boxes')->insert([
+                     'id'           => $row->id,
+@@ -75,7 +102,7 @@ public function handle()
+             // 2. elabel_box_years
+             $this->info('Migrating box_years...');
+             DB::table('elabel_box_years')->truncate();
+-            $boxYears = DB::connection('mysql')->select("SELECT * FROM elabel.box_years");
++            $boxYears = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`box_years`");
+             foreach ($boxYears as $row) {
+                 DB::table('elabel_box_years')->insert([
+                     'id'     => $row->id,
+@@ -88,7 +115,7 @@ public function handle()
+             // 3. elabel_bpkb
+             $this->info('Migrating bpkb...');
+             DB::table('elabel_bpkb')->truncate();
+-            $bpkbRows = DB::connection('mysql')->select("SELECT * FROM elabel.bpkb");
++            $bpkbRows = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`bpkb`");
+             foreach ($bpkbRows as $row) {
+                 $pdfPath = $row->pdf_path;
+                 if ($pdfPath && strpos($pdfPath, 'elabel/') !== 0) {
+@@ -122,7 +149,7 @@ public function handle()
+             // 4. elabel_bpkb_deletes
+             $this->info('Migrating bpkb_deletes...');
+             DB::table('elabel_bpkb_deletes')->truncate();
+-            $bpkbDeletes = DB::connection('mysql')->select("SELECT * FROM elabel.bpkb_deletes");
++            $bpkbDeletes = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`bpkb_deletes`");
+             foreach ($bpkbDeletes as $row) {
+                 $pdfPath = $row->pdf_path;
+                 if ($pdfPath && strpos($pdfPath, 'elabel/') !== 0) {
+@@ -165,7 +192,7 @@ public function handle()
+             // 5. elabel_sertifikat_boxes
+             $this->info('Migrating sertifikat_boxes...');
+             DB::table('elabel_sertifikat_boxes')->truncate();
+-            $sertifikatBoxes = DB::connection('mysql')->select("SELECT * FROM elabel.sertifikat_boxes");
++            $sertifikatBoxes = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`sertifikat_boxes`");
+             foreach ($sertifikatBoxes as $row) {
+                 DB::table('elabel_sertifikat_boxes')->insert([
+                     'id'         => $row->id,
+@@ -181,7 +208,7 @@ public function handle()
+             // 6. elabel_sertifikat_tanah
+             $this->info('Migrating sertifikat_tanah...');
+             DB::table('elabel_sertifikat_tanah')->truncate();
+-            $sertifikatRows = DB::connection('mysql')->select("SELECT * FROM elabel.sertifikat_tanah");
++            $sertifikatRows = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`sertifikat_tanah`");
+             foreach ($sertifikatRows as $row) {
+                 $pdfPath = $row->pdf_path;
+                 if ($pdfPath) {
+@@ -218,7 +245,7 @@ public function handle()
+             // 7. elabel_surat_penyerahan_boxes
+             $this->info('Migrating surat_penyerahan_boxes...');
+             DB::table('elabel_surat_penyerahan_boxes')->truncate();
+-            $spBoxes = DB::connection('mysql')->select("SELECT * FROM elabel.surat_penyerahan_boxes");
++            $spBoxes = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`surat_penyerahan_boxes`");
+             foreach ($spBoxes as $row) {
+                 DB::table('elabel_surat_penyerahan_boxes')->insert([
+                     'id'         => $row->id,
+@@ -234,7 +261,7 @@ public function handle()
+             // 8. elabel_surat_penyerahan
+             $this->info('Migrating surat_penyerahan...');
+             DB::table('elabel_surat_penyerahan')->truncate();
+-            $spRows = DB::connection('mysql')->select("SELECT * FROM elabel.surat_penyerahan");
++            $spRows = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`surat_penyerahan`");
+             foreach ($spRows as $row) {
+                 $pdfPath = $row->pdf_path;
+                 if ($pdfPath && strpos($pdfPath, 'elabel/') !== 0) {
+@@ -265,7 +292,7 @@ public function handle()
+             // 9. elabel_loans
+             $this->info('Migrating loans...');
+             DB::table('elabel_loans')->truncate();
+-            $loans = DB::connection('mysql')->select("SELECT * FROM elabel.loans");
++            $loans = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`loans`");
+             foreach ($loans as $row) {
+                 DB::table('elabel_loans')->insert([
+                     'id'                => $row->id,
+@@ -291,7 +318,7 @@ public function handle()
+             // 10. elabel_loan_histories
+             $this->info('Migrating loan_histories...');
+             DB::table('elabel_loan_histories')->truncate();
+-            $histories = DB::connection('mysql')->select("SELECT * FROM elabel.loan_histories");
++            $histories = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`loan_histories`");
+             foreach ($histories as $row) {
+                 DB::table('elabel_loan_histories')->insert([
+                     'id'         => $row->id,
+@@ -307,7 +334,7 @@ public function handle()
+             // 11. elabel_activity_logs
+             $this->info('Migrating activity_logs...');
+             DB::table('elabel_activity_logs')->truncate();
+-            $activityLogs = DB::connection('mysql')->select("SELECT * FROM elabel.activity_logs");
++            $activityLogs = DB::connection($sourceConnection)->select("SELECT * FROM `{$sourceDb}`.`activity_logs`");
+             foreach ($activityLogs as $row) {
+                 DB::table('elabel_activity_logs')->insert([
+                     'id'             => $row->id,
+@@ -323,11 +350,243 @@ public function handle()
+                 ]);
+             }
+             $this->info('Migrated ' . count($activityLogs) . ' activity_logs.');
+-
+         } finally {
+             DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+         }
+ 
+         $this->info('eLabel Data Migration Completed Successfully!');
++        return self::SUCCESS;
++    }
++
++    /**
++     * Validasi default-deny sebelum koneksi database pertama dibuka.
++     *
++     * @return array{0: string, 1: string}
++     */
++    private function guardIsolatedExecution(): array
++    {
++        $app = app();
++        $targetConnection = (string) config('database.default', '');
++        $targetConfig = (array) config("database.connections.{$targetConnection}", []);
++        $sourceConnection = (string) $this->option('source-connection');
++        $sourceConfig = (array) config("database.connections.{$sourceConnection}", []);
++        $sourceDb = (string) $this->option('source-db');
++
++        $envDbUrl = getenv('DB_URL');
++        if ($envDbUrl === false) {
++            $envDbUrl = $_ENV['DB_URL'] ?? ($_SERVER['DB_URL'] ?? '');
++        }
++
++        $parser = new ConfigurationUrlParser();
++        $targetParsedDb = '';
++        $sourceParsedDb = '';
++        $targetParseError = null;
++        $sourceParseError = null;
++
++        try {
++            $targetParsed = $parser->parseConfiguration($targetConfig);
++            $targetParsedDb = (string) ($targetParsed['database'] ?? '');
++        } catch (\Throwable $e) {
++            $targetParseError = $e->getMessage();
++        }
++
++        try {
++            $sourceParsed = $parser->parseConfiguration($sourceConfig);
++            $sourceParsedDb = (string) ($sourceParsed['database'] ?? '');
++        } catch (\Throwable $e) {
++            $sourceParseError = $e->getMessage();
++        }
++
++        $context = [
++            'app_env' => (string) config('app.env', ''),
++            'config_cached' => method_exists($app, 'configurationIsCached') ? (bool) $app->configurationIsCached() : false,
++            'allow_isolated_flag' => (bool) $this->option('allow-isolated-test-import'),
++            'cache_default' => (string) config('cache.default', ''),
++            'session_driver' => (string) config('session.driver', ''),
++            'queue_default' => (string) config('queue.default', ''),
++            'env_db_url' => is_string($envDbUrl) ? $envDbUrl : '',
++            'target_connection' => $targetConnection,
++            'target_driver' => (string) ($targetConfig['driver'] ?? ''),
++            'target_url' => (string) ($targetConfig['url'] ?? ''),
++            'target_has_rw_split' => !empty($targetConfig['read']) || !empty($targetConfig['write']),
++            'target_socket' => (string) ($targetConfig['unix_socket'] ?? ''),
++            'target_db' => (string) ($targetConfig['database'] ?? ''),
++            'target_parsed_db' => $targetParsedDb,
++            'target_parse_error' => $targetParseError,
++            'source_connection' => $sourceConnection,
++            'source_driver' => (string) ($sourceConfig['driver'] ?? ''),
++            'source_url' => (string) ($sourceConfig['url'] ?? ''),
++            'source_has_rw_split' => !empty($sourceConfig['read']) || !empty($sourceConfig['write']),
++            'source_socket' => (string) ($sourceConfig['unix_socket'] ?? ''),
++            'source_db' => $sourceDb,
++            'source_parsed_db' => $sourceParsedDb,
++            'source_parse_error' => $sourceParseError,
++            'target_probe' => [],
++            'source_probe' => [],
++        ];
++
++        // Tahap 1: tolak konfigurasi tidak aman SEBELUM membuka koneksi PDO mana pun.
++        self::assertPreConnectionContext($context);
++
++        // Tahap 2: verifikasi PDO tulis aktual untuk koneksi tujuan dan sumber.
++        $targetPdo = DB::connection($targetConnection)->getPdo();
++        $sourcePdo = DB::connection($sourceConnection)->getPdo();
++
++        $context['target_probe'] = self::probeMysqlPdo($targetPdo);
++        $context['source_probe'] = self::probeMysqlPdo($sourcePdo);
++
++        self::assertIsolatedContext($context);
++
++        return [$sourceConnection, $sourceDb];
++    }
++
++    /**
++     * Evaluasi murni aturan isolasi (mudah diuji tanpa menyentuh database nyata).
++     *
++     * @param  array<string, mixed>  $context
++     */
++    public static function assertIsolatedContext(array $context): void
++    {
++        self::assertPreConnectionContext($context);
++
++        $targetDb = (string) ($context['target_db'] ?? '');
++        $targetSocket = (string) ($context['target_socket'] ?? '');
++        $sourceDb = (string) ($context['source_db'] ?? '');
++        $sourceSocket = (string) ($context['source_socket'] ?? '');
++
++        $targetProbe = is_array($context['target_probe'] ?? null) ? $context['target_probe'] : [];
++        $sourceProbe = is_array($context['source_probe'] ?? null) ? $context['source_probe'] : [];
++
++        self::assertMysqlProbe('tujuan', $targetDb, $targetSocket, $targetProbe);
++        self::assertMysqlProbe('sumber', $sourceDb, $sourceSocket, $sourceProbe, checkDbMatch: false);
++    }
++
++    /**
++     * @param  array<string, mixed>  $context
++     */
++    private static function assertPreConnectionContext(array $context): void
++    {
++        $appEnv = (string) ($context['app_env'] ?? '');
++        if ($appEnv !== 'testing') {
++            throw new RuntimeException("IMPORT ABORT: elabel:import-data hanya boleh dijalankan pada APP_ENV=testing (ditemukan '{$appEnv}').");
++        }
++
++        if ((bool) ($context['config_cached'] ?? false)) {
++            throw new RuntimeException('IMPORT ABORT: Configuration cache aktif; impor destruktif diblokir.');
++        }
++
++        if (!(bool) ($context['allow_isolated_flag'] ?? false)) {
++            throw new RuntimeException('IMPORT ABORT: Flag --allow-isolated-test-import wajib diberikan secara eksplisit.');
++        }
++
++        if ((string) ($context['cache_default'] ?? '') !== 'array'
++            || (string) ($context['session_driver'] ?? '') !== 'array'
++            || (string) ($context['queue_default'] ?? '') !== 'sync') {
++            throw new RuntimeException('IMPORT ABORT: Cache/session wajib array dan queue wajib sync pada lingkungan uji.');
++        }
++
++        if (trim((string) ($context['env_db_url'] ?? '')) !== '') {
++            throw new RuntimeException('IMPORT ABORT: DB_URL terisi dan ditolak untuk mencegah pengalihan database.');
++        }
++
++        if (trim((string) ($context['target_url'] ?? '')) !== '' || trim((string) ($context['source_url'] ?? '')) !== '') {
++            throw new RuntimeException('IMPORT ABORT: URL koneksi sumber/tujuan ditolak.');
++        }
++
++        if ((bool) ($context['target_has_rw_split'] ?? false) || (bool) ($context['source_has_rw_split'] ?? false)) {
++            throw new RuntimeException('IMPORT ABORT: Konfigurasi read/write terpisah pada sumber/tujuan ditolak.');
++        }
++
++        if (!empty($context['target_parse_error']) || !empty($context['source_parse_error'])) {
++            throw new RuntimeException('IMPORT ABORT: Gagal mem-parse konfigurasi koneksi sumber atau tujuan.');
++        }
++
++        $targetDriver = strtolower((string) ($context['target_driver'] ?? ''));
++        $sourceDriver = strtolower((string) ($context['source_driver'] ?? ''));
++        if ($targetDriver !== 'mysql' || $sourceDriver !== 'mysql') {
++            throw new RuntimeException("IMPORT ABORT: Hanya driver mysql terisolasi yang diizinkan (tujuan='{$targetDriver}', sumber='{$sourceDriver}').");
++        }
++
++        $targetDb = (string) ($context['target_db'] ?? '');
++        $sourceDb = (string) ($context['source_db'] ?? '');
++
++        if (!preg_match(self::SQL_IDENTIFIER_PATTERN, $targetDb) || !preg_match(self::SQL_IDENTIFIER_PATTERN, $sourceDb)) {
++            throw new RuntimeException('IMPORT ABORT: Nama database sumber/tujuan bukan identifier SQL yang valid.');
++        }
++
++        if (in_array(strtolower($targetDb), self::FORBIDDEN_DBS, true) || in_array(strtolower($sourceDb), self::FORBIDDEN_DBS, true)) {
++            throw new RuntimeException("IMPORT ABORT: Database terlarang terdeteksi (tujuan='{$targetDb}', sumber='{$sourceDb}').");
++        }
++
++        if (!preg_match(self::ISOLATED_DB_PATTERN, $targetDb) || !preg_match(self::ISOLATED_DB_PATTERN, $sourceDb)) {
++            throw new RuntimeException("IMPORT ABORT: Nama database sumber dan tujuan wajib mengikuti pola uji terisolasi (sipat_*isolated*).");
++        }
++
++        if (strtolower($targetDb) === strtolower($sourceDb)) {
++            throw new RuntimeException('IMPORT ABORT: Database sumber dan tujuan tidak boleh sama.');
++        }
++
++        if (array_key_exists('target_parsed_db', $context) && $context['target_parsed_db'] !== '' && $context['target_parsed_db'] !== $targetDb) {
++            throw new RuntimeException('IMPORT ABORT: Target database hasil parse tidak cocok.');
++        }
++
++        $targetSocket = (string) ($context['target_socket'] ?? '');
++        $sourceSocket = (string) ($context['source_socket'] ?? '');
++        if ($targetSocket === '' || !str_starts_with($targetSocket, self::ISOLATED_SOCKET_PREFIX)) {
++            throw new RuntimeException("IMPORT ABORT: Socket tujuan '{$targetSocket}' wajib berada di dalam '" . self::ISOLATED_SOCKET_PREFIX . "*'.");
++        }
++        if ($sourceSocket === '' || !str_starts_with($sourceSocket, self::ISOLATED_SOCKET_PREFIX)) {
++            throw new RuntimeException("IMPORT ABORT: Socket sumber '{$sourceSocket}' wajib berada di dalam '" . self::ISOLATED_SOCKET_PREFIX . "*'.");
++        }
++    }
++
++    /**
++     * @param  array<string, mixed>  $probe
++     */
++    private static function assertMysqlProbe(
++        string $role,
++        string $expectedDb,
++        string $expectedSocket,
++        array $probe,
++        bool $checkDbMatch = true
++    ): void {
++        $actualDb = (string) ($probe['actual_db'] ?? '');
++        $actualSocket = (string) ($probe['actual_socket'] ?? '');
++        $skipNetworking = (int) ($probe['skip_networking'] ?? 0);
++        $datadir = (string) ($probe['datadir'] ?? '');
++
++        if ($checkDbMatch && $actualDb !== $expectedDb) {
++            throw new RuntimeException("IMPORT ABORT: Probe PDO {$role} DATABASE() '{$actualDb}' tidak cocok dengan '{$expectedDb}'.");
++        }
++
++        if ($actualSocket === '' || $actualSocket !== $expectedSocket || !str_starts_with($actualSocket, self::ISOLATED_SOCKET_PREFIX)) {
++            throw new RuntimeException("IMPORT ABORT: Probe PDO {$role} @@socket '{$actualSocket}' tidak terisolasi.");
++        }
++
++        if ($skipNetworking !== 1) {
++            throw new RuntimeException("IMPORT ABORT: Instance MySQL {$role} wajib dijalankan dengan --skip-networking.");
++        }
++
++        if ($datadir === '' || !str_starts_with($datadir, self::ISOLATED_SOCKET_PREFIX)) {
++            throw new RuntimeException("IMPORT ABORT: Probe PDO {$role} @@datadir '{$datadir}' tidak berada di direktori privat.");
++        }
++    }
++
++    /**
++     * @return array<string, mixed>
++     */
++    private static function probeMysqlPdo(PDO $pdo): array
++    {
++        $stmt = $pdo->query(
++            'SELECT DATABASE() AS actual_db, @@socket AS actual_socket, @@skip_networking AS skip_networking, @@datadir AS datadir'
++        );
++        $row = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : [];
++
++        return [
++            'actual_db' => (string) ($row['actual_db'] ?? ''),
++            'actual_socket' => (string) ($row['actual_socket'] ?? ''),
++            'skip_networking' => (int) ($row['skip_networking'] ?? 0),
++            'datadir' => (string) ($row['datadir'] ?? ''),
++        ];
+     }
+ }
+diff --git a/app/Http/Controllers/Admin/AuditLogsController.php b/app/Http/Controllers/Admin/AuditLogsController.php
+index 9784ec3..4dba90b 100644
+--- a/app/Http/Controllers/Admin/AuditLogsController.php
++++ b/app/Http/Controllers/Admin/AuditLogsController.php
+@@ -3,76 +3,82 @@
+ namespace App\Http\Controllers\Admin;
+ 
+ use App\Http\Controllers\Controller;
++use App\Services\ActivityLogService;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\RedirectResponse;
+ use Illuminate\Http\Request;
+ use Illuminate\Routing\Controllers\HasMiddleware;
+ use Illuminate\Routing\Controllers\Middleware;
+-use Illuminate\Support\Facades\DB;
+ 
++/**
++ * Penampil log legacy SIPAT yang dikonsolidasikan ke Riwayat Aktivitas Terpadu (Tahap 1B B1.4).
++ *
++ * - Akses dibatasi khusus Superadmin.
++ * - Daftar dialihkan ke activities.index?module=sipat tanpa pencarian payload mentah.
++ * - Detail menggunakan kembali ActivityLogService dengan sumber terkunci audit_logs.
++ */
+ class AuditLogsController extends Controller implements HasMiddleware
+ {
++    public function __construct(
++        private readonly ActivityLogService $activityLogService
++    ) {}
++
+     public static function middleware(): array
+     {
+         return [
+             new Middleware('auth'),
+-            new Middleware('role:superadmin,admin'),
++            new Middleware('role:superadmin'),
+         ];
+     }
+ 
+-    public function index(Request $request)
++    public function index(Request $request): RedirectResponse
+     {
+-        $query = DB::table('audit_logs')
+-            ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
+-            ->select('audit_logs.*', 'users.name as user_name', 'users.email as user_email');
+-
+-        if ($request->filled('action')) {
+-            $query->where('audit_logs.action', $request->action);
++        $params = ['module' => 'sipat'];
++        $search = trim((string) $request->query('search', ''));
++        if ($search !== '') {
++            $params['search'] = mb_substr($search, 0, 200, 'UTF-8');
+         }
+ 
+-        if ($request->filled('entity')) {
+-            $query->where('audit_logs.entity', $request->entity);
+-        }
++        return redirect()
++            ->route('activities.index', $params)
++            ->withHeaders($this->privateNoStoreHeaders());
++    }
+ 
+-        if ($request->filled('search')) {
+-            $search = '%' . $request->search . '%';
+-            $query->where(function($q) use ($search) {
+-                $q->where('users.name', 'LIKE', $search)
+-                  ->orWhere('audit_logs.entity', 'LIKE', $search)
+-                  ->orWhere('audit_logs.action', 'LIKE', $search)
+-                  ->orWhere('audit_logs.old_data', 'LIKE', $search)
+-                  ->orWhere('audit_logs.new_data', 'LIKE', $search);
+-            });
++    public function show(Request $request, string $id): JsonResponse
++    {
++        $headers = $this->privateNoStoreHeaders();
++
++        if (!preg_match('/^[1-9][0-9]*$/', $id)) {
++            return response()->json([
++                'message' => 'ID aktivitas harus berupa bilangan bulat positif.',
++            ], 422, $headers);
+         }
+ 
+-        $logs = $query->orderBy('audit_logs.id', 'desc')->paginate(20)->withQueryString();
++        $detail = $this->activityLogService->findDetail(
++            ActivityLogService::SOURCE_AUDIT_LOGS,
++            (int) $id
++        );
+ 
+-        $entities = DB::table('audit_logs')->distinct()->pluck('entity');
+-        $actions  = DB::table('audit_logs')->distinct()->pluck('action');
++        if ($detail === null) {
++            return response()->json([
++                'message' => 'Data aktivitas tidak ditemukan.',
++            ], 404, $headers);
++        }
+ 
+-        return view('master.logs.index', compact('logs', 'entities', 'actions'));
++        return response()->json([
++            'data' => $detail,
++        ], 200, $headers);
+     }
+ 
+-    public function show($id)
++    /**
++     * @return array<string, string>
++     */
++    private function privateNoStoreHeaders(): array
+     {
+-        $log = DB::table('audit_logs')
+-            ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
+-            ->select('audit_logs.*', 'users.name as user_name', 'users.email as user_email')
+-            ->where('audit_logs.id', $id)
+-            ->first();
+-
+-        if (!$log) {
+-            return response()->json(['message' => 'Log tidak ditemukan'], 404);
+-        }
+-
+-        return response()->json([
+-            'id' => $log->id,
+-            'user' => $log->user_name ?? 'Sistem',
+-            'action' => strtoupper($log->action),
+-            'entity' => $log->entity,
+-            'entity_id' => $log->entity_id,
+-            'ip_address' => $log->ip_address,
+-            'created_at' => $log->created_at,
+-            'old_data' => json_decode($log->old_data, true),
+-            'new_data' => json_decode($log->new_data, true),
+-        ]);
++        return [
++            'Cache-Control' => 'private, no-store, max-age=0',
++            'Pragma' => 'no-cache',
++            'X-Content-Type-Options' => 'nosniff',
++        ];
+     }
+ }
+diff --git a/app/Http/Controllers/Admin/UserController.php b/app/Http/Controllers/Admin/UserController.php
+index 2bb2a9a..6055d9e 100644
+--- a/app/Http/Controllers/Admin/UserController.php
++++ b/app/Http/Controllers/Admin/UserController.php
+@@ -140,7 +140,20 @@ public function destroy(User $user)
+             return redirect()->route('users.index')->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+         }
+ 
+-        $user->delete();
++        try {
++            \Illuminate\Support\Facades\DB::transaction(static function () use ($user): void {
++                $user->delete();
++            });
++        } catch (\Illuminate\Database\QueryException $e) {
++            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
++            $driverCode = (int) ($e->errorInfo[1] ?? 0);
++            if ($sqlState === '23000' || $driverCode === 1451 || str_contains(strtolower($e->getMessage()), 'foreign key')) {
++                return redirect()->route('users.index')
++                    ->with('error', 'Akun pengguna tidak dapat dihapus karena masih dirujuk oleh riwayat atau data terkait.');
++            }
++
++            throw $e;
++        }
+ 
+         return redirect()->route('users.index')->with('success', 'Pengguna berhasil dihapus.');
+     }
+diff --git a/app/Http/Controllers/Elabel/ElabelDashboardController.php b/app/Http/Controllers/Elabel/ElabelDashboardController.php
+index 25ad8c5..dc824c4 100644
+--- a/app/Http/Controllers/Elabel/ElabelDashboardController.php
++++ b/app/Http/Controllers/Elabel/ElabelDashboardController.php
+@@ -24,8 +24,6 @@
+ 
+ class ElabelDashboardController extends Controller implements HasMiddleware
+ {
+-    private const ACTIVITY_RETENTION_DAYS = 180;
+-
+     public static function middleware(): array
+     {
+         return [
+@@ -122,8 +120,6 @@ public function index(Request $request): View
+         $bpkbActivePercent = $bpkbCount > 0 ? (int) round(($bpkbAvailableCount / $bpkbCount) * 100) : 0;
+         $loanPercent = $bpkbCount > 0 ? min(100, (int) round(($loanCount / $bpkbCount) * 100)) : 0;
+ 
+-        $oldActivity180Count = ElabelActivityLog::where('created_at', '<', now()->subDays(self::ACTIVITY_RETENTION_DAYS))->count();
+-
+         $activityLogs = ElabelActivityLog::with('user')
+             ->orderBy('created_at', 'desc')
+             ->limit(10)
+@@ -153,32 +149,25 @@ public function index(Request $request): View
+             'boxFilledPercent',
+             'bpkbActivePercent',
+             'loanPercent',
+-            'activityLogs',
+-            'oldActivity180Count'
++            'activityLogs'
+         ));
+     }
+ 
+-    public function cleanupActivityLogs(): RedirectResponse
++    public function cleanupActivityLogs(Request $request): JsonResponse
+     {
+-        $user = Auth::user();
+-        if (!$user || !in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true)) {
+-            return redirect()->route('elabel.dashboard')->with('error', 'Hanya administrator yang dapat membersihkan riwayat aktifitas.');
+-        }
++        $message = 'Penghapusan riwayat aktivitas eLABEL dinonaktifkan untuk menjaga integritas audit.';
+ 
+-        $cutoff = now()->subDays(self::ACTIVITY_RETENTION_DAYS);
+-        $deletedCount = ElabelActivityLog::where('created_at', '<', $cutoff)->delete();
+-
+-        ElabelActivityLog::create([
+-            'user_id' => $user->id,
+-            'action' => 'delete',
+-            'module' => 'Riwayat Aktifitas',
+-            'description' => 'Membersihkan ' . $deletedCount . ' riwayat aktifitas lebih lama dari ' . self::ACTIVITY_RETENTION_DAYS . ' hari.',
+-            'ip_address' => request()->ip(),
+-            'user_agent' => request()->userAgent(),
+-            'created_at' => now(),
+-        ]);
++        if ($request->expectsJson()) {
++            return response()->json([
++                'message' => $message,
++            ], 403, [
++                'Cache-Control' => 'private, no-store, max-age=0',
++                'Pragma' => 'no-cache',
++                'X-Content-Type-Options' => 'nosniff',
++            ]);
++        }
+ 
+-        return redirect()->route('elabel.dashboard')->with('success', $deletedCount . ' riwayat aktifitas lama berhasil dibersihkan.');
++        abort(403, $message);
+     }
+ 
+     /**
+diff --git a/app/Http/Controllers/LandingPageController.php b/app/Http/Controllers/LandingPageController.php
+index f38b56c..fef409b 100644
+--- a/app/Http/Controllers/LandingPageController.php
++++ b/app/Http/Controllers/LandingPageController.php
+@@ -43,9 +43,9 @@ public function index(Request $request): View
+             'hero_bg_image' => Setting::get('hero_bg_image', 'images/hero-illustration.png'),
+         ];
+ 
+-        // 4. Ambil Statistik Sebaran Aset Pertanahan (OPD & Kecamatan)
++        // 4. Ambil Statistik Sebaran Aset Pertanahan (OPD & Kecamatan) — agregat publik tanpa recentLogs
+         $sipatService = app(\App\Services\Sipat\SipatService::class);
+-        $sipatStats = $sipatService->getDashboardStats();
++        $sipatStats = $sipatService->getPortalDashboardStats();
+         $opdTableStats = $sipatStats['opdTableStats'] ?? [];
+         $kecamatanStats = $sipatStats['kecamatanStats'] ?? [];
+         $totalAsetTanah = $sipatStats['totalAset'] ?? 0;
+diff --git a/app/Http/Controllers/Sipat/SipatDashboardController.php b/app/Http/Controllers/Sipat/SipatDashboardController.php
+index 9da380d..18aec72 100644
+--- a/app/Http/Controllers/Sipat/SipatDashboardController.php
++++ b/app/Http/Controllers/Sipat/SipatDashboardController.php
+@@ -25,12 +25,22 @@ public function __construct(SipatService $sipatService)
+ 
+     public function index()
+     {
+-        $data = $this->sipatService->getDashboardStats();
+-
+-        if (request()->ajax()) {
+-            return response()->json($data);
++        $data = $this->sipatService->getDashboardStats(auth()->user());
++
++        if (request()->ajax() || request()->expectsJson()) {
++            return response()->json($data, 200, [
++                'Cache-Control' => 'private, no-store, max-age=0',
++                'Pragma' => 'no-cache',
++                'X-Content-Type-Options' => 'nosniff',
++            ]);
+         }
+ 
+-        return view('sipat.dashboard', $data);
++        return response()
++            ->view('sipat.dashboard', $data)
++            ->withHeaders([
++                'Cache-Control' => 'private, no-store, max-age=0',
++                'Pragma' => 'no-cache',
++                'X-Content-Type-Options' => 'nosniff',
++            ]);
+     }
+ }
+diff --git a/app/Observers/UserObserver.php b/app/Observers/UserObserver.php
+index 4ecc487..4670ad0 100644
+--- a/app/Observers/UserObserver.php
++++ b/app/Observers/UserObserver.php
+@@ -2,26 +2,34 @@
+ 
+ namespace App\Observers;
+ 
+-use App\Models\User;
+ use App\Models\Activity;
++use App\Models\User;
++use App\Services\UserDeletionContextStore;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Log;
+ use Illuminate\Support\Facades\Storage;
+ 
+ /**
+  * Observer untuk Model User.
+- * 
+- * Mengelola pembersihan file fisik (avatar) dan log aktivitas akun.
++ *
++ * Tahap 1B B1.5 (Revisi R1):
++ * - Konteks penghapusan disimpan dalam layanan scoped WeakMap<User, array>
++ *   sehingga tetap konsisten walau Dispatcher membuat instance Observer baru.
++ * - Tidak menghapus berkas fisik atau menulis log sukses di deleting().
++ * - Log penghapusan ditulis pada deleted() (ikut rollback bila transaksi batal).
++ * - Berkas avatar dihapus hanya di DB::afterCommit() dengan penanganan error aman.
+  */
+ class UserObserver
+ {
++    public function __construct(
++        private readonly UserDeletionContextStore $deletionContexts
++    ) {}
++
+     /**
+      * Menangani event "created" User.
+-     * 
+-     * @param User $user
+-     * @return void
+      */
+     public function created(User $user): void
+     {
+-        // Mendapatkan value role karena menggunakan Enum
+         $roleName = $user->role instanceof \UnitEnum ? $user->role->value : $user->role;
+         Activity::log(
+             "Membuat akun baru: {$user->email} ({$roleName})",
+@@ -35,9 +43,6 @@ public function created(User $user): void
+ 
+     /**
+      * Menangani event "updated" User.
+-     * 
+-     * @param User $user
+-     * @return void
+      */
+     public function updated(User $user): void
+     {
+@@ -66,32 +71,87 @@ public function updated(User $user): void
+     }
+ 
+     /**
+-     * Menangani event "deleting" User.
+-     * 
+-     * @param User $user
+-     * @return void
++     * Simpan konteks pelaku & objek sebelum SQL DELETE dieksekusi.
++     * Menimpa snapshot lama bila terdapat percobaan ulang pada instance model yang sama.
+      */
+     public function deleting(User $user): void
+     {
+-        if ($user->avatar) {
+-            Storage::disk('public')->delete($user->avatar);
++        $this->deletionContexts->put($user, [
++            'actor_id' => auth()->id(),
++            'user_id' => (int) $user->id,
++            'email' => (string) $user->email,
++            'avatar' => $user->avatar ? (string) $user->avatar : null,
++            'old_data' => $this->sanitizeUserData($user->toArray()),
++        ]);
++    }
++
++    /**
++     * Hanya dipanggil setelah SQL DELETE berhasil.
++     * - Log aktivitas dicatat dalam transaksi aktif sehingga ikut rollback bila transaksi gagal sesudahnya.
++     * - Berkas avatar dihapus setelah commit melalui DB::afterCommit().
++     */
++    public function deleted(User $user): void
++    {
++        $context = $this->deletionContexts->pull($user) ?? [
++            'actor_id' => auth()->id(),
++            'user_id' => (int) $user->id,
++            'email' => (string) $user->email,
++            'avatar' => $user->avatar ? (string) $user->avatar : null,
++            'old_data' => $this->sanitizeUserData($user->toArray()),
++        ];
++
++        $actorId = $context['actor_id'];
++        if ($actorId !== null && (int) $actorId === (int) $context['user_id']) {
++            $actorId = null;
+         }
+-        
+-        Activity::log(
+-            "Menghapus akun pengguna: {$user->email}",
+-            'danger',
+-            Activity::MODULE_ERANDIS,
+-            'erandis',
+-            $this->sanitizeUserData($user->toArray()),
+-            null
+-        );
++
++        Activity::create([
++            'user_id' => $actorId,
++            'module_id' => Activity::MODULE_ERANDIS,
++            'module_key' => 'erandis',
++            'description' => "Menghapus akun pengguna: {$context['email']}",
++            'type' => 'danger',
++            'old_data' => json_encode($context['old_data']),
++        ]);
++
++        $avatarPath = $context['avatar'];
++        if ($avatarPath === null || $avatarPath === '') {
++            return;
++        }
++
++        $userId = $context['user_id'];
++        $email = $context['email'];
++
++        DB::afterCommit(static function () use ($userId, $email, $avatarPath): void {
++            try {
++                $deleted = Storage::disk('public')->delete($avatarPath);
++                if ($deleted === false) {
++                    Log::warning('Gagal menghapus berkas avatar pengguna setelah commit; diperlukan pembersihan manual.', [
++                        'user_id' => $userId,
++                        'email' => $email,
++                        'disk' => 'public',
++                        'avatar_path' => $avatarPath,
++                        'recovery' => 'Periksa izin storage dan hapus berkas yatim secara manual bila tidak lagi dirujuk.',
++                    ]);
++                }
++            } catch (\Throwable $e) {
++                Log::warning('Terjadi galat saat menghapus berkas avatar pengguna setelah commit; diperlukan pembersihan manual.', [
++                    'user_id' => $userId,
++                    'email' => $email,
++                    'disk' => 'public',
++                    'avatar_path' => $avatarPath,
++                    'error' => $e->getMessage(),
++                    'recovery' => 'Periksa izin storage dan hapus berkas yatim secara manual bila tidak lagi dirujuk.',
++                ]);
++            }
++        });
+     }
+ 
+     /**
+      * Menyaring atribut sensitif agar tidak tercatat pada log aktivitas.
+-     * 
+-     * @param array $data
+-     * @return array
++     *
++     * @param  array<string, mixed>  $data
++     * @return array<string, mixed>
+      */
+     private function sanitizeUserData(array $data): array
+     {
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 390a5a5..d33b7ae 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -15,6 +15,7 @@ public function register(): void
+         $this->app->scoped(\App\Services\Elabel\ArchiveNavigation::class);
+         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
+         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
++        $this->app->scoped(\App\Services\UserDeletionContextStore::class);
+     }
+ 
+     /**
+diff --git a/app/Services/Sipat/SipatService.php b/app/Services/Sipat/SipatService.php
+index ad69ed3..7ae4fea 100644
+--- a/app/Services/Sipat/SipatService.php
++++ b/app/Services/Sipat/SipatService.php
+@@ -7,12 +7,34 @@
+ use App\Models\StatusProses;
+ use App\Models\User;
+ use App\Enums\UserRole;
++use App\Services\ActivityLogService;
++use Illuminate\Support\Collection;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Schema;
+ use Illuminate\Support\Facades\Cache;
+ 
+ class SipatService
+ {
++    public const DASHBOARD_CACHE_VERSION_KEY = 'sipat_dashboard_cache_version';
++    public const DASHBOARD_CACHE_PREFIX = 'sipat_dashboard_stats_v2';
++
++    /** @var array<int, string> */
++    private const TENANT_SCOPED_AUDIT_ENTITIES = [
++        'aset_tanah',
++        'proses_aset',
++        'dokumen_aset',
++        'pengamanan_fisik',
++    ];
++
++    /** @var array<int, string> */
++    private const GLOBAL_AUDIT_ENTITIES = [
++        'aset_tanah',
++        'proses_aset',
++        'status_proses',
++        'dokumen_aset',
++        'pengamanan_fisik',
++        'opd',
++    ];
+     /**
+      * Menghitung durasi hari antara dua tanggal.
+      */
+@@ -106,62 +128,249 @@ private function getAsetQuery(?User $user = null)
+     }
+ 
+     /**
+-     * Mendapatkan key cache dashboard dinamis berdasarkan peran dan OPD pengguna.
++     * Menentukan cakupan akses dashboard SIPAT secara fail-closed sebelum membaca cache.
++     *
++     * @return array{type: string, opd_id: ?int, sub_opd_id: ?int}
+      */
+-    private function getDashboardCacheKey(?User $user = null): string
++    public function resolveDashboardScope(?User $user, bool $forPortal = false): array
+     {
+-        $user = $user ?? auth()->user();
+-        if ($user) {
+-            $role = $user->role instanceof UserRole ? $user->role->value : (string) $user->role;
+-            if (($role === UserRole::OPD->value || $role === 'opd') && $user->opd_id) {
+-                return "sipat_dashboard_stats_opd_{$user->opd_id}";
++        if ($forPortal) {
++            return ['type' => 'portal', 'opd_id' => null, 'sub_opd_id' => null];
++        }
++
++        if (!$user) {
++            return ['type' => 'denied', 'opd_id' => null, 'sub_opd_id' => null];
++        }
++
++        $role = $user->role instanceof UserRole ? $user->role->value : (string) $user->role;
++
++        if ($role === UserRole::SUPERADMIN->value || $role === UserRole::ADMIN->value) {
++            return ['type' => 'global', 'opd_id' => null, 'sub_opd_id' => null];
++        }
++
++        if ($role === UserRole::OPD->value) {
++            $opdId = (int) ($user->opd_id ?? 0);
++            if ($opdId > 0) {
++                return ['type' => 'opd', 'opd_id' => $opdId, 'sub_opd_id' => null];
+             }
+-            if (($role === UserRole::KPB->value || $role === 'kpb') && $user->sub_opd_id) {
+-                return "sipat_dashboard_stats_kpb_{$user->sub_opd_id}";
++
++            return ['type' => 'denied', 'opd_id' => null, 'sub_opd_id' => null];
++        }
++
++        if ($role === UserRole::KPB->value) {
++            $subOpdId = (int) ($user->sub_opd_id ?? 0);
++            if ($subOpdId > 0) {
++                return ['type' => 'kpb', 'opd_id' => null, 'sub_opd_id' => $subOpdId];
+             }
++
++            return ['type' => 'denied', 'opd_id' => null, 'sub_opd_id' => null];
+         }
+-        return 'sipat_dashboard_stats_global';
++
++        return ['type' => 'denied', 'opd_id' => null, 'sub_opd_id' => null];
+     }
+ 
+     /**
+-     * Menghapus cache dashboard SIPAT.
++     * Mendapatkan epoch versi cache dashboard SIPAT.
+      */
+-    public function invalidateDashboardCache(?int $opdId = null): void
++    private function getDashboardCacheVersion(): int
+     {
+-        Cache::forget('sipat_dashboard_stats_global');
++        $version = (int) Cache::get(self::DASHBOARD_CACHE_VERSION_KEY, 1);
++        return $version >= 1 ? $version : 1;
++    }
++
++    /**
++     * Mendapatkan key cache dashboard dinamis terversi berdasarkan cakupan akses terverifikasi.
++     *
++     * @param  array{type: string, opd_id: ?int, sub_opd_id: ?int}  $scope
++     */
++    private function getDashboardCacheKeyForScope(array $scope): string
++    {
++        $version = $this->getDashboardCacheVersion();
++
++        return match ($scope['type']) {
++            'opd' => self::DASHBOARD_CACHE_PREFIX . "_{$version}_opd_{$scope['opd_id']}",
++            'kpb' => self::DASHBOARD_CACHE_PREFIX . "_{$version}_kpb_{$scope['sub_opd_id']}",
++            'portal' => self::DASHBOARD_CACHE_PREFIX . "_{$version}_portal",
++            default => self::DASHBOARD_CACHE_PREFIX . "_{$version}_global",
++        };
++    }
++
++    /**
++     * Menghapus cache dashboard SIPAT termasuk KPB dan OPD induk tanpa melakukan flush global.
++     */
++    public function invalidateDashboardCache(?int $opdId = null, ?int $subOpdId = null): void
++    {
++        $version = $this->getDashboardCacheVersion();
++        $mustBumpVersion = false;
++
++        Cache::forget('sipat_landing_portal_stats');
+         Cache::forget('sipat_dashboard_stats');
+-        if ($opdId) {
++        Cache::forget('sipat_dashboard_stats_global');
++        Cache::forget(self::DASHBOARD_CACHE_PREFIX . "_{$version}_global");
++        Cache::forget(self::DASHBOARD_CACHE_PREFIX . "_{$version}_portal");
++
++        $hasOpdId = $opdId !== null && $opdId > 0;
++        $hasSubOpdId = $subOpdId !== null && $subOpdId > 0;
++
++        if ($hasSubOpdId) {
++            Cache::forget("sipat_dashboard_stats_kpb_{$subOpdId}");
++            Cache::forget(self::DASHBOARD_CACHE_PREFIX . "_{$version}_kpb_{$subOpdId}");
++
++            // Jika hanya subunit diberikan, tentukan OPD induk yang sah dari sub_opds.
++            if (!$hasOpdId) {
++                $parentOpdId = 0;
++                if (Schema::hasTable('sub_opds')) {
++                    $resolvedParent = DB::table('sub_opds')
++                        ->where('id', $subOpdId)
++                        ->value('opd_id');
++                    $parentOpdId = (int) ($resolvedParent ?? 0);
++                }
++
++                if ($parentOpdId > 0) {
++                    Cache::forget("sipat_dashboard_stats_opd_{$parentOpdId}");
++                    Cache::forget(self::DASHBOARD_CACHE_PREFIX . "_{$version}_opd_{$parentOpdId}");
++                } else {
++                    // Subunit tidak dikenal / induk tak dapat ditentukan: gunakan invalidasi versi.
++                    $mustBumpVersion = true;
++                }
++            }
++        }
++
++        if ($hasOpdId) {
+             Cache::forget("sipat_dashboard_stats_opd_{$opdId}");
+-        } else {
+-            $user = auth()->user();
+-            if ($user && $user->opd_id) {
+-                Cache::forget("sipat_dashboard_stats_opd_{$user->opd_id}");
++            Cache::forget(self::DASHBOARD_CACHE_PREFIX . "_{$version}_opd_{$opdId}");
++
++            if (!$hasSubOpdId && Schema::hasTable('sub_opds')) {
++                $childSubOpdIds = DB::table('sub_opds')
++                    ->where('opd_id', $opdId)
++                    ->pluck('id');
++                foreach ($childSubOpdIds as $childId) {
++                    $childId = (int) $childId;
++                    Cache::forget("sipat_dashboard_stats_kpb_{$childId}");
++                    Cache::forget(self::DASHBOARD_CACHE_PREFIX . "_{$version}_kpb_{$childId}");
++                }
+             }
+         }
++
++        // Jika tidak ada unit spesifik atau induk subunit tak dapat ditentukan, naikkan versi epoch.
++        if ((!$hasOpdId && !$hasSubOpdId) || $mustBumpVersion) {
++            Cache::forever(self::DASHBOARD_CACHE_VERSION_KEY, $version + 1);
++        }
++    }
++
++    /**
++     * Mengambil statistik agregat kabupaten untuk portal publik tanpa recentLogs.
++     */
++    public function getPortalDashboardStats(): array
++    {
++        $scope = $this->resolveDashboardScope(null, forPortal: true);
++        $cacheKey = $this->getDashboardCacheKeyForScope($scope);
++
++        return Cache::remember($cacheKey, 600, function () use ($scope) {
++            return $this->computeDashboardStats(null, $scope);
++        });
+     }
+ 
+     /**
+-     * Mengambil statistik dashboard, dengan caching 10 menit (otomatis reset jika ada update).
++     * Mengambil statistik dashboard terisolasi sesuai peran & unit sebelum membaca cache.
+      */
+     public function getDashboardStats(?User $user = null): array
+     {
+         $user = $user ?? auth()->user();
+-        $cacheKey = $this->getDashboardCacheKey($user);
+-        return Cache::remember($cacheKey, 600, function () use ($user) {
+-            return $this->computeDashboardStats($user);
++        $scope = $this->resolveDashboardScope($user);
++
++        // Fail-closed SEBELUM menyentuh cache: unit kosong/role tidak sah tidak pernah menerima data global.
++        if ($scope['type'] === 'denied') {
++            return $this->emptyDashboardStats();
++        }
++
++        $cacheKey = $this->getDashboardCacheKeyForScope($scope);
++
++        return Cache::remember($cacheKey, 600, function () use ($user, $scope) {
++            return $this->computeDashboardStats($user, $scope);
+         });
+     }
+ 
+-    private function computeDashboardStats(?User $user = null): array
++    /**
++     * @return array<string, mixed>
++     */
++    private function emptyDashboardStats(): array
+     {
+-        $totalAset = $this->getAsetQuery($user)->count();
+-        $totalTanahTercatat = $this->getAsetQuery($user)->where(function($q) {
++        return [
++            'totalAset'               => 0,
++            'totalTanahTercatat'      => 0,
++            'totalTanahTakTercatat'   => 0,
++            'totalLuas'               => 0,
++            'asetBersertifikat'       => 0,
++            'asetKendala'             => 0,
++            'asetProses'              => 0,
++            'asetBelumDiurus'         => 0,
++            'asetTargetCount'         => 0,
++            'totalBelumBersertifikat' => 0,
++            'pctBersertifikat'        => 0,
++            'pctProses'               => 0,
++            'pctKendala'              => 0,
++            'pctBelumDiurus'          => 0,
++            'pctBelumBersertifikat'   => 0,
++            'opdStats'                => [],
++            'opdTableStats'           => [],
++            'opdChartLabels'          => [],
++            'opdChartData'            => [],
++            'opdChartBreakdown'       => [],
++            'opdLainnyaCount'         => 0,
++            'opdLainnyaPct'           => 0,
++            'kecamatanStats'          => [],
++            'kecChartLabels'          => [],
++            'kecChartData'            => [],
++            'kecChartBreakdown'       => [],
++            'kecLainnyaCount'         => 0,
++            'kecLainnyaPct'           => 0,
++            'statusCounts'            => ['Belum Diurus' => 0],
++            'statusBreakdowns'        => [
++                'bersertifikat' => [],
++                'proses'        => [],
++                'kendala'       => [],
++                'belum_diurus'  => [],
++            ],
++            'recentLogs'              => [],
++            'chartSelesai'            => array_fill(0, 12, 0),
++            'chartProses'             => array_fill(0, 12, 0),
++            'chartBelum'              => array_fill(0, 12, 0),
++            'chartYear'               => (int) date('Y'),
++        ];
++    }
++
++    /**
++     * @param  array{type: string, opd_id: ?int, sub_opd_id: ?int}  $scope
++     */
++    private function getAsetQueryForScope(array $scope)
++    {
++        return match ($scope['type']) {
++            'opd' => AsetTanah::withoutGlobalScopes()->where('opd_id', $scope['opd_id']),
++            'kpb' => AsetTanah::withoutGlobalScopes()->where('sub_opd_id', $scope['sub_opd_id']),
++            'global', 'portal' => AsetTanah::withoutGlobalScopes(),
++            default => AsetTanah::withoutGlobalScopes()->whereRaw('1 = 0'),
++        };
++    }
++
++    /**
++     * @param  array{type: string, opd_id: ?int, sub_opd_id: ?int}|null  $scope
++     */
++    private function computeDashboardStats(?User $user = null, ?array $scope = null): array
++    {
++        $scope = $scope ?? $this->resolveDashboardScope($user);
++        if ($scope['type'] === 'denied') {
++            return $this->emptyDashboardStats();
++        }
++
++        $totalAset = $this->getAsetQueryForScope($scope)->count();
++        $totalTanahTercatat = $this->getAsetQueryForScope($scope)->where(function($q) {
+             $q->where('status_pencatatan', 'TERCATAT_KIB_A')
+               ->orWhereNull('status_pencatatan')
+               ->orWhere('status_pencatatan', '!=', 'USULAN_BELUM_TERCATAT');
+         })->count();
+-        $totalTanahTakTercatat = $this->getAsetQuery($user)->where('status_pencatatan', 'USULAN_BELUM_TERCATAT')->count();
+-        $totalLuas = $this->getAsetQuery($user)->sum('luas');
++        $totalTanahTakTercatat = $this->getAsetQueryForScope($scope)->where('status_pencatatan', 'USULAN_BELUM_TERCATAT')->count();
++        $totalLuas = $this->getAsetQueryForScope($scope)->sum('luas');
+         $statusMaster = StatusProses::orderBy('urutan', 'asc')->get();
+ 
+         $statusMap = [];
+@@ -192,7 +401,7 @@ private function computeDashboardStats(?User $user = null): array
+             ];
+         }
+ 
+-        $asetRows = $this->getAsetQuery($user)->with(['opdSipat', 'wilayahKecamatan'])->select('id_aset', 'opd', 'opd_id', 'kecamatan_id', 'luas', 'alamat')->get();
++        $asetRows = $this->getAsetQueryForScope($scope)->with(['opdSipat', 'wilayahKecamatan'])->select('id_aset', 'opd', 'opd_id', 'kecamatan_id', 'luas', 'alamat')->get();
+         $asetBersertifikat = 0;
+         $asetKendala       = 0;
+         $asetProses        = 0;
+@@ -412,7 +621,7 @@ private function computeDashboardStats(?User $user = null): array
+         $chartProses  = array_fill(0, 12, 0);
+         $chartBelum   = array_fill(0, 12, 0);
+ 
+-        $allAsetsForChart = $this->getAsetQuery($user)->select('id_aset', 'created_at')->get();
++        $allAsetsForChart = $this->getAsetQueryForScope($scope)->select('id_aset', 'created_at')->get();
+         $scopedAsetIds = $allAsetsForChart->pluck('id_aset')->toArray();
+ 
+         $allProsesQuery = DB::table('proses_aset')
+@@ -464,69 +673,16 @@ private function computeDashboardStats(?User $user = null): array
+             }
+         }
+ 
+-        $recentLogs = [];
+-        if (Schema::hasTable('audit_logs')) {
+-            $auditLogsQuery = DB::table('audit_logs')
+-                ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
+-                ->whereIn('audit_logs.entity', ['aset_tanah', 'proses_aset', 'status_proses', 'dokumen_aset', 'pengamanan_fisik', 'opd', 'users']);
+-
+-            if ($user) {
+-                $role = $user->role instanceof UserRole ? $user->role->value : (string) $user->role;
+-                if (($role === UserRole::OPD->value || $role === 'opd') && $user->opd_id) {
+-                    $auditLogsQuery->where(function($q) use ($user) {
+-                        $q->where('users.opd_id', $user->opd_id)
+-                          ->orWhere('audit_logs.user_id', $user->id);
+-                    });
+-                } elseif (($role === UserRole::KPB->value || $role === 'kpb') && $user->sub_opd_id) {
+-                    $auditLogsQuery->where(function($q) use ($user) {
+-                        $q->where('users.sub_opd_id', $user->sub_opd_id)
+-                          ->orWhere('audit_logs.user_id', $user->id);
+-                    });
+-                }
+-            }
+-
+-            $recentLogs = $auditLogsQuery->select('audit_logs.*', 'users.name as user_name')
+-                ->orderBy('audit_logs.id', 'desc')
+-                ->limit(5)
+-                ->get();
+-        }
+-
+-        if (empty($recentLogs) || count($recentLogs) == 0) {
+-            $fallbackQuery = DB::table('proses_aset as p')
+-                ->join('status_proses as s', 'p.id_status', '=', 's.id_status')
+-                ->join('aset_tanah as a', 'p.id_aset', '=', 'a.id_aset');
+-
+-            if ($user) {
+-                $role = $user->role instanceof UserRole ? $user->role->value : (string) $user->role;
+-                if (($role === UserRole::OPD->value || $role === 'opd') && $user->opd_id) {
+-                    $fallbackQuery->where('a.opd_id', $user->opd_id);
+-                } elseif (($role === UserRole::KPB->value || $role === 'kpb') && $user->sub_opd_id) {
+-                    $fallbackQuery->where('a.sub_opd_id', $user->sub_opd_id);
+-                }
+-            }
++        $recentLogs = $scope['type'] === 'portal'
++            ? []
++            : $this->resolveSafeRecentLogs($scope);
+ 
+-            $recentLogs = $fallbackQuery->select(
+-                    'p.id_proses as id',
+-                    DB::raw("'update' as action"),
+-                    DB::raw("'proses_aset' as entity"),
+-                    DB::raw("COALESCE(p.tanggal_proses, p.tgl_mulai, p.created_at) as created_at"),
+-                    's.nama_status',
+-                    'a.nama_aset',
+-                    DB::raw("COALESCE(o.nama, NULLIF(TRIM(a.opd), ''), 'Tidak Diketahui') as opd"),
+-                    DB::raw("'Administrator' as user_name")
+-                )
+-                ->leftJoin('opds as o', 'o.id', '=', 'a.opd_id')
+-                ->orderBy('p.id_proses', 'desc')
+-                ->limit(5)
+-                ->get();
+-        }
+-
+-        $targetAsetIds = $this->getAsetQuery($user)
++        $targetAsetIds = $this->getAsetQueryForScope($scope)
+             ->join('sipat_target_sertifikat', 'sipat_target_sertifikat.aset_tanah_id', '=', 'aset_tanah.id_aset')
+             ->pluck('aset_tanah.id_aset')
+             ->filter()
+             ->toArray();
+-        $targetBelumSertifikatIds = $this->getAsetQuery($user)->whereIn('id_aset', $targetAsetIds)
++        $targetBelumSertifikatIds = $this->getAsetQueryForScope($scope)->whereIn('id_aset', $targetAsetIds)
+             ->where(function($q) {
+                 $q->doesntHave('latestProses')
+                   ->orWhereHas('latestProses', function($lq) {
+@@ -630,6 +786,173 @@ public function getStatusCategories(?string $explicitCategory, string $statusNam
+         return ['proses'];
+     }
+ 
++    /**
++     * Mengambil ringkasan aktivitas SIPAT yang aman (tanpa payload mentah, IP, UA, email, atau entity users).
++     * Pembatasan tenant OPD/KPB hanya didasarkan pada kepemilikan objek aset_tanah yang terbukti.
++     *
++     * @param  array{type: string, opd_id: ?int, sub_opd_id: ?int}  $scope
++     * @return Collection<int, object>
++     */
++    private function resolveSafeRecentLogs(array $scope): Collection
++    {
++        if (!in_array($scope['type'], ['global', 'opd', 'kpb'], true)) {
++            return collect();
++        }
++
++        $sanitizer = app(ActivityLogService::class);
++        $hasDokumen = Schema::hasTable('dokumen_aset');
++        $hasPengamanan = Schema::hasTable('pengamanan_fisik');
++        $hasProses = Schema::hasTable('proses_aset');
++        $hasAset = Schema::hasTable('aset_tanah');
++
++        if (Schema::hasTable('audit_logs') && $hasAset) {
++            $allowedEntities = $scope['type'] === 'global'
++                ? self::GLOBAL_AUDIT_ENTITIES
++                : self::TENANT_SCOPED_AUDIT_ENTITIES;
++
++            $query = DB::table('audit_logs')
++                ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
++                ->leftJoin('aset_tanah as at_direct', function ($join): void {
++                    $join->on('at_direct.id_aset', '=', 'audit_logs.entity_id')
++                        ->where('audit_logs.entity', '=', 'aset_tanah');
++                });
++
++            $asetNameParts = ['at_direct.nama_aset'];
++            $opdIdParts = ['at_direct.opd_id'];
++            $subOpdIdParts = ['at_direct.sub_opd_id'];
++
++            if ($hasProses) {
++                $query->leftJoin('proses_aset as pa_link', function ($join): void {
++                    $join->on('pa_link.id_proses', '=', 'audit_logs.entity_id')
++                        ->where('audit_logs.entity', '=', 'proses_aset');
++                })->leftJoin('aset_tanah as at_proses', 'at_proses.id_aset', '=', 'pa_link.id_aset');
++
++                $asetNameParts[] = 'at_proses.nama_aset';
++                $opdIdParts[] = 'at_proses.opd_id';
++                $subOpdIdParts[] = 'at_proses.sub_opd_id';
++            }
++
++            if ($hasDokumen) {
++                $query->leftJoin('dokumen_aset as da_link', function ($join): void {
++                    $join->on('da_link.id_dokumen', '=', 'audit_logs.entity_id')
++                        ->where('audit_logs.entity', '=', 'dokumen_aset');
++                })->leftJoin('aset_tanah as at_dok', 'at_dok.id_aset', '=', 'da_link.id_aset');
++
++                $asetNameParts[] = 'at_dok.nama_aset';
++                $opdIdParts[] = 'at_dok.opd_id';
++                $subOpdIdParts[] = 'at_dok.sub_opd_id';
++            }
++
++            if ($hasPengamanan) {
++                $query->leftJoin('pengamanan_fisik as pf_link', function ($join): void {
++                    $join->on('pf_link.id_pengamanan', '=', 'audit_logs.entity_id')
++                        ->where('audit_logs.entity', '=', 'pengamanan_fisik');
++                })->leftJoin('aset_tanah as at_pf', 'at_pf.id_aset', '=', 'pf_link.id_aset');
++
++                $asetNameParts[] = 'at_pf.nama_aset';
++                $opdIdParts[] = 'at_pf.opd_id';
++                $subOpdIdParts[] = 'at_pf.sub_opd_id';
++            }
++
++            $ownerOpdExpr = 'COALESCE(' . implode(', ', $opdIdParts) . ')';
++            $ownerSubOpdExpr = 'COALESCE(' . implode(', ', $subOpdIdParts) . ')';
++            $asetNameExpr = 'COALESCE(' . implode(', ', $asetNameParts) . ')';
++
++            $query->whereIn('audit_logs.entity', $allowedEntities);
++
++            if ($scope['type'] === 'opd') {
++                $query->whereRaw("{$ownerOpdExpr} = ?", [$scope['opd_id']]);
++            } elseif ($scope['type'] === 'kpb') {
++                $query->whereRaw("{$ownerSubOpdExpr} = ?", [$scope['sub_opd_id']]);
++            }
++
++            $rows = $query->select([
++                'audit_logs.id',
++                'audit_logs.action',
++                'audit_logs.entity',
++                'audit_logs.created_at',
++                'users.name as user_name',
++                DB::raw("{$asetNameExpr} as nama_aset"),
++            ])
++                ->orderBy('audit_logs.id', 'desc')
++                ->limit(5)
++                ->get();
++
++            if ($rows->isNotEmpty()) {
++                return $rows->map(function (object $row) use ($sanitizer): object {
++                    $actionLabel = match (strtolower((string) ($row->action ?? ''))) {
++                        'create', 'insert' => 'Penambahan data',
++                        'update', 'edit' => 'Pembaruan data',
++                        'delete', 'destroy' => 'Penghapusan data',
++                        default => 'Aktivitas data',
++                    };
++                    $entityLabel = match (strtolower((string) ($row->entity ?? ''))) {
++                        'aset_tanah' => 'Aset Tanah',
++                        'proses_aset' => 'Proses BPN',
++                        'dokumen_aset' => 'Dokumen Aset',
++                        'pengamanan_fisik' => 'Pengamanan Fisik',
++                        'status_proses' => 'Master Status BPN',
++                        'opd' => 'Master OPD',
++                        default => 'Data SIPAT',
++                    };
++
++                    $namaAset = $row->nama_aset !== null && trim((string) $row->nama_aset) !== ''
++                        ? $sanitizer->sanitizeInlineText((string) $row->nama_aset)
++                        : $entityLabel;
++
++                    return (object) [
++                        'id' => (int) $row->id,
++                        'action' => (string) ($row->action ?? ''),
++                        'entity' => (string) ($row->entity ?? ''),
++                        'nama_aset' => $namaAset,
++                        'nama_status' => $sanitizer->sanitizeInlineText($actionLabel . ' ' . $entityLabel),
++                        'user_name' => ($row->user_name !== null && trim((string) $row->user_name) !== '')
++                            ? $sanitizer->sanitizeInlineText((string) $row->user_name)
++                            : 'Pelaku tidak diketahui',
++                        'created_at' => $row->created_at ? (string) $row->created_at : null,
++                    ];
++                })->values();
++            }
++        }
++
++        if (!$hasProses || !$hasAset || !Schema::hasTable('status_proses')) {
++            return collect();
++        }
++
++        $fallbackQuery = DB::table('proses_aset as p')
++            ->join('status_proses as s', 'p.id_status', '=', 's.id_status')
++            ->join('aset_tanah as a', 'p.id_aset', '=', 'a.id_aset');
++
++        if ($scope['type'] === 'opd') {
++            $fallbackQuery->where('a.opd_id', $scope['opd_id']);
++        } elseif ($scope['type'] === 'kpb') {
++            $fallbackQuery->where('a.sub_opd_id', $scope['sub_opd_id']);
++        }
++
++        return $fallbackQuery->select([
++            'p.id_proses as id',
++            DB::raw("'update' as action"),
++            DB::raw("'proses_aset' as entity"),
++            DB::raw('COALESCE(p.tanggal_proses, p.tgl_mulai, p.created_at) as created_at'),
++            's.nama_status',
++            'a.nama_aset',
++        ])
++            ->orderBy('p.id_proses', 'desc')
++            ->limit(5)
++            ->get()
++            ->map(function (object $row) use ($sanitizer): object {
++                return (object) [
++                    'id' => (int) $row->id,
++                    'action' => (string) ($row->action ?? 'update'),
++                    'entity' => (string) ($row->entity ?? 'proses_aset'),
++                    'nama_aset' => $sanitizer->sanitizeInlineText((string) ($row->nama_aset ?? 'Aset Tanah')),
++                    'nama_status' => $sanitizer->sanitizeInlineText((string) ($row->nama_status ?? 'Pembaruan data')),
++                    'user_name' => 'Pelaku tidak diketahui',
++                    'created_at' => $row->created_at ? (string) $row->created_at : null,
++                ];
++            })->values();
++    }
++
+     public function getStatusCategory(string $statusName, ?string $explicitCategory = null): string
+     {
+         $cats = $this->getStatusCategories($explicitCategory, $statusName);
+diff --git a/app/Services/UnifiedAssetSearchService.php b/app/Services/UnifiedAssetSearchService.php
+index 0e1ff56..ecd58d6 100644
+--- a/app/Services/UnifiedAssetSearchService.php
++++ b/app/Services/UnifiedAssetSearchService.php
+@@ -37,9 +37,9 @@ public function getPortalStats(): array
+             $totalArsip = $totalBpkb + $totalSertifikat + $totalPenyerahan;
+             $totalAset = $totalKendaraan + $totalTanah;
+ 
+-            // Integrasikan langsung dengan Rekap Resmi SIPAT Dashboard agar 100% identik & real-time
++            // Integrasikan langsung dengan Rekap Resmi SIPAT Dashboard (agregat kabupaten tanpa recentLogs)
+             $sipatService = app(\App\Services\Sipat\SipatService::class);
+-            $sipatStats = $sipatService->getDashboardStats();
++            $sipatStats = $sipatService->getPortalDashboardStats();
+ 
+             $bersertifikat = (int) ($sipatStats['asetBersertifikat'] ?? 396);
+             $proses = (int) (($sipatStats['asetProses'] ?? 54) + ($sipatStats['asetKendala'] ?? 23));
+diff --git a/app/Services/UserDeletionContextStore.php b/app/Services/UserDeletionContextStore.php
+new file mode 100644
+index 0000000..86edc09
+--- /dev/null
++++ b/app/Services/UserDeletionContextStore.php
+@@ -0,0 +1,55 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\User;
++use WeakMap;
++
++/**
++ * Penyimpan konteks penghapusan User yang terikat langsung pada objek model
++ * menggunakan WeakMap selama siklus hidup request/scoped container.
++ *
++ * - Tidak menempelkan atribut ke model (aman dari save/serialisasi).
++ * - Tidak bergantung pada instance Observer yang sama antar event Eloquent.
++ * - Tidak menggunakan daftar statis berbasis spl_object_id.
++ */
++final class UserDeletionContextStore
++{
++    /** @var WeakMap<User, array{actor_id: ?int, user_id: int, email: string, avatar: ?string, old_data: array<string, mixed>}> */
++    private WeakMap $contexts;
++
++    public function __construct()
++    {
++        $this->contexts = new WeakMap();
++    }
++
++    /**
++     * @param  array{actor_id: ?int, user_id: int, email: string, avatar: ?string, old_data: array<string, mixed>}  $context
++     */
++    public function put(User $user, array $context): void
++    {
++        $this->contexts[$user] = $context;
++    }
++
++    /**
++     * Mengambil dan langsung menghapus konteks agar tidak terpakai ulang pada percobaan berikutnya.
++     *
++     * @return array{actor_id: ?int, user_id: int, email: string, avatar: ?string, old_data: array<string, mixed>}|null
++     */
++    public function pull(User $user): ?array
++    {
++        if (!isset($this->contexts[$user])) {
++            return null;
++        }
++
++        $context = $this->contexts[$user];
++        unset($this->contexts[$user]);
++
++        return $context;
++    }
++
++    public function forget(User $user): void
++    {
++        unset($this->contexts[$user]);
++    }
++}
+diff --git a/resources/views/elabel/dashboard.blade.php b/resources/views/elabel/dashboard.blade.php
+index f9db1bf..afa740c 100644
+--- a/resources/views/elabel/dashboard.blade.php
++++ b/resources/views/elabel/dashboard.blade.php
+@@ -167,14 +167,6 @@
+             <h6 class="fw-bold text-navy mb-0 d-flex align-items-center gap-2">
+                 <i class="bi bi-clock-history text-primary"></i> Riwayat Aktivitas eLABEL Terbaru
+             </h6>
+-            @if($oldActivity180Count > 0)
+-                <form action="{{ route('elabel.dashboard.cleanup-logs') }}" method="POST" class="d-inline">
+-                    @csrf
+-                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="return confirm('Bersihkan {{ $oldActivity180Count }} log yang berusia lebih dari 180 hari?')">
+-                        <i class="bi bi-trash"></i> Bersihkan Log Lama ({{ $oldActivity180Count }})
+-                    </button>
+-                </form>
+-            @endif
+         </div>
+         <div class="table-responsive">
+             <table class="table table-hover align-middle mb-0">
+diff --git a/resources/views/sipat/dashboard.blade.php b/resources/views/sipat/dashboard.blade.php
+index bc1dc7d..cbab259 100644
+--- a/resources/views/sipat/dashboard.blade.php
++++ b/resources/views/sipat/dashboard.blade.php
+@@ -728,12 +728,12 @@
+                             <div class="flex-grow-1 min-width-0">
+                                 <h6 class="mb-0.5 fw-bold text-body small text-truncate" title="{{ $log->nama_aset ?? 'Update Status BPN' }}">{{ $log->nama_aset ?? 'Update Status BPN' }}</h6>
+                                 <p class="mb-0 text-secondary small text-truncate" title="{{ $log->nama_status ?? 'Pembaruan data' }}">
+-                                    {{ $log->nama_status ?? 'Pembaruan data' }} oleh <strong class="text-body">{{ $log->user_name ?? 'Sistem' }}</strong>
++                                    {{ $log->nama_status ?? 'Pembaruan data' }} oleh <strong class="text-body">{{ $log->user_name ?? 'Pelaku tidak diketahui' }}</strong>
+                                 </p>
+                             </div>
+                             <div class="text-end flex-shrink-0">
+                                 <span class="badge bg-body text-secondary font-monospace" style="font-size: 0.7rem;">
+-                                    {{ \Carbon\Carbon::parse($log->created_at)->diffForHumans() }}
++                                    {{ !empty($log->created_at) ? \Carbon\Carbon::parse($log->created_at)->diffForHumans() : 'Waktu tidak tersedia' }}
+                                 </span>
+                             </div>
+                         </div>
+diff --git a/tests/Feature/Phase1bB1ElabelProtectionTest.php b/tests/Feature/Phase1bB1ElabelProtectionTest.php
+new file mode 100644
+index 0000000..514c43b
+--- /dev/null
++++ b/tests/Feature/Phase1bB1ElabelProtectionTest.php
+@@ -0,0 +1,466 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Console\Commands\ImportElabelDataCommand;
++use App\Enums\UserRole;
++use App\Models\Opd;
++use App\Models\User;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\Artisan;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++use RuntimeException;
++use Tests\Support\IsolatedDatabaseGuard;
++use Tests\TestCase;
++
++class Phase1bB1ElabelProtectionTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    private User $superadmin;
++    private User $admin;
++    private User $adminArsip;
++    private User $opdUser;
++    private User $kpbUser;
++
++    protected function setUpTraits()
++    {
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++        $this->ensureSqliteSchema();
++        return parent::setUpTraits();
++    }
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++
++        foreach (['activities', 'elabel_activity_logs', 'elabel_loan_histories', 'elabel_loans', 'elabel_surat_penyerahan', 'elabel_surat_penyerahan_boxes', 'elabel_sertifikat_tanah', 'elabel_sertifikat_boxes', 'elabel_bpkb_deletes', 'elabel_bpkb', 'elabel_box_years', 'elabel_boxes'] as $tbl) {
++            if (Schema::hasTable($tbl)) {
++                DB::table($tbl)->delete();
++            }
++        }
++
++        $opd = Opd::create(['nama' => 'OPD Elabel Uji', 'singkatan' => 'OEU', 'aktif' => true]);
++
++        $this->superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN, 'email' => 'sa.b1elabel@test.local']);
++        $this->admin = User::factory()->create(['role' => UserRole::ADMIN, 'email' => 'adm.b1elabel@test.local']);
++        $this->adminArsip = User::factory()->create(['role' => UserRole::ADMIN_ARSIP, 'email' => 'aa.b1elabel@test.local']);
++        $this->opdUser = User::factory()->create(['role' => UserRole::OPD, 'opd_id' => $opd->id, 'email' => 'opd.b1elabel@test.local']);
++        $this->kpbUser = User::factory()->create(['role' => UserRole::KPB, 'opd_id' => $opd->id, 'email' => 'kpb.b1elabel@test.local']);
++
++        DB::table('activities')->delete();
++    }
++
++    private function ensureSqliteSchema(): void
++    {
++        if (DB::getDriverName() !== 'sqlite') {
++            return;
++        }
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe(true);
++
++        if (!Schema::hasTable('opds')) {
++            Schema::create('opds', function (Blueprint $table) {
++                $table->id();
++                $table->string('nama');
++                $table->string('singkatan')->nullable();
++                $table->text('alamat')->nullable();
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('sub_opds')) {
++            Schema::create('sub_opds', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->string('nama');
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('users')) {
++            Schema::create('users', function (Blueprint $table) {
++                $table->id();
++                $table->string('name');
++                $table->string('email')->unique();
++                $table->timestamp('email_verified_at')->nullable();
++                $table->string('password');
++                $table->string('role')->default('opd');
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('avatar')->nullable();
++                $table->text('plain_password')->nullable();
++                $table->string('admin_template')->nullable();
++                $table->rememberToken();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('settings')) {
++            Schema::create('settings', function (Blueprint $table) {
++                $table->id();
++                $table->string('key')->unique();
++                $table->text('value')->nullable();
++                $table->string('type')->default('text');
++                $table->string('group')->default('general');
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('activities')) {
++            Schema::create('activities', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->unsignedTinyInteger('module_id')->default(1);
++                $table->string('module_key', 32)->default('erandis');
++                $table->string('description');
++                $table->string('type')->default('info');
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_boxes')) {
++            Schema::create('elabel_boxes', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedBigInteger('created_by')->nullable();
++                $table->string('box_code', 100)->nullable();
++                $table->string('location', 100)->nullable();
++                $table->string('vehicle_type', 20)->nullable();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_box_years')) {
++            Schema::create('elabel_box_years', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedInteger('box_id');
++                $table->integer('year')->nullable();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_bpkb')) {
++            Schema::create('elabel_bpkb', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedInteger('box_id')->nullable();
++                $table->string('vehicle_type', 20)->nullable();
++                $table->string('plate_number', 50)->nullable();
++                $table->string('no_bpkb', 100)->nullable();
++                $table->string('nibar', 100)->nullable();
++                $table->string('status', 50)->default('Tersedia');
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_bpkb_deletes')) {
++            Schema::create('elabel_bpkb_deletes', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedInteger('bpkb_id')->nullable();
++                $table->timestamp('restored_at')->nullable();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_sertifikat_boxes')) {
++            Schema::create('elabel_sertifikat_boxes', function (Blueprint $table) {
++                $table->increments('id');
++                $table->string('box_code', 100)->nullable();
++                $table->string('lokasi', 100)->nullable();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_sertifikat_tanah')) {
++            Schema::create('elabel_sertifikat_tanah', function (Blueprint $table) {
++                $table->increments('id');
++                $table->string('no_sertipikat', 100)->nullable();
++                $table->string('nibar', 100)->nullable();
++                $table->decimal('luas', 15, 2)->nullable();
++                $table->unsignedBigInteger('sipat_opd_id')->nullable();
++                $table->string('dinas', 150)->nullable();
++                $table->unsignedInteger('box_id')->nullable();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_surat_penyerahan_boxes')) {
++            Schema::create('elabel_surat_penyerahan_boxes', function (Blueprint $table) {
++                $table->increments('id');
++                $table->string('box_code', 100)->nullable();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_surat_penyerahan')) {
++            Schema::create('elabel_surat_penyerahan', function (Blueprint $table) {
++                $table->increments('id');
++                $table->string('nibar', 100)->nullable();
++                $table->string('no_surat', 100)->nullable();
++                $table->unsignedInteger('box_id')->nullable();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_loans')) {
++            Schema::create('elabel_loans', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedInteger('bpkb_id')->nullable();
++                $table->string('status', 50)->default('Pending');
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_loan_histories')) {
++            Schema::create('elabel_loan_histories', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedInteger('loan_id')->nullable();
++                $table->string('status', 50)->nullable();
++            });
++        }
++
++        if (!Schema::hasTable('elabel_activity_logs')) {
++            Schema::create('elabel_activity_logs', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->string('action', 40);
++                $table->string('module', 80);
++                $table->string('description', 255);
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->string('reference_type', 80)->nullable();
++                $table->unsignedInteger('reference_id')->nullable();
++                $table->string('ip_address', 45)->nullable();
++                $table->string('user_agent', 255)->nullable();
++                $table->dateTime('created_at')->nullable();
++            });
++        }
++
++        if (!Schema::hasTable('archive_boxes')) {
++            Schema::create('archive_boxes', function (Blueprint $table) {
++                $table->id();
++                $table->string('box_code', 100)->nullable();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('archive_types')) {
++            Schema::create('archive_types', function (Blueprint $table) {
++                $table->id();
++                $table->string('name', 100)->nullable();
++                $table->boolean('is_active')->default(true);
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('archive_items')) {
++            Schema::create('archive_items', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('archive_type_id')->nullable();
++                $table->unsignedBigInteger('box_id')->nullable();
++                $table->timestamps();
++            });
++        }
++
++        if (!Schema::hasTable('archive_loans')) {
++            Schema::create('archive_loans', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('archive_item_id')->nullable();
++                $table->timestamps();
++            });
++        }
++    }
++
++    public function test_cleanup_logs_is_disabled_for_all_roles_and_preserves_old_and_new_logs(): void
++    {
++        $veryOldId = DB::table('elabel_activity_logs')->insertGetId([
++            'user_id' => $this->superadmin->id,
++            'action' => 'create',
++            'module' => 'BPKB',
++            'description' => 'Log berusia 400 hari harus utuh',
++            'created_at' => now()->subDays(400)->format('Y-m-d H:i:s'),
++        ]);
++        $oldId = DB::table('elabel_activity_logs')->insertGetId([
++            'user_id' => $this->admin->id,
++            'action' => 'update',
++            'module' => 'Sertifikat',
++            'description' => 'Log berusia 200 hari harus utuh',
++            'created_at' => now()->subDays(200)->format('Y-m-d H:i:s'),
++        ]);
++        $newId = DB::table('elabel_activity_logs')->insertGetId([
++            'user_id' => $this->admin->id,
++            'action' => 'create',
++            'module' => 'BPKB',
++            'description' => 'Log berusia 5 hari harus utuh',
++            'created_at' => now()->subDays(5)->format('Y-m-d H:i:s'),
++        ]);
++
++        $snapshotBefore = DB::table('elabel_activity_logs')
++            ->orderBy('id')
++            ->get()
++            ->map(fn ($r) => (array) $r)
++            ->all();
++
++        // Guest
++        $this->post(route('elabel.dashboard.cleanup-logs'))->assertRedirect(route('login'));
++        $this->postJson(route('elabel.dashboard.cleanup-logs'))->assertUnauthorized();
++
++        // OPD & KPB ditolak oleh CheckRole (redirect ke home)
++        foreach ([$this->opdUser, $this->kpbUser] as $nonAdmin) {
++            $this->actingAs($nonAdmin)->post(route('elabel.dashboard.cleanup-logs'))->assertRedirect(route('home'));
++            $this->actingAs($nonAdmin)->postJson(route('elabel.dashboard.cleanup-logs'))->assertRedirect(route('home'));
++        }
++
++        // Admin Arsip ditolak 403
++        $this->actingAs($this->adminArsip)->post(route('elabel.dashboard.cleanup-logs'))->assertForbidden();
++        $this->actingAs($this->adminArsip)->postJson(route('elabel.dashboard.cleanup-logs'))->assertForbidden();
++
++        // Admin & Superadmin WAJIB ditolak 403 (web & JSON) dengan header no-store pada JSON
++        foreach ([$this->admin, $this->superadmin] as $privileged) {
++            $this->actingAs($privileged)->post(route('elabel.dashboard.cleanup-logs'))->assertForbidden();
++
++            $jsonRes = $this->actingAs($privileged)->postJson(route('elabel.dashboard.cleanup-logs'));
++            $jsonRes->assertForbidden();
++            $cacheControl = strtolower((string) $jsonRes->headers->get('Cache-Control'));
++            $this->assertStringContainsString('no-store', $cacheControl);
++            $this->assertStringContainsString('private', $cacheControl);
++        }
++
++        // Tahap 1A clear endpoint tetap 403
++        $this->actingAs($this->superadmin)->deleteJson(route('activities.clear'))->assertForbidden();
++
++        $snapshotAfter = DB::table('elabel_activity_logs')
++            ->orderBy('id')
++            ->get()
++            ->map(fn ($r) => (array) $r)
++            ->all();
++
++        $this->assertSame($snapshotBefore, $snapshotAfter);
++        $this->assertSame([$veryOldId, $oldId, $newId], array_column($snapshotAfter, 'id'));
++    }
++
++    public function test_elabel_dashboard_removes_cleanup_button_and_keeps_route_named(): void
++    {
++        DB::table('elabel_activity_logs')->insert([
++            'user_id' => $this->superadmin->id,
++            'action' => 'create',
++            'module' => 'BPKB',
++            'description' => 'Log lama 300 hari',
++            'created_at' => now()->subDays(300)->format('Y-m-d H:i:s'),
++        ]);
++
++        $this->assertTrue(\Illuminate\Support\Facades\Route::has('elabel.dashboard.cleanup-logs'));
++
++        $response = $this->actingAs($this->superadmin)->get(route('elabel.dashboard'));
++        $response->assertOk();
++        $response->assertDontSee('cleanup-logs', false);
++        $response->assertDontSee('Bersihkan Log Lama', false);
++        $response->assertDontSee('oldActivity180Count', false);
++    }
++
++    public function test_import_elabel_command_aborts_before_any_query_and_preserves_all_11_tables(): void
++    {
++        $tables = [
++            'elabel_boxes' => ['id' => 1, 'box_code' => 'BX-KEEP'],
++            'elabel_box_years' => ['id' => 1, 'box_id' => 1, 'year' => 2025],
++            'elabel_bpkb' => ['id' => 1, 'box_id' => 1, 'plate_number' => 'DN 1 KEEP', 'status' => 'Tersedia'],
++            'elabel_bpkb_deletes' => ['id' => 1, 'bpkb_id' => 1],
++            'elabel_sertifikat_boxes' => ['id' => 1, 'box_code' => 'SB-KEEP'],
++            'elabel_sertifikat_tanah' => ['id' => 1, 'no_sertipikat' => 'SHP-KEEP', 'box_id' => 1],
++            'elabel_surat_penyerahan_boxes' => ['id' => 1, 'box_code' => 'SPB-KEEP'],
++            'elabel_surat_penyerahan' => ['id' => 1, 'no_surat' => 'SP-KEEP', 'box_id' => 1],
++            'elabel_loans' => ['id' => 1, 'bpkb_id' => 1, 'status' => 'Pending'],
++            'elabel_loan_histories' => ['id' => 1, 'loan_id' => 1, 'status' => 'Pending'],
++            'elabel_activity_logs' => ['id' => 1, 'action' => 'create', 'module' => 'BPKB', 'description' => 'LOG-KEEP'],
++        ];
++
++        foreach ($tables as $table => $row) {
++            DB::table($table)->insert($row);
++        }
++
++        $queries = [];
++        DB::listen(static function ($query) use (&$queries): void {
++            $queries[] = $query->sql;
++        });
++
++        $exitCode = Artisan::call('elabel:import-data');
++
++        $this->assertSame(1, $exitCode);
++        $this->assertSame([], $queries, 'Command wajib berhenti sebelum query database pertama.');
++
++        foreach ($tables as $table => $row) {
++            $this->assertSame(1, DB::table($table)->count(), "Tabel {$table} tidak boleh berubah.");
++        }
++    }
++
++    public function test_import_elabel_command_guard_rejects_unsafe_contexts(): void
++    {
++        $valid = [
++            'app_env' => 'testing',
++            'config_cached' => false,
++            'allow_isolated_flag' => true,
++            'cache_default' => 'array',
++            'session_driver' => 'array',
++            'queue_default' => 'sync',
++            'env_db_url' => '',
++            'target_connection' => 'mysql',
++            'target_driver' => 'mysql',
++            'target_url' => '',
++            'target_has_rw_split' => false,
++            'target_socket' => '/tmp/sipat_1a_mysql/mysqld.sock',
++            'target_db' => 'sipat_1a_isolated_test',
++            'source_connection' => 'mysql_src',
++            'source_driver' => 'mysql',
++            'source_url' => '',
++            'source_has_rw_split' => false,
++            'source_socket' => '/tmp/sipat_1a_mysql/mysqld.sock',
++            'source_db' => 'sipat_elabel_src_isolated_test',
++            'target_probe' => [
++                'actual_db' => 'sipat_1a_isolated_test',
++                'actual_socket' => '/tmp/sipat_1a_mysql/mysqld.sock',
++                'skip_networking' => 1,
++                'datadir' => '/tmp/sipat_1a_mysql/data/',
++            ],
++            'source_probe' => [
++                'actual_db' => 'sipat_elabel_src_isolated_test',
++                'actual_socket' => '/tmp/sipat_1a_mysql/mysqld.sock',
++                'skip_networking' => 1,
++                'datadir' => '/tmp/sipat_1a_mysql/data/',
++            ],
++        ];
++
++        // Context valid lolos
++        ImportElabelDataCommand::assertIsolatedContext($valid);
++
++        $invalidCases = [
++            'production' => ['app_env' => 'production'],
++            'staging' => ['app_env' => 'staging'],
++            'local' => ['app_env' => 'local'],
++            'unknown_env' => ['app_env' => 'custom_env'],
++            'config_cached' => ['config_cached' => true],
++            'missing_flag' => ['allow_isolated_flag' => false],
++            'db_url_env' => ['env_db_url' => 'mysql://root@127.0.0.1/db_sipat_terpadu'],
++            'target_url' => ['target_url' => 'mysql://root@127.0.0.1/db_sipat_terpadu'],
++            'target_rw_split' => ['target_has_rw_split' => true],
++            'sqlite_driver' => ['target_driver' => 'sqlite'],
++            'target_prod_db' => ['target_db' => 'db_sipat_terpadu'],
++            'source_default_elabel' => ['source_db' => 'elabel'],
++            'same_source_and_target' => ['source_db' => 'sipat_1a_isolated_test'],
++            'bad_socket' => ['target_socket' => '/var/run/mysqld/mysqld.sock'],
++            'networking_enabled' => ['target_probe' => ['actual_db' => 'sipat_1a_isolated_test', 'actual_socket' => '/tmp/sipat_1a_mysql/mysqld.sock', 'skip_networking' => 0, 'datadir' => '/tmp/sipat_1a_mysql/data/']],
++        ];
++
++        foreach ($invalidCases as $label => $override) {
++            $case = array_replace_recursive($valid, $override);
++            try {
++                ImportElabelDataCommand::assertIsolatedContext($case);
++                $this->fail("Kasus '{$label}' seharusnya ditolak oleh guard ImportElabelDataCommand.");
++            } catch (RuntimeException $e) {
++                $this->assertStringContainsString('IMPORT ABORT', $e->getMessage(), "Pesan abort tidak konsisten untuk kasus {$label}.");
++            }
++        }
++    }
++}
+diff --git a/tests/Feature/Phase1bB1LegacyAuditLogsConsolidationTest.php b/tests/Feature/Phase1bB1LegacyAuditLogsConsolidationTest.php
+new file mode 100644
+index 0000000..0e8993f
+--- /dev/null
++++ b/tests/Feature/Phase1bB1LegacyAuditLogsConsolidationTest.php
+@@ -0,0 +1,280 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Enums\UserRole;
++use App\Models\Opd;
++use App\Models\User;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++use Tests\Support\IsolatedDatabaseGuard;
++use Tests\TestCase;
++
++class Phase1bB1LegacyAuditLogsConsolidationTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    private User $superadmin;
++    private User $admin;
++    private User $adminArsip;
++    private User $opdUser;
++    private User $kpbUser;
++
++    protected function setUpTraits()
++    {
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++        $this->ensureSqliteSchema();
++        return parent::setUpTraits();
++    }
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++
++        foreach (['activities', 'audit_logs', 'elabel_activity_logs'] as $tbl) {
++            if (Schema::hasTable($tbl)) {
++                DB::table($tbl)->delete();
++            }
++        }
++
++        $opd = Opd::create(['nama' => 'OPD Audit Uji', 'singkatan' => 'OAU', 'aktif' => true]);
++
++        $this->superadmin = User::factory()->create(['role' => UserRole::SUPERADMIN, 'email' => 'sa.legacy@test.local']);
++        $this->admin = User::factory()->create(['role' => UserRole::ADMIN, 'email' => 'adm.legacy@test.local']);
++        $this->adminArsip = User::factory()->create(['role' => UserRole::ADMIN_ARSIP, 'email' => 'aa.legacy@test.local']);
++        $this->opdUser = User::factory()->create(['role' => UserRole::OPD, 'opd_id' => $opd->id, 'email' => 'opd.legacy@test.local']);
++        $this->kpbUser = User::factory()->create(['role' => UserRole::KPB, 'opd_id' => $opd->id, 'email' => 'kpb.legacy@test.local']);
++
++        DB::table('activities')->delete();
++    }
++
++    private function ensureSqliteSchema(): void
++    {
++        if (DB::getDriverName() !== 'sqlite') {
++            return;
++        }
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe(true);
++
++        if (!Schema::hasTable('opds')) {
++            Schema::create('opds', function (Blueprint $table) {
++                $table->id();
++                $table->string('nama');
++                $table->string('singkatan')->nullable();
++                $table->text('alamat')->nullable();
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('sub_opds')) {
++            Schema::create('sub_opds', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->string('nama');
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('users')) {
++            Schema::create('users', function (Blueprint $table) {
++                $table->id();
++                $table->string('name');
++                $table->string('email')->unique();
++                $table->timestamp('email_verified_at')->nullable();
++                $table->string('password');
++                $table->string('role')->default('opd');
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('avatar')->nullable();
++                $table->text('plain_password')->nullable();
++                $table->string('admin_template')->nullable();
++                $table->rememberToken();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('activities')) {
++            Schema::create('activities', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->unsignedTinyInteger('module_id')->default(1);
++                $table->string('module_key', 32)->default('erandis');
++                $table->string('description');
++                $table->string('type')->default('info');
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('audit_logs')) {
++            Schema::create('audit_logs', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedInteger('user_id')->nullable();
++                $table->string('action', 50);
++                $table->string('entity', 50);
++                $table->integer('entity_id')->nullable();
++                $table->text('old_data')->nullable();
++                $table->text('new_data')->nullable();
++                $table->string('ip_address', 45)->nullable();
++                $table->text('user_agent')->nullable();
++                $table->dateTime('created_at')->nullable();
++            });
++        }
++        if (!Schema::hasTable('elabel_activity_logs')) {
++            Schema::create('elabel_activity_logs', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->string('action', 40);
++                $table->string('module', 80);
++                $table->string('description', 255);
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->string('reference_type', 80)->nullable();
++                $table->unsignedInteger('reference_id')->nullable();
++                $table->string('ip_address', 45)->nullable();
++                $table->string('user_agent', 255)->nullable();
++                $table->dateTime('created_at')->nullable();
++            });
++        }
++    }
++
++    public function test_role_matrix_restricts_legacy_audit_logs_to_superadmin(): void
++    {
++        DB::table('audit_logs')->insert([
++            'id' => 50,
++            'user_id' => $this->superadmin->id,
++            'action' => 'update',
++            'entity' => 'aset_tanah',
++            'entity_id' => 12,
++            'old_data' => json_encode(['nama_aset' => 'Tanah Lama']),
++            'new_data' => json_encode(['nama_aset' => 'Tanah Baru']),
++            'created_at' => '2026-12-20 10:00:00',
++        ]);
++
++        // Guest
++        $this->get(route('master.logs.index'))->assertRedirect(route('login'));
++        $this->getJson(route('master.logs.show', ['id' => 50]))->assertUnauthorized();
++
++        // Admin, OPD, KPB ditolak (redirect ke home sesuai CheckRole)
++        foreach ([$this->admin, $this->opdUser, $this->kpbUser] as $denied) {
++            $this->actingAs($denied)->get(route('master.logs.index'))->assertRedirect(route('home'));
++            $this->actingAs($denied)->getJson(route('master.logs.show', ['id' => 50]))->assertRedirect(route('home'));
++        }
++
++        // Admin Arsip ditolak 403
++        $this->actingAs($this->adminArsip)->get(route('master.logs.index'))->assertForbidden();
++        $this->actingAs($this->adminArsip)->getJson(route('master.logs.show', ['id' => 50]))->assertForbidden();
++    }
++
++    public function test_superadmin_index_redirects_to_unified_sipat_activities_with_private_no_store(): void
++    {
++        $res = $this->actingAs($this->superadmin)->get(route('master.logs.index', [
++            'search' => 'Tanah Uji',
++            'entity' => 'users',
++            'action' => 'update',
++        ]));
++
++        $res->assertRedirect(route('activities.index', [
++            'module' => 'sipat',
++            'search' => 'Tanah Uji',
++        ]));
++
++        $cc = strtolower((string) $res->headers->get('Cache-Control'));
++        $this->assertStringContainsString('no-store', $cc);
++        $this->assertStringContainsString('private', $cc);
++    }
++
++    public function test_superadmin_detail_uses_activity_log_service_only_audit_logs_and_sanitizes_r21(): void
++    {
++        // Collision ID 77 antara activities dan audit_logs
++        DB::table('activities')->insert([
++            'id' => 77,
++            'user_id' => $this->superadmin->id,
++            'module_id' => 1,
++            'module_key' => 'erandis',
++            'description' => 'REKAMAN_ACTIVITIES_BUKAN_AUDIT_LOGS',
++            'type' => 'info',
++            'created_at' => '2026-12-20 10:00:00',
++            'updated_at' => '2026-12-20 10:00:00',
++        ]);
++
++        DB::table('audit_logs')->insert([
++            'id' => 77,
++            'user_id' => null,
++            'action' => 'update',
++            'entity' => 'aset_tanah',
++            'entity_id' => 777,
++            'old_data' => json_encode([
++                'nama_aset' => 'Tanah Audit token=INLINE_SECRET_OLD',
++                'password' => 'PWD_SECRET_77',
++                'nested' => [
++                    'apiKey' => 'APIKEY_SECRET_77',
++                    'sessionId' => 'SESS_SECRET_77',
++                    'privateKey' => 'PRIV_SECRET_77',
++                ],
++            ]),
++            'new_data' => json_encode([
++                'nama_aset' => 'Tanah Audit Baru',
++                'ok' => 'publik',
++            ]),
++            'ip_address' => '192.0.2.77',
++            'user_agent' => 'LegacyUA/1.0',
++            'created_at' => '2026-12-20 11:00:00',
++        ]);
++
++        // JSON rusak
++        DB::table('audit_logs')->insert([
++            'id' => 78,
++            'user_id' => null,
++            'action' => 'update',
++            'entity' => 'aset_tanah',
++            'entity_id' => 778,
++            'old_data' => '{broken-json-secret=RAW_BROKEN_SECRET',
++            'new_data' => null,
++            'created_at' => '2026-12-20 12:00:00',
++        ]);
++
++        // ID tidak valid -> 422
++        foreach (['0', '-1', 'abc'] as $badId) {
++            $badRes = $this->actingAs($this->superadmin)->getJson(route('master.logs.show', ['id' => $badId]));
++            $badRes->assertStatus(422);
++            $this->assertStringContainsString('no-store', strtolower((string) $badRes->headers->get('Cache-Control')));
++        }
++
++        // ID tidak ditemukan -> 404
++        $this->actingAs($this->superadmin)->getJson(route('master.logs.show', ['id' => 999999]))->assertNotFound();
++
++        // Detail valid -> sumber audit_logs, sanitasi R2.1, tanpa ip/ua/Sistem
++        $res = $this->actingAs($this->superadmin)->getJson(route('master.logs.show', ['id' => 77]));
++        $res->assertOk();
++        $cc = strtolower((string) $res->headers->get('Cache-Control'));
++        $this->assertStringContainsString('no-store', $cc);
++        $this->assertStringContainsString('private', $cc);
++
++        $data = $res->json('data');
++        $this->assertSame('audit_logs', $data['source']);
++        $this->assertSame(77, $data['id']);
++        $this->assertArrayNotHasKey('ip_address', $data);
++        $this->assertArrayNotHasKey('user_agent', $data);
++        $this->assertSame('Pelaku tidak diketahui', $data['actor']['name']);
++        $this->assertNotSame('Sistem', $data['actor']['name']);
++
++        $rawJson = $res->getContent();
++        $this->assertStringNotContainsString('REKAMAN_ACTIVITIES_BUKAN_AUDIT_LOGS', $rawJson);
++        foreach (['INLINE_SECRET_OLD', 'PWD_SECRET_77', 'APIKEY_SECRET_77', 'SESS_SECRET_77', 'PRIV_SECRET_77', '192.0.2.77', 'LegacyUA/1.0'] as $secret) {
++            $this->assertStringNotContainsString($secret, $rawJson);
++        }
++        $this->assertSame('[DISAMARKAN]', $data['before_data']['password']);
++        $this->assertSame('[DISAMARKAN]', $data['before_data']['nested']['apiKey']);
++        $this->assertSame('[DISAMARKAN]', $data['before_data']['nested']['sessionId']);
++        $this->assertSame('[DISAMARKAN]', $data['before_data']['nested']['privateKey']);
++
++        // JSON rusak tidak bocor
++        $broken = $this->actingAs($this->superadmin)->getJson(route('master.logs.show', ['id' => 78]));
++        $broken->assertOk();
++        $this->assertSame('invalid_json', $broken->json('data.before_status'));
++        $this->assertNull($broken->json('data.before_data'));
++        $this->assertStringNotContainsString('RAW_BROKEN_SECRET', $broken->getContent());
++    }
++}
+diff --git a/tests/Feature/Phase1bB1SipatDashboardSecurityTest.php b/tests/Feature/Phase1bB1SipatDashboardSecurityTest.php
+new file mode 100644
+index 0000000..e1fad8b
+--- /dev/null
++++ b/tests/Feature/Phase1bB1SipatDashboardSecurityTest.php
+@@ -0,0 +1,631 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Enums\UserRole;
++use App\Models\Opd;
++use App\Models\SubOpd;
++use App\Models\User;
++use App\Services\Sipat\SipatService;
++use App\Services\UnifiedAssetSearchService;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\Cache;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++use Tests\Support\IsolatedDatabaseGuard;
++use Tests\TestCase;
++
++class Phase1bB1SipatDashboardSecurityTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    private Opd $opdA;
++    private Opd $opdB;
++    private SubOpd $kpbA1;
++    private SubOpd $kpbA2;
++    private User $superadmin;
++    private User $admin;
++    private User $userOpdA;
++    private User $userOpdB;
++    private User $userOpdNull;
++    private User $userKpbA1;
++    private User $userKpbA2;
++    private User $userKpbNull;
++    private int $asetA1Id;
++    private int $asetA2Id;
++    private int $asetB1Id;
++
++    protected function setUpTraits()
++    {
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++        $this->ensureSqliteSchema();
++        return parent::setUpTraits();
++    }
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++
++        Cache::flush();
++
++        foreach (['activities', 'audit_logs', 'dokumen_aset', 'pengamanan_fisik', 'proses_aset', 'sipat_target_sertifikat', 'aset_tanah', 'status_proses', 'kecamatan', 'elabel_sertifikat_tanah', 'elabel_surat_penyerahan', 'elabel_bpkb', 'vehicles'] as $tbl) {
++            if (Schema::hasTable($tbl)) {
++                DB::table($tbl)->delete();
++            }
++        }
++
++        $this->opdA = Opd::create(['nama' => 'Dinas Alpha', 'singkatan' => 'DA', 'aktif' => true]);
++        $this->opdB = Opd::create(['nama' => 'Dinas Beta', 'singkatan' => 'DB', 'aktif' => true]);
++
++        $this->kpbA1 = SubOpd::create(['opd_id' => $this->opdA->id, 'nama' => 'UPTD Alpha 1', 'aktif' => true]);
++        $this->kpbA2 = SubOpd::create(['opd_id' => $this->opdA->id, 'nama' => 'UPTD Alpha 2', 'aktif' => true]);
++
++        $this->superadmin = User::factory()->create(['name' => 'SA SIPAT', 'role' => UserRole::SUPERADMIN, 'email' => 'sa.sipat@test.local']);
++        $this->admin = User::factory()->create(['name' => 'Admin SIPAT', 'role' => UserRole::ADMIN, 'email' => 'adm.sipat@test.local']);
++        $this->userOpdA = User::factory()->create(['name' => 'Op OPD A', 'role' => UserRole::OPD, 'opd_id' => $this->opdA->id, 'email' => 'opda.sipat@test.local']);
++        $this->userOpdB = User::factory()->create(['name' => 'Op OPD B', 'role' => UserRole::OPD, 'opd_id' => $this->opdB->id, 'email' => 'opdb.sipat@test.local']);
++        $this->userOpdNull = User::factory()->create(['name' => 'Op OPD Null', 'role' => UserRole::OPD, 'opd_id' => null, 'email' => 'opdnull.sipat@test.local']);
++        $this->userKpbA1 = User::factory()->create(['name' => 'Op KPB A1', 'role' => UserRole::KPB, 'opd_id' => $this->opdA->id, 'sub_opd_id' => $this->kpbA1->id, 'email' => 'kpba1.sipat@test.local']);
++        $this->userKpbA2 = User::factory()->create(['name' => 'Op KPB A2', 'role' => UserRole::KPB, 'opd_id' => $this->opdA->id, 'sub_opd_id' => $this->kpbA2->id, 'email' => 'kpba2.sipat@test.local']);
++        $this->userKpbNull = User::factory()->create(['name' => 'Op KPB Null', 'role' => UserRole::KPB, 'opd_id' => $this->opdA->id, 'sub_opd_id' => null, 'email' => 'kpbnull.sipat@test.local']);
++
++        DB::table('status_proses')->insert([
++            ['id_status' => 1, 'nama_status' => 'Pengukuran BPN', 'urutan' => 1, 'warna' => 'warning', 'kategori' => 'proses'],
++            ['id_status' => 2, 'nama_status' => 'Terbit Sertifikat', 'urutan' => 2, 'warna' => 'success', 'kategori' => 'bersertifikat'],
++        ]);
++
++        $this->asetA1Id = DB::table('aset_tanah')->insertGetId([
++            'kode_aset' => 'NIB-A1',
++            'nama_aset' => 'Tanah Alpha Unit 1',
++            'opd' => 'Dinas Alpha',
++            'opd_id' => $this->opdA->id,
++            'sub_opd_id' => $this->kpbA1->id,
++            'luas' => 1000,
++            'status_pencatatan' => 'TERCATAT_KIB_A',
++            'created_at' => '2026-12-01 08:00:00',
++        ]);
++        $this->asetA2Id = DB::table('aset_tanah')->insertGetId([
++            'kode_aset' => 'NIB-A2',
++            'nama_aset' => 'Tanah Alpha Unit 2',
++            'opd' => 'Dinas Alpha',
++            'opd_id' => $this->opdA->id,
++            'sub_opd_id' => $this->kpbA2->id,
++            'luas' => 2000,
++            'status_pencatatan' => 'TERCATAT_KIB_A',
++            'created_at' => '2026-12-01 08:00:00',
++        ]);
++        $this->asetB1Id = DB::table('aset_tanah')->insertGetId([
++            'kode_aset' => 'NIB-B1',
++            'nama_aset' => 'Tanah Beta Unit 1',
++            'opd' => 'Dinas Beta',
++            'opd_id' => $this->opdB->id,
++            'sub_opd_id' => null,
++            'luas' => 3000,
++            'status_pencatatan' => 'TERCATAT_KIB_A',
++            'created_at' => '2026-12-01 08:00:00',
++        ]);
++
++        DB::table('proses_aset')->insert([
++            ['id_proses' => 101, 'id_aset' => $this->asetA1Id, 'id_status' => 1, 'tanggal_proses' => '2026-12-10', 'tgl_mulai' => '2026-12-10', 'created_at' => '2026-12-10 09:00:00'],
++            ['id_proses' => 102, 'id_aset' => $this->asetA2Id, 'id_status' => 1, 'tanggal_proses' => '2026-12-11', 'tgl_mulai' => '2026-12-11', 'created_at' => '2026-12-11 09:00:00'],
++            ['id_proses' => 103, 'id_aset' => $this->asetB1Id, 'id_status' => 2, 'tanggal_proses' => '2026-12-12', 'tgl_mulai' => '2026-12-12', 'created_at' => '2026-12-12 09:00:00'],
++        ]);
++
++        DB::table('dokumen_aset')->insert([
++            ['id_dokumen' => 201, 'id_aset' => $this->asetA1Id, 'jenis_dokumen' => 'SKPT Uji token=DOC_SECRET_A1', 'uploaded_at' => '2026-12-10 10:00:00'],
++        ]);
++        DB::table('pengamanan_fisik')->insert([
++            ['id_pengamanan' => 301, 'id_aset' => $this->asetB1Id, 'catatan' => 'Pengamanan B1', 'tgl_cek' => '2026-12-12'],
++        ]);
++
++        // Seed audit_logs termasuk user yang berpindah OPD, entity users, unmappable entity, & kredensial rahasia
++        $movedActor = User::factory()->create([
++            'name' => 'Pelaku Pindah OPD',
++            'role' => UserRole::OPD,
++            'opd_id' => $this->opdB->id, // Saat ini sudah pindah ke OPD B!
++            'email' => 'moved.actor@test.local',
++        ]);
++
++        DB::table('audit_logs')->insert([
++            [
++                'id' => 1,
++                'user_id' => $movedActor->id,
++                'action' => 'update',
++                'entity' => 'aset_tanah',
++                'entity_id' => $this->asetA1Id, // Milik OPD A (KPB A1)!
++                'old_data' => json_encode(['nama_aset' => 'Tanah Alpha Unit 1', 'password' => 'RAHASIA_OLD_A1']),
++                'new_data' => json_encode(['nama_aset' => 'Tanah Alpha Unit 1 token=RAHASIA_NEW_A1']),
++                'ip_address' => '10.99.88.77',
++                'user_agent' => 'SecretAgent/9.9',
++                'created_at' => '2026-12-15 10:00:00',
++            ],
++            [
++                'id' => 2,
++                'user_id' => $this->userOpdA->id,
++                'action' => 'update',
++                'entity' => 'users',
++                'entity_id' => $this->userOpdA->id,
++                'old_data' => json_encode(['password' => 'SUPER_SECRET_USER_PWD']),
++                'new_data' => json_encode(['email' => 'leaked.email@test.local']),
++                'ip_address' => '10.11.22.33',
++                'user_agent' => 'BrowserRahasia/1.0',
++                'created_at' => '2026-12-16 10:00:00',
++            ],
++            [
++                'id' => 3,
++                'user_id' => $this->userOpdA->id,
++                'action' => 'update',
++                'entity' => 'proses_aset',
++                'entity_id' => 99999, // Tidak terpetakan ke aset manapun!
++                'old_data' => json_encode(['id_aset' => 99999]),
++                'new_data' => json_encode(['id_aset' => 99999]),
++                'ip_address' => '10.22.33.44',
++                'user_agent' => 'OrphanAgent',
++                'created_at' => '2026-12-17 10:00:00',
++            ],
++            [
++                'id' => 4,
++                'user_id' => $this->userKpbA2->id,
++                'action' => 'update',
++                'entity' => 'proses_aset',
++                'entity_id' => 102, // Milik OPD A, KPB A2
++                'old_data' => json_encode(['keterangan' => 'lama']),
++                'new_data' => json_encode(['keterangan' => 'baru']),
++                'ip_address' => '10.33.44.55',
++                'user_agent' => 'AgentA2',
++                'created_at' => '2026-12-18 10:00:00',
++            ],
++            [
++                'id' => 5,
++                'user_id' => $this->userOpdB->id,
++                'action' => 'create',
++                'entity' => 'pengamanan_fisik',
++                'entity_id' => 301, // Milik OPD B
++                'old_data' => null,
++                'new_data' => json_encode(['catatan' => 'Pagar B1']),
++                'ip_address' => '10.44.55.66',
++                'user_agent' => 'AgentB1',
++                'created_at' => '2026-12-19 10:00:00',
++            ],
++            [
++                'id' => 6,
++                'user_id' => $this->userKpbA1->id,
++                'action' => 'create',
++                'entity' => 'dokumen_aset',
++                'entity_id' => 201, // Milik OPD A, KPB A1
++                'old_data' => null,
++                'new_data' => json_encode(['jenis_dokumen' => 'SKPT token=RAHASIA_DOK']),
++                'ip_address' => '10.55.66.77',
++                'user_agent' => 'AgentDok',
++                'created_at' => '2026-12-20 10:00:00',
++            ],
++        ]);
++    }
++
++    private function ensureSqliteSchema(): void
++    {
++        if (DB::getDriverName() !== 'sqlite') {
++            return;
++        }
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe(true);
++
++        if (!Schema::hasTable('opds')) {
++            Schema::create('opds', function (Blueprint $table) {
++                $table->id();
++                $table->string('nama');
++                $table->string('singkatan')->nullable();
++                $table->text('alamat')->nullable();
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('sub_opds')) {
++            Schema::create('sub_opds', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->string('nama');
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('users')) {
++            Schema::create('users', function (Blueprint $table) {
++                $table->id();
++                $table->string('name');
++                $table->string('email')->unique();
++                $table->timestamp('email_verified_at')->nullable();
++                $table->string('password');
++                $table->string('role')->default('opd');
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('avatar')->nullable();
++                $table->text('plain_password')->nullable();
++                $table->string('admin_template')->nullable();
++                $table->rememberToken();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('settings')) {
++            Schema::create('settings', function (Blueprint $table) {
++                $table->id();
++                $table->string('key')->unique();
++                $table->text('value')->nullable();
++                $table->string('type')->default('text');
++                $table->string('group')->default('general');
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('activities')) {
++            Schema::create('activities', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->unsignedTinyInteger('module_id')->default(1);
++                $table->string('module_key', 32)->default('erandis');
++                $table->string('description');
++                $table->string('type')->default('info');
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('status_proses')) {
++            Schema::create('status_proses', function (Blueprint $table) {
++                $table->increments('id_status');
++                $table->string('nama_status', 100);
++                $table->integer('urutan');
++                $table->string('warna', 30)->nullable();
++                $table->string('kategori', 255)->nullable();
++            });
++        }
++        if (!Schema::hasTable('kecamatan')) {
++            Schema::create('kecamatan', function (Blueprint $table) {
++                $table->id();
++                $table->string('nama');
++            });
++        }
++        if (!Schema::hasTable('aset_tanah')) {
++            Schema::create('aset_tanah', function (Blueprint $table) {
++                $table->increments('id_aset');
++                $table->string('kode_aset', 50)->nullable();
++                $table->string('nama_aset', 150)->nullable();
++                $table->string('opd', 150)->nullable();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->unsignedBigInteger('kecamatan_id')->nullable();
++                $table->decimal('luas', 15, 2)->nullable();
++                $table->text('alamat')->nullable();
++                $table->string('status_pencatatan', 50)->default('TERCATAT_KIB_A');
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('proses_aset')) {
++            Schema::create('proses_aset', function (Blueprint $table) {
++                $table->increments('id_proses');
++                $table->unsignedInteger('id_aset');
++                $table->unsignedInteger('id_status');
++                $table->date('tanggal_proses')->nullable();
++                $table->date('tgl_mulai')->nullable();
++                $table->date('tgl_selesai')->nullable();
++                $table->text('keterangan')->nullable();
++                $table->integer('durasi_hari')->nullable();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('dokumen_aset')) {
++            Schema::create('dokumen_aset', function (Blueprint $table) {
++                $table->increments('id_dokumen');
++                $table->unsignedInteger('id_aset');
++                $table->string('jenis_dokumen', 120);
++                $table->dateTime('uploaded_at')->nullable();
++            });
++        }
++        if (!Schema::hasTable('pengamanan_fisik')) {
++            Schema::create('pengamanan_fisik', function (Blueprint $table) {
++                $table->increments('id_pengamanan');
++                $table->unsignedInteger('id_aset');
++                $table->text('catatan')->nullable();
++                $table->date('tgl_cek')->nullable();
++            });
++        }
++        if (!Schema::hasTable('sipat_target_sertifikat')) {
++            Schema::create('sipat_target_sertifikat', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedInteger('aset_tanah_id')->nullable();
++                $table->integer('tahun')->nullable();
++            });
++        }
++        if (!Schema::hasTable('audit_logs')) {
++            Schema::create('audit_logs', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedInteger('user_id')->nullable();
++                $table->string('action', 50);
++                $table->string('entity', 50);
++                $table->integer('entity_id')->nullable();
++                $table->text('old_data')->nullable();
++                $table->text('new_data')->nullable();
++                $table->string('ip_address', 45)->nullable();
++                $table->text('user_agent')->nullable();
++                $table->dateTime('created_at')->nullable();
++            });
++        }
++        if (!Schema::hasTable('vehicles')) {
++            Schema::create('vehicles', function (Blueprint $table) {
++                $table->id();
++                $table->string('no_polisi', 50)->nullable();
++                $table->string('opd', 150)->nullable();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('elabel_bpkb')) {
++            Schema::create('elabel_bpkb', function (Blueprint $table) {
++                $table->increments('id');
++                $table->string('status', 50)->default('Tersedia');
++            });
++        }
++        if (!Schema::hasTable('elabel_sertifikat_tanah')) {
++            Schema::create('elabel_sertifikat_tanah', function (Blueprint $table) {
++                $table->increments('id');
++                $table->string('nibar', 100)->nullable();
++            });
++        }
++        if (!Schema::hasTable('elabel_surat_penyerahan')) {
++            Schema::create('elabel_surat_penyerahan', function (Blueprint $table) {
++                $table->increments('id');
++                $table->string('nibar', 100)->nullable();
++            });
++        }
++    }
++
++    private function assertNoSensitiveFieldsInLogs(array $recentLogs, string $context): void
++    {
++        $encoded = json_encode($recentLogs);
++        $forbiddenKeys = ['old_data', 'new_data', 'ip_address', 'user_agent', 'email'];
++        $forbiddenValues = [
++            'RAHASIA_OLD_A1',
++            'RAHASIA_NEW_A1',
++            'SUPER_SECRET_USER_PWD',
++            'RAHASIA_DOK',
++            'DOC_SECRET_A1',
++            '10.99.88.77',
++            '10.11.22.33',
++            'SecretAgent/9.9',
++            'BrowserRahasia/1.0',
++            'leaked.email@test.local',
++        ];
++
++        foreach ($recentLogs as $row) {
++            $arr = (array) $row;
++            foreach ($forbiddenKeys as $key) {
++                $this->assertArrayNotHasKey($key, $arr, "Key sensitif '{$key}' bocor pada {$context}.");
++            }
++            $this->assertNotSame('users', $arr['entity'] ?? null, "Entity 'users' tidak boleh muncul pada {$context}.");
++        }
++
++        foreach ($forbiddenValues as $secret) {
++            $this->assertStringNotContainsString($secret, (string) $encoded, "Nilai sensitif '{$secret}' bocor pada {$context}.");
++        }
++    }
++
++    public function test_sipat_dashboard_strips_sensitive_columns_and_sets_private_no_store(): void
++    {
++        foreach ([$this->superadmin, $this->admin, $this->userOpdA, $this->userOpdB, $this->userKpbA1, $this->userKpbA2] as $actor) {
++            $res = $this->actingAs($actor)->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest']);
++            $res->assertOk();
++
++            $cacheControl = strtolower((string) $res->headers->get('Cache-Control'));
++            $this->assertStringContainsString('no-store', $cacheControl);
++            $this->assertStringContainsString('private', $cacheControl);
++
++            $data = $res->json();
++            $this->assertNoSensitiveFieldsInLogs($data['recentLogs'] ?? [], $actor->email);
++        }
++
++        // HTML juga aman
++        $html = $this->actingAs($this->userOpdA)->get(route('sipat.dashboard'));
++        $html->assertOk();
++        $html->assertDontSee('RAHASIA_OLD_A1');
++        $html->assertDontSee('10.99.88.77');
++        $html->assertDontSee('SUPER_SECRET_USER_PWD');
++    }
++
++    public function test_object_ownership_scoping_handles_moved_actor_and_unmappable_logs(): void
++    {
++        // Pelaku pindah dari OPD A ke OPD B -> OPD B TIDAK boleh melihat log ID 1 (milik aset OPD A)
++        $opdBLogs = $this->actingAs($this->userOpdB)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json('recentLogs');
++
++        $opdBIds = array_column($opdBLogs, 'id');
++        $this->assertContains(5, $opdBIds); // pengamanan_fisik milik aset B1
++        $this->assertNotContains(1, $opdBIds); // aset A1 meski pelaku kini di OPD B
++        $this->assertNotContains(2, $opdBIds); // entity users
++        $this->assertNotContains(3, $opdBIds); // unmappable
++        $this->assertNotContains(4, $opdBIds); // milik KPB A2 (OPD A)
++        $this->assertNotContains(6, $opdBIds); // dokumen milik aset A1
++
++        // OPD A melihat ID 1, 4, 6 (milik OPD A), TIDAK melihat ID 2 (users), 3 (unmappable), 5 (OPD B)
++        $opdALogs = $this->actingAs($this->userOpdA)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json('recentLogs');
++        $opdAIds = array_column($opdALogs, 'id');
++        sort($opdAIds);
++        $this->assertSame([1, 4, 6], $opdAIds);
++
++        // KPB A1 hanya melihat ID 1 dan 6; KPB A2 hanya melihat ID 4
++        $kpbA1Ids = array_column(
++            $this->actingAs($this->userKpbA1)->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])->json('recentLogs'),
++            'id'
++        );
++        sort($kpbA1Ids);
++        $this->assertSame([1, 6], $kpbA1Ids);
++
++        $kpbA2Ids = array_column(
++            $this->actingAs($this->userKpbA2)->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])->json('recentLogs'),
++            'id'
++        );
++        $this->assertSame([4], $kpbA2Ids);
++    }
++
++    public function test_null_unit_users_never_read_or_poison_global_cache_and_legacy_cache_is_ignored(): void
++    {
++        // Legacy poisoned cache wajib diabaikan oleh versi kunci v2
++        Cache::put('sipat_dashboard_stats_global', ['totalAset' => 999999, 'recentLogs' => [['id' => 999, 'old_data' => 'POISON']]], 600);
++        Cache::put("sipat_dashboard_stats_opd_{$this->opdA->id}", ['totalAset' => 888888], 600);
++
++        // 1. Cache dingin: user null mengakses lebih dulu
++        $nullOpdRes = $this->actingAs($this->userOpdNull)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json();
++        $this->assertSame(0, $nullOpdRes['totalAset']);
++        $this->assertSame([], $nullOpdRes['recentLogs']);
++
++        $nullKpbRes = $this->actingAs($this->userKpbNull)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json();
++        $this->assertSame(0, $nullKpbRes['totalAset']);
++        $this->assertSame([], $nullKpbRes['recentLogs']);
++
++        // 2. Superadmin sesudahnya tetap melihat 3 aset (bukan 0 dan bukan 999999)
++        $saRes = $this->actingAs($this->superadmin)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json();
++        $this->assertSame(3, $saRes['totalAset']);
++
++        // 3. Cache hangat: user null tetap 0
++        $nullOpdWarm = $this->actingAs($this->userOpdNull)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json();
++        $this->assertSame(0, $nullOpdWarm['totalAset']);
++        $this->assertSame([], $nullOpdWarm['recentLogs']);
++
++        // 4. OPD A tidak teracuni legacy cache 888888
++        $opdARes = $this->actingAs($this->userOpdA)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json();
++        $this->assertSame(2, $opdARes['totalAset']);
++    }
++
++    public function test_fallback_proses_aset_is_strictly_scoped_and_sanitized(): void
++    {
++        DB::table('audit_logs')->delete();
++
++        $opdALogs = $this->actingAs($this->userOpdA)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json('recentLogs');
++        $this->assertSame([102, 101], array_column($opdALogs, 'id'));
++        $this->assertNoSensitiveFieldsInLogs($opdALogs, 'fallback opdA');
++
++        $kpbA1Logs = $this->actingAs($this->userKpbA1)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json('recentLogs');
++        $this->assertSame([101], array_column($kpbA1Logs, 'id'));
++
++        $nullLogs = $this->actingAs($this->userOpdNull)
++            ->getJson(route('sipat.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
++            ->assertOk()
++            ->json('recentLogs');
++        $this->assertSame([], $nullLogs);
++    }
++
++    public function test_cache_invalidation_covers_kpb_without_flushing_unrelated_keys(): void
++    {
++        Cache::put('unrelated_setting_key', 'STAY_ALIVE', 600);
++        $service = app(SipatService::class);
++
++        $this->assertSame(2, $service->getDashboardStats($this->userOpdA)['totalAset']);
++        $beforeKpb = $service->getDashboardStats($this->userKpbA1);
++        $this->assertSame(1, $beforeKpb['totalAset']);
++
++        DB::table('aset_tanah')->insert([
++            'kode_aset' => 'NIB-A1-NEW',
++            'nama_aset' => 'Tanah Baru KPB A1',
++            'opd' => 'Dinas Alpha',
++            'opd_id' => $this->opdA->id,
++            'sub_opd_id' => $this->kpbA1->id,
++            'luas' => 500,
++            'status_pencatatan' => 'TERCATAT_KIB_A',
++        ]);
++
++        $service->invalidateDashboardCache(null, $this->kpbA1->id);
++
++        $afterKpb = $service->getDashboardStats($this->userKpbA1);
++        $this->assertSame(2, $afterKpb['totalAset']);
++        $this->assertSame(3, $service->getDashboardStats($this->userOpdA)['totalAset'], 'parent OPD');
++        $this->assertSame('STAY_ALIVE', Cache::get('unrelated_setting_key'));
++
++        // Global invalidation (tanpa argumen) juga memutus cache KPB A2 lewat epoch version
++        $beforeKpbA2 = $service->getDashboardStats($this->userKpbA2);
++        $this->assertSame(1, $beforeKpbA2['totalAset']);
++
++        DB::table('aset_tanah')->insert([
++            'kode_aset' => 'NIB-A2-NEW',
++            'nama_aset' => 'Tanah Baru KPB A2',
++            'opd' => 'Dinas Alpha',
++            'opd_id' => $this->opdA->id,
++            'sub_opd_id' => $this->kpbA2->id,
++            'luas' => 600,
++            'status_pencatatan' => 'TERCATAT_KIB_A',
++        ]);
++        $service->invalidateDashboardCache();
++
++        $afterKpbA2 = $service->getDashboardStats($this->userKpbA2);
++        $this->assertSame(2, $afterKpbA2['totalAset']);
++        $this->assertSame('STAY_ALIVE', Cache::get('unrelated_setting_key'));
++    }
++
++    public function test_cache_invalidation_handles_unknown_sub_opd_safely_without_touching_unrelated_cache(): void
++    {
++        Cache::put('unrelated_setting_key', 'STAY_ALIVE', 600);
++        $service = app(SipatService::class);
++
++        $this->assertSame(2, $service->getDashboardStats($this->userOpdA)['totalAset']);
++        $this->assertSame(1, $service->getDashboardStats($this->userKpbA1)['totalAset']);
++        $this->assertSame(3, $service->getDashboardStats($this->superadmin)['totalAset']);
++        $this->assertSame(3, $service->getPortalDashboardStats()['totalAset']);
++
++        DB::table('aset_tanah')->insert([
++            'kode_aset' => 'NIB-UNKNOWN-SUB',
++            'nama_aset' => 'Tanah Uji Subunit Tak Dikenal',
++            'opd' => 'Dinas Alpha',
++            'opd_id' => $this->opdA->id,
++            'sub_opd_id' => $this->kpbA1->id,
++            'luas' => 400,
++            'status_pencatatan' => 'TERCATAT_KIB_A',
++        ]);
++
++        // Subunit tidak ada di sub_opds -> wajib fallback ke bump epoch version tanpa Cache::flush()
++        $service->invalidateDashboardCache(null, 999999);
++
++        $this->assertSame(2, $service->getDashboardStats($this->userKpbA1)['totalAset']);
++        $this->assertSame(3, $service->getDashboardStats($this->userOpdA)['totalAset']);
++        $this->assertSame(4, $service->getDashboardStats($this->superadmin)['totalAset']);
++        $this->assertSame(4, $service->getPortalDashboardStats()['totalAset']);
++        $this->assertSame('STAY_ALIVE', Cache::get('unrelated_setting_key'));
++    }
++
++    public function test_portal_stats_remain_global_even_when_authenticated_as_opd_and_exclude_recent_logs(): void
++    {
++        $this->actingAs($this->userOpdA);
++        $portalStats = app(UnifiedAssetSearchService::class)->getPortalStats();
++
++        $this->assertSame(3, $portalStats['total_tanah']);
++        $this->assertSame(3, $portalStats['sertifikasi']['total']);
++
++        $publicSipat = app(SipatService::class)->getPortalDashboardStats();
++        $this->assertSame(3, $publicSipat['totalAset']);
++        $this->assertSame([], $publicSipat['recentLogs']);
++    }
++}
+diff --git a/tests/Feature/Phase1bB1UserObserverConsistencyTest.php b/tests/Feature/Phase1bB1UserObserverConsistencyTest.php
+new file mode 100644
+index 0000000..195f028
+--- /dev/null
++++ b/tests/Feature/Phase1bB1UserObserverConsistencyTest.php
+@@ -0,0 +1,412 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Enums\UserRole;
++use App\Models\User;
++use Illuminate\Database\QueryException;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Filesystem\FilesystemAdapter;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Log;
++use Illuminate\Support\Facades\Schema;
++use Illuminate\Support\Facades\Storage;
++use RuntimeException;
++use Tests\Support\IsolatedDatabaseGuard;
++use Tests\TestCase;
++
++/**
++ * Sengaja TANPA DatabaseTransactions agar DB::afterCommit() benar-benar
++ * dievaluasi pada batas transaksi nyata (level 0).
++ */
++class Phase1bB1UserObserverConsistencyTest extends TestCase
++{
++    private User $superadmin;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++        $this->ensureSqliteSchema();
++        $this->cleanupRows();
++
++        if (DB::getDriverName() === 'sqlite') {
++            DB::statement('PRAGMA foreign_keys = ON');
++        }
++
++        Storage::fake('public');
++
++        $this->superadmin = User::factory()->create([
++            'name' => 'Superadmin Observer Uji',
++            'email' => 'sa.obs@test.local',
++            'role' => UserRole::SUPERADMIN,
++        ]);
++
++        DB::table('activities')->delete();
++    }
++
++    protected function tearDown(): void
++    {
++        try {
++            IsolatedDatabaseGuard::assertCurrentConnectionSafe();
++            $this->cleanupRows();
++        } finally {
++            parent::tearDown();
++        }
++    }
++
++    private function cleanupRows(): void
++    {
++        if (Schema::hasTable('elabel_activity_logs')) {
++            DB::table('elabel_activity_logs')->delete();
++        }
++        if (Schema::hasTable('activities')) {
++            DB::table('activities')->delete();
++        }
++        if (Schema::hasTable('users')) {
++            DB::table('users')->delete();
++        }
++        if (Schema::hasTable('opds')) {
++            DB::table('opds')->delete();
++        }
++    }
++
++    private function ensureSqliteSchema(): void
++    {
++        if (DB::getDriverName() !== 'sqlite') {
++            return;
++        }
++        IsolatedDatabaseGuard::assertCurrentConnectionSafe(true);
++
++        if (!Schema::hasTable('opds')) {
++            Schema::create('opds', function (Blueprint $table) {
++                $table->id();
++                $table->string('nama');
++                $table->string('singkatan')->nullable();
++                $table->text('alamat')->nullable();
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('sub_opds')) {
++            Schema::create('sub_opds', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->string('nama');
++                $table->boolean('aktif')->default(true);
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('users')) {
++            Schema::create('users', function (Blueprint $table) {
++                $table->id();
++                $table->string('name');
++                $table->string('email')->unique();
++                $table->timestamp('email_verified_at')->nullable();
++                $table->string('password');
++                $table->string('role')->default('opd');
++                $table->unsignedBigInteger('opd_id')->nullable();
++                $table->unsignedBigInteger('sub_opd_id')->nullable();
++                $table->string('avatar')->nullable();
++                $table->text('plain_password')->nullable();
++                $table->string('admin_template')->nullable();
++                $table->rememberToken();
++                $table->timestamps();
++            });
++        }
++        if (!Schema::hasTable('activities')) {
++            Schema::create('activities', function (Blueprint $table) {
++                $table->id();
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->unsignedTinyInteger('module_id')->default(1);
++                $table->string('module_key', 32)->default('erandis');
++                $table->string('description');
++                $table->string('type')->default('info');
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->timestamps();
++                $table->foreign('user_id')->references('id')->on('users')->onDelete('set null');
++            });
++        }
++        if (!Schema::hasTable('elabel_activity_logs')) {
++            Schema::create('elabel_activity_logs', function (Blueprint $table) {
++                $table->increments('id');
++                $table->unsignedBigInteger('user_id')->nullable();
++                $table->string('action', 40);
++                $table->string('module', 80);
++                $table->string('description', 255);
++                $table->longText('old_data')->nullable();
++                $table->longText('new_data')->nullable();
++                $table->string('reference_type', 80)->nullable();
++                $table->unsignedInteger('reference_id')->nullable();
++                $table->string('ip_address', 45)->nullable();
++                $table->string('user_agent', 255)->nullable();
++                $table->dateTime('created_at')->nullable();
++
++                $table->foreign('user_id', 'elabel_activity_logs_user_id_foreign')
++                    ->references('id')
++                    ->on('users')
++                    ->onDelete('restrict')
++                    ->onUpdate('set null');
++            });
++        }
++    }
++
++    public function test_1_delete_success_with_avatar_logs_once_and_removes_avatar(): void
++    {
++        $avatarPath = 'avatars/success-user.png';
++        Storage::disk('public')->put($avatarPath, 'fake-png-content');
++
++        $target = User::factory()->create([
++            'name' => 'Target Hapus Sukses',
++            'email' => 'hapus.sukses@test.local',
++            'role' => UserRole::ADMIN,
++            'avatar' => $avatarPath,
++            'plain_password' => 'RAHASIA_PLAIN_PWD',
++        ]);
++        DB::table('activities')->delete();
++
++        $this->actingAs($this->superadmin);
++        $target->delete();
++
++        $this->assertDatabaseMissing('users', ['id' => $target->id]);
++        Storage::disk('public')->assertMissing($avatarPath);
++
++        $logs = DB::table('activities')->where('description', 'like', '%hapus.sukses@test.local%')->get();
++        $this->assertCount(1, $logs);
++        $this->assertSame($this->superadmin->id, (int) $logs[0]->user_id);
++        $this->assertSame('danger', $logs[0]->type);
++        $this->assertStringNotContainsString('RAHASIA_PLAIN_PWD', (string) $logs[0]->old_data);
++        $this->assertStringNotContainsString('plain_password', (string) $logs[0]->old_data);
++        $this->assertStringNotContainsString('"password"', (string) $logs[0]->old_data);
++    }
++
++    public function test_2_delete_rejected_by_fk_preserves_avatar_and_writes_zero_delete_logs(): void
++    {
++        $avatarPath = 'avatars/fk-protected.png';
++        Storage::disk('public')->put($avatarPath, 'keep-me');
++
++        $target = User::factory()->create([
++            'name' => 'Target FK Restrict',
++            'email' => 'hapus.fk@test.local',
++            'role' => UserRole::ADMIN,
++            'avatar' => $avatarPath,
++        ]);
++        DB::table('elabel_activity_logs')->insert([
++            'user_id' => $target->id,
++            'action' => 'create',
++            'module' => 'BPKB',
++            'description' => 'Referensi FK restrict',
++            'created_at' => now()->format('Y-m-d H:i:s'),
++        ]);
++        DB::table('activities')->delete();
++
++        // A. Direct model delete
++        $this->actingAs($this->superadmin);
++        $caught = false;
++        try {
++            $target->delete();
++        } catch (QueryException) {
++            $caught = true;
++        }
++        $this->assertTrue($caught, 'FK elabel_activity_logs_user_id_foreign wajib menolak penghapusan.');
++        $this->assertDatabaseHas('users', ['id' => $target->id]);
++        Storage::disk('public')->assertExists($avatarPath);
++        $this->assertSame(0, DB::table('activities')->where('description', 'like', '%hapus.fk@test.local%')->count());
++
++        // B. HTTP DELETE /users/{id} harus mengembalikan redirect error bersih (bukan 500)
++        $res = $this->actingAs($this->superadmin)->delete(route('users.destroy', $target));
++        $res->assertRedirect(route('users.index'));
++        $res->assertSessionHas('error');
++        $this->assertDatabaseHas('users', ['id' => $target->id]);
++        Storage::disk('public')->assertExists($avatarPath);
++        $this->assertSame(0, DB::table('activities')->where('description', 'like', '%hapus.fk@test.local%')->count());
++    }
++
++    public function test_3_rollback_after_deleted_event_preserves_avatar_and_rolls_back_log(): void
++    {
++        $avatarPath = 'avatars/rollback-user.png';
++        Storage::disk('public')->put($avatarPath, 'keep-on-rollback');
++
++        $target = User::factory()->create([
++            'name' => 'Target Rollback',
++            'email' => 'hapus.rollback@test.local',
++            'role' => UserRole::ADMIN,
++            'avatar' => $avatarPath,
++        ]);
++        DB::table('activities')->delete();
++
++        $this->actingAs($this->superadmin);
++        try {
++            DB::transaction(function () use ($target): void {
++                $target->delete();
++                throw new RuntimeException('Simulasi gagal sesudah deleted event');
++            });
++            $this->fail('Transaksi seharusnya gagal dan rollback.');
++        } catch (RuntimeException) {
++            // Diharapkan
++        }
++
++        $this->assertDatabaseHas('users', ['id' => $target->id]);
++        Storage::disk('public')->assertExists($avatarPath);
++        $this->assertSame(0, DB::table('activities')->where('description', 'like', '%hapus.rollback@test.local%')->count());
++    }
++
++    public function test_4_storage_failure_after_commit_keeps_delete_and_logs_warning(): void
++    {
++        $avatarPath = 'avatars/storage-fail.png';
++
++        $target = User::factory()->create([
++            'name' => 'Target Storage Fail',
++            'email' => 'hapus.storagefail@test.local',
++            'role' => UserRole::ADMIN,
++            'avatar' => $avatarPath,
++        ]);
++        DB::table('activities')->delete();
++
++        $failingDisk = \Mockery::mock(FilesystemAdapter::class);
++        $failingDisk->shouldReceive('delete')->once()->with($avatarPath)->andThrow(new RuntimeException('Disk read-only'));
++        Storage::shouldReceive('disk')->with('public')->andReturn($failingDisk);
++
++        Log::shouldReceive('warning')
++            ->once()
++            ->withArgs(function (string $message, array $context) use ($target, $avatarPath): bool {
++                return str_contains($message, 'avatar')
++                    && ($context['user_id'] ?? null) === $target->id
++                    && ($context['avatar_path'] ?? null) === $avatarPath;
++            });
++
++        $this->actingAs($this->superadmin);
++        $target->delete();
++
++        $this->assertDatabaseMissing('users', ['id' => $target->id]);
++        $this->assertSame(1, DB::table('activities')->where('description', 'like', '%hapus.storagefail@test.local%')->count());
++    }
++
++    public function test_5_delete_without_avatar_succeeds_and_logs_once(): void
++    {
++        $target = User::factory()->create([
++            'name' => 'Target Tanpa Avatar',
++            'email' => 'hapus.noavatar@test.local',
++            'role' => UserRole::ADMIN,
++            'avatar' => null,
++        ]);
++        DB::table('activities')->delete();
++
++        $this->actingAs($this->superadmin);
++        $target->delete();
++
++        $this->assertDatabaseMissing('users', ['id' => $target->id]);
++        $logs = DB::table('activities')->where('description', 'like', '%hapus.noavatar@test.local%')->get();
++        $this->assertCount(1, $logs);
++        $this->assertSame($this->superadmin->id, (int) $logs[0]->user_id);
++    }
++
++    public function test_director_deleting_context(): void {
++        $other=User::factory()->create(['role'=>UserRole::ADMIN]);
++        $target=User::factory()->create(['role'=>UserRole::ADMIN]);
++        DB::table('activities')->delete();
++        $this->actingAs($this->superadmin);
++        User::deleting(function() use ($other){ $this->actingAs($other); });
++        DB::transaction(fn()=>$target->delete());
++        $this->assertSame($this->superadmin->id,(int)DB::table('activities')->value('user_id'));
++    }
++
++    public function test_director_delete_controller_success(): void {
++        $target=User::factory()->create(['role'=>UserRole::ADMIN, 'avatar'=>'avatars/dir.png']);
++        Storage::disk('public')->put('avatars/dir.png','test');
++        DB::table('activities')->delete();
++        $this->actingAs($this->superadmin)->delete(route('users.destroy',$target))->assertRedirect(route('users.index'));
++        $this->assertDatabaseMissing('users',['id'=>$target->id]);
++        Storage::disk('public')->assertMissing('avatars/dir.png');
++        $this->assertSame(1,DB::table('activities')->count());
++    }
++
++    public function test_retry_after_fk_rejection_and_rollback_does_not_reuse_stale_actor_context(): void
++    {
++        $secondActor = User::factory()->create([
++            'name' => 'Admin Pelaku Kedua',
++            'email' => 'admin.kedua@test.local',
++            'role' => UserRole::ADMIN,
++        ]);
++
++        // Skenario A: Gagal karena FK restrict oleh superadmin, lalu berhasil oleh secondActor pada instance sama
++        $avatarA = 'avatars/retry-fk.png';
++        Storage::disk('public')->put($avatarA, 'fk-retry');
++        $targetA = User::factory()->create([
++            'name' => 'Target Retry FK',
++            'email' => 'retry.fk@test.local',
++            'role' => UserRole::ADMIN,
++            'avatar' => $avatarA,
++        ]);
++        DB::table('elabel_activity_logs')->insert([
++            'user_id' => $targetA->id,
++            'action' => 'create',
++            'module' => 'BPKB',
++            'description' => 'Blok FK sementara',
++            'created_at' => now()->format('Y-m-d H:i:s'),
++        ]);
++        DB::table('activities')->delete();
++
++        $this->actingAs($this->superadmin);
++        try {
++            $targetA->delete();
++            $this->fail('Seharusnya gagal FK restrict.');
++        } catch (QueryException) {
++            // Diharapkan
++        }
++        Storage::disk('public')->assertExists($avatarA);
++        $this->assertSame(0, DB::table('activities')->where('description', 'like', '%retry.fk@test.local%')->count());
++
++        // Lepas blok FK dan coba ulang dengan pelaku berbeda pada instance $targetA yang sama
++        DB::table('elabel_activity_logs')->where('user_id', $targetA->id)->delete();
++        $this->actingAs($secondActor);
++        $targetA->delete();
++
++        $this->assertDatabaseMissing('users', ['id' => $targetA->id]);
++        Storage::disk('public')->assertMissing($avatarA);
++        $logsA = DB::table('activities')->where('description', 'like', '%retry.fk@test.local%')->get();
++        $this->assertCount(1, $logsA);
++        $this->assertSame($secondActor->id, (int) $logsA[0]->user_id);
++
++        // Skenario B: Rollback setelah deleted oleh superadmin, lalu berhasil oleh secondActor pada instance sama
++        $avatarB = 'avatars/retry-rb.png';
++        Storage::disk('public')->put($avatarB, 'rb-retry');
++        $targetB = User::factory()->create([
++            'name' => 'Target Retry Rollback',
++            'email' => 'retry.rb@test.local',
++            'role' => UserRole::ADMIN,
++            'avatar' => $avatarB,
++        ]);
++        DB::table('activities')->delete();
++
++        $this->actingAs($this->superadmin);
++        try {
++            DB::transaction(function () use ($targetB): void {
++                $targetB->delete();
++                throw new RuntimeException('Rollback uji retry');
++            });
++            $this->fail('Seharusnya rollback.');
++        } catch (RuntimeException) {
++            // Diharapkan
++        }
++        Storage::disk('public')->assertExists($avatarB);
++        $this->assertSame(0, DB::table('activities')->where('description', 'like', '%retry.rb@test.local%')->count());
++
++        // Setelah deleted() berjalan lalu transaksi rollback, konteks di WeakMap sudah ter-pull (tidak ada snapshot basi)
++        $this->assertNull(app(\App\Services\UserDeletionContextStore::class)->pull($targetB));
++
++        // Ambil instance segar (karena Eloquent menandai $targetB->exists = false sebelum rollback)
++        $targetBRetry = User::findOrFail($targetB->id);
++        $this->actingAs($secondActor);
++        DB::transaction(function () use ($targetBRetry): void {
++            $targetBRetry->delete();
++        });
++
++        $this->assertDatabaseMissing('users', ['id' => $targetB->id]);
++        Storage::disk('public')->assertMissing($avatarB);
++        $logsB = DB::table('activities')->where('description', 'like', '%retry.rb@test.local%')->get();
++        $this->assertCount(1, $logsB);
++        $this->assertSame($secondActor->id, (int) $logsB[0]->user_id);
++    }
++}

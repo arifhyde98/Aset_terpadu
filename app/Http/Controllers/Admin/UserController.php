@@ -140,7 +140,20 @@ class UserController extends Controller implements HasMiddleware
             return redirect()->route('users.index')->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
         }
 
-        $user->delete();
+        try {
+            \Illuminate\Support\Facades\DB::transaction(static function () use ($user): void {
+                $user->delete();
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            $driverCode = (int) ($e->errorInfo[1] ?? 0);
+            if ($sqlState === '23000' || $driverCode === 1451 || str_contains(strtolower($e->getMessage()), 'foreign key')) {
+                return redirect()->route('users.index')
+                    ->with('error', 'Akun pengguna tidak dapat dihapus karena masih dirujuk oleh riwayat atau data terkait.');
+            }
+
+            throw $e;
+        }
 
         return redirect()->route('users.index')->with('success', 'Pengguna berhasil dihapus.');
     }

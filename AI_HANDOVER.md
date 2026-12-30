@@ -830,7 +830,9 @@ Diimplementasikan arsitektur *Admin Template Switcher* yang memungkinkan penggun
 | **SIPAT** | POST | `/master-data/wilayah/desa/bulk-destroy` | `Master\MasterDataWilayahController@desaBulkDestroy` | Superadmin, Admin | Penghapusan Massal Desa/Kelurahan Terpilih |
 | **SIPAT** | GET | `/sipat/dashboard` | `Sipat\SipatDashboardController@index` | Auth | Dashboard Utama SIPAT |
 | **SIPAT** | GET | `/master-data/import` | `Sipat\SipatImportController@index` | Auth | Halaman Impor Data Aset & Update Status BPN |
-| **SIPAT** | GET | `/master-data/log-aktivitas` | `Admin\AuditLogsController@index` | Auth | Audit Log Riwayat Mutasi Modul SIPAT |
+| **SIPAT** | GET | `/master-data/log-aktivitas` | `Admin\AuditLogsController@index` | Superadmin | Dialihkan ke `/activities?module=sipat` |
+| **SIPAT** | GET | `/master-data/log-aktivitas/{id}` | `Admin\AuditLogsController@show` | Superadmin | Detail audit SIPAT tersanitasi melalui ActivityLogService |
+| **eLABEL** | POST | `/elabel/dashboard/cleanup-logs` | `Elabel\ElabelDashboardController@cleanupActivityLogs` | Nonaktif | Pembersihan dinonaktifkan pada B1. Admin dan Superadmin menerima 403. |
 | **eLABEL** | GET | `/elabel/dashboard` | `Elabel\ElabelDashboardController@index` | Auth | Dashboard Utama eLABEL |
 | **eLABEL** | GET | `/elabel/bpkb` | `Elabel\ElabelBpkbController@index` | Auth | Katalog Fisik BPKB |
 | **eLABEL** | GET | `/elabel/bpkb-deleted` | `Elabel\ElabelBpkbDeletedController@index` | Auth | Arsip BPKB Keluar (*Soft Deleted*), Filter Riwayat & Restore |

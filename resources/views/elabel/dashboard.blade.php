@@ -167,14 +167,6 @@
             <h6 class="fw-bold text-navy mb-0 d-flex align-items-center gap-2">
                 <i class="bi bi-clock-history text-primary"></i> Riwayat Aktivitas eLABEL Terbaru
             </h6>
-            @if($oldActivity180Count > 0)
-                <form action="{{ route('elabel.dashboard.cleanup-logs') }}" method="POST" class="d-inline">
-                    @csrf
-                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3" onclick="return confirm('Bersihkan {{ $oldActivity180Count }} log yang berusia lebih dari 180 hari?')">
-                        <i class="bi bi-trash"></i> Bersihkan Log Lama ({{ $oldActivity180Count }})
-                    </button>
-                </form>
-            @endif
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">

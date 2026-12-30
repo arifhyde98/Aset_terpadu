@@ -1,0 +1,45 @@
+--- a/tests/Feature/Phase1bB1SipatDashboardSecurityTest.php
++++ b/tests/Feature/Phase1bB1SipatDashboardSecurityTest.php
+@@ -545,6 +545,7 @@
+         Cache::put('unrelated_setting_key', 'STAY_ALIVE', 600);
+         $service = app(SipatService::class);
+ 
++        $this->assertSame(2, $service->getDashboardStats($this->userOpdA)['totalAset']);
+         $beforeKpb = $service->getDashboardStats($this->userKpbA1);
+         $this->assertSame(1, $beforeKpb['totalAset']);
+ 
+@@ -562,6 +563,7 @@
+ 
+         $afterKpb = $service->getDashboardStats($this->userKpbA1);
+         $this->assertSame(2, $afterKpb['totalAset']);
++        $this->assertSame(3, $service->getDashboardStats($this->userOpdA)['totalAset'], 'parent OPD');
+         $this->assertSame('STAY_ALIVE', Cache::get('unrelated_setting_key'));
+ 
+         // Global invalidation (tanpa argumen) juga memutus cache KPB A2 lewat epoch version
+--- a/tests/Feature/Phase1bB1UserObserverConsistencyTest.php
++++ b/tests/Feature/Phase1bB1UserObserverConsistencyTest.php
+@@ -301,4 +301,24 @@
+         $this->assertCount(1, $logs);
+         $this->assertSame($this->superadmin->id, (int) $logs[0]->user_id);
+     }
++
++    public function test_director_deleting_context(): void {
++        $other=User::factory()->create(['role'=>UserRole::ADMIN]);
++        $target=User::factory()->create(['role'=>UserRole::ADMIN]);
++        DB::table('activities')->delete();
++        $this->actingAs($this->superadmin);
++        User::deleting(function() use ($other){ $this->actingAs($other); });
++        DB::transaction(fn()=>$target->delete());
++        $this->assertSame($this->superadmin->id,(int)DB::table('activities')->value('user_id'));
++    }
++
++    public function test_director_delete_controller_success(): void {
++        $target=User::factory()->create(['role'=>UserRole::ADMIN, 'avatar'=>'avatars/dir.png']);
++        Storage::disk('public')->put('avatars/dir.png','test');
++        DB::table('activities')->delete();
++        $this->actingAs($this->superadmin)->delete(route('users.destroy',$target))->assertRedirect(route('users.index'));
++        $this->assertDatabaseMissing('users',['id'=>$target->id]);
++        Storage::disk('public')->assertMissing('avatars/dir.png');
++        $this->assertSame(1,DB::table('activities')->count());
++    }
+ }

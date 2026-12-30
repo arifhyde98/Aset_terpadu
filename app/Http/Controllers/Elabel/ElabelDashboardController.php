@@ -24,8 +24,6 @@ use Illuminate\View\View;
 
 class ElabelDashboardController extends Controller implements HasMiddleware
 {
-    private const ACTIVITY_RETENTION_DAYS = 180;
-
     public static function middleware(): array
     {
         return [
@@ -122,8 +120,6 @@ class ElabelDashboardController extends Controller implements HasMiddleware
         $bpkbActivePercent = $bpkbCount > 0 ? (int) round(($bpkbAvailableCount / $bpkbCount) * 100) : 0;
         $loanPercent = $bpkbCount > 0 ? min(100, (int) round(($loanCount / $bpkbCount) * 100)) : 0;
 
-        $oldActivity180Count = ElabelActivityLog::where('created_at', '<', now()->subDays(self::ACTIVITY_RETENTION_DAYS))->count();
-
         $activityLogs = ElabelActivityLog::with('user')
             ->orderBy('created_at', 'desc')
             ->limit(10)
@@ -153,32 +149,25 @@ class ElabelDashboardController extends Controller implements HasMiddleware
             'boxFilledPercent',
             'bpkbActivePercent',
             'loanPercent',
-            'activityLogs',
-            'oldActivity180Count'
+            'activityLogs'
         ));
     }
 
-    public function cleanupActivityLogs(): RedirectResponse
+    public function cleanupActivityLogs(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        if (!$user || !in_array($user->role, [\App\Enums\UserRole::SUPERADMIN, \App\Enums\UserRole::ADMIN], true)) {
-            return redirect()->route('elabel.dashboard')->with('error', 'Hanya administrator yang dapat membersihkan riwayat aktifitas.');
+        $message = 'Penghapusan riwayat aktivitas eLABEL dinonaktifkan untuk menjaga integritas audit.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+            ], 403, [
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'Pragma' => 'no-cache',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
         }
 
-        $cutoff = now()->subDays(self::ACTIVITY_RETENTION_DAYS);
-        $deletedCount = ElabelActivityLog::where('created_at', '<', $cutoff)->delete();
-
-        ElabelActivityLog::create([
-            'user_id' => $user->id,
-            'action' => 'delete',
-            'module' => 'Riwayat Aktifitas',
-            'description' => 'Membersihkan ' . $deletedCount . ' riwayat aktifitas lebih lama dari ' . self::ACTIVITY_RETENTION_DAYS . ' hari.',
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
-            'created_at' => now(),
-        ]);
-
-        return redirect()->route('elabel.dashboard')->with('success', $deletedCount . ' riwayat aktifitas lama berhasil dibersihkan.');
+        abort(403, $message);
     }
 
     /**

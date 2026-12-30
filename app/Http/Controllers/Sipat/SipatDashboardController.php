@@ -25,12 +25,22 @@ class SipatDashboardController extends Controller implements HasMiddleware
 
     public function index()
     {
-        $data = $this->sipatService->getDashboardStats();
+        $data = $this->sipatService->getDashboardStats(auth()->user());
 
-        if (request()->ajax()) {
-            return response()->json($data);
+        if (request()->ajax() || request()->expectsJson()) {
+            return response()->json($data, 200, [
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'Pragma' => 'no-cache',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
         }
 
-        return view('sipat.dashboard', $data);
+        return response()
+            ->view('sipat.dashboard', $data)
+            ->withHeaders([
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'Pragma' => 'no-cache',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
     }
 }

@@ -43,9 +43,9 @@ class LandingPageController extends Controller
             'hero_bg_image' => Setting::get('hero_bg_image', 'images/hero-illustration.png'),
         ];
 
-        // 4. Ambil Statistik Sebaran Aset Pertanahan (OPD & Kecamatan)
+        // 4. Ambil Statistik Sebaran Aset Pertanahan (OPD & Kecamatan) — agregat publik tanpa recentLogs
         $sipatService = app(\App\Services\Sipat\SipatService::class);
-        $sipatStats = $sipatService->getDashboardStats();
+        $sipatStats = $sipatService->getPortalDashboardStats();
         $opdTableStats = $sipatStats['opdTableStats'] ?? [];
         $kecamatanStats = $sipatStats['kecamatanStats'] ?? [];
         $totalAsetTanah = $sipatStats['totalAset'] ?? 0;

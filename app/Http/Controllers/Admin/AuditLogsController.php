@@ -3,76 +3,82 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\ActivityLogService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\DB;
 
+/**
+ * Penampil log legacy SIPAT yang dikonsolidasikan ke Riwayat Aktivitas Terpadu (Tahap 1B B1.4).
+ *
+ * - Akses dibatasi khusus Superadmin.
+ * - Daftar dialihkan ke activities.index?module=sipat tanpa pencarian payload mentah.
+ * - Detail menggunakan kembali ActivityLogService dengan sumber terkunci audit_logs.
+ */
 class AuditLogsController extends Controller implements HasMiddleware
 {
+    public function __construct(
+        private readonly ActivityLogService $activityLogService
+    ) {}
+
     public static function middleware(): array
     {
         return [
             new Middleware('auth'),
-            new Middleware('role:superadmin,admin'),
+            new Middleware('role:superadmin'),
         ];
     }
 
-    public function index(Request $request)
+    public function index(Request $request): RedirectResponse
     {
-        $query = DB::table('audit_logs')
-            ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
-            ->select('audit_logs.*', 'users.name as user_name', 'users.email as user_email');
-
-        if ($request->filled('action')) {
-            $query->where('audit_logs.action', $request->action);
+        $params = ['module' => 'sipat'];
+        $search = trim((string) $request->query('search', ''));
+        if ($search !== '') {
+            $params['search'] = mb_substr($search, 0, 200, 'UTF-8');
         }
 
-        if ($request->filled('entity')) {
-            $query->where('audit_logs.entity', $request->entity);
-        }
-
-        if ($request->filled('search')) {
-            $search = '%' . $request->search . '%';
-            $query->where(function($q) use ($search) {
-                $q->where('users.name', 'LIKE', $search)
-                  ->orWhere('audit_logs.entity', 'LIKE', $search)
-                  ->orWhere('audit_logs.action', 'LIKE', $search)
-                  ->orWhere('audit_logs.old_data', 'LIKE', $search)
-                  ->orWhere('audit_logs.new_data', 'LIKE', $search);
-            });
-        }
-
-        $logs = $query->orderBy('audit_logs.id', 'desc')->paginate(20)->withQueryString();
-
-        $entities = DB::table('audit_logs')->distinct()->pluck('entity');
-        $actions  = DB::table('audit_logs')->distinct()->pluck('action');
-
-        return view('master.logs.index', compact('logs', 'entities', 'actions'));
+        return redirect()
+            ->route('activities.index', $params)
+            ->withHeaders($this->privateNoStoreHeaders());
     }
 
-    public function show($id)
+    public function show(Request $request, string $id): JsonResponse
     {
-        $log = DB::table('audit_logs')
-            ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
-            ->select('audit_logs.*', 'users.name as user_name', 'users.email as user_email')
-            ->where('audit_logs.id', $id)
-            ->first();
+        $headers = $this->privateNoStoreHeaders();
 
-        if (!$log) {
-            return response()->json(['message' => 'Log tidak ditemukan'], 404);
+        if (!preg_match('/^[1-9][0-9]*$/', $id)) {
+            return response()->json([
+                'message' => 'ID aktivitas harus berupa bilangan bulat positif.',
+            ], 422, $headers);
+        }
+
+        $detail = $this->activityLogService->findDetail(
+            ActivityLogService::SOURCE_AUDIT_LOGS,
+            (int) $id
+        );
+
+        if ($detail === null) {
+            return response()->json([
+                'message' => 'Data aktivitas tidak ditemukan.',
+            ], 404, $headers);
         }
 
         return response()->json([
-            'id' => $log->id,
-            'user' => $log->user_name ?? 'Sistem',
-            'action' => strtoupper($log->action),
-            'entity' => $log->entity,
-            'entity_id' => $log->entity_id,
-            'ip_address' => $log->ip_address,
-            'created_at' => $log->created_at,
-            'old_data' => json_decode($log->old_data, true),
-            'new_data' => json_decode($log->new_data, true),
-        ]);
+            'data' => $detail,
+        ], 200, $headers);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function privateNoStoreHeaders(): array
+    {
+        return [
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+        ];
     }
 }

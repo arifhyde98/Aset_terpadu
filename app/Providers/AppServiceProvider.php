@@ -15,6 +15,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\Services\Elabel\ArchiveNavigation::class);
         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveSchemaReadiness::class);
         $this->app->scoped(\App\Services\Elabel\Dynamic\ArchiveUnitContext::class);
+        $this->app->scoped(\App\Services\UserDeletionContextStore::class);
     }
 
     /**
