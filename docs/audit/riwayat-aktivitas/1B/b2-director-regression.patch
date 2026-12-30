@@ -1,0 +1,75 @@
+--- a/tests/Feature/Phase1bB2/ActivityRetentionFoundationTest.php
++++ b/tests/Feature/Phase1bB2/ActivityRetentionFoundationTest.php
+@@ -212,4 +212,30 @@
+             $this->assertStringNotContainsString('activity_retention', $uri);
+         }
+     }
++
++    public function test_director_retention_scope(): void
++    {
++        $service = app(ActivityRetentionFoundationService::class);
++        $policy = $service->createPolicyVersion([
++            'policy_code' => 'TEST', 'name' => 'Test', 'module_key' => 'sipat',
++            'is_active' => true, 'retention_days' => 365,
++        ]);
++        $request = $service->createRequest($policy, 1, ['opd_id' => 10, 'cutoff_at' => '2025-01-01 00:00:00']);
++        $unexpected = [];
++        foreach ([
++            ['activities', 'sipat', 11],
++            ['activities', 'sipat', null],
++            ['activities', 'erandis', 10],
++            ['unknown_table', 'sipat', 10],
++        ] as $i => [$table, $module, $opd]) {
++            $candidate = $service->evaluateCandidate($request, [
++                'source_table' => $table, 'source_id' => $i + 1, 'module_key' => $module,
++                'opd_id' => $opd, 'source_created_at' => '2020-01-01 00:00:00',
++            ]);
++            if ($candidate->eligibility_status === 'candidate') {
++                $unexpected[] = $i + 1;
++            }
++        }
++        $this->assertSame([], $unexpected);
++    }
+ }
+--- a/tests/Feature/Phase1bB2/ActivitySearchParityTest.php
++++ b/tests/Feature/Phase1bB2/ActivitySearchParityTest.php
+@@ -165,4 +165,22 @@
+             $this->assertSame($r1['counts'], $r2['counts'], "Paritas counts gagal untuk query '{$q}'");
+         }
+     }
++
++    public function test_director_missing_source_and_orphan_do_not_cancel(): void
++    {
++        $id = DB::table('activity_event_projections')->where('source_table', 'activities')->min('source_id');
++        DB::table('activity_event_projections')->where('source_table', 'activities')
++            ->where('source_id', $id)->update(['source_id' => 987654]);
++        $this->assertFalse(app(ActivityProjectionService::class)->countLaggingSources()['complete']);
++    }
++
++    public function test_director_actor_email_matches_b1(): void
++    {
++        $q = 'ahmad.fauzi@pemda.test';
++        $b1 = app(ActivityLogService::class);
++        $b1->resetSchemaCache();
++        $expected = $b1->getPaginatedActivities('all', $q, 1, '/activities');
++        $actual = app(ActivityProjectionSearchService::class)->search('all', $q, 1, '/activities', [], 20, 'like');
++        $this->assertSame($expected['activities']->total(), $actual['activities']->total());
++    }
+ }
+--- a/tests/Feature/Phase1bB2/B2CompatibilityAndRecoveryTest.php
++++ b/tests/Feature/Phase1bB2/B2CompatibilityAndRecoveryTest.php
+@@ -154,4 +154,14 @@
+         $this->assertSame('Pejabat Historis', DB::table('activity_event_projections')->where('source_id', 10)->value('actor_name'));
+         $this->assertSame(1, DB::table('activity_admin_journals')->count());
+     }
++
++    public function test_director_missing_source_unique_index_is_partial(): void
++    {
++        B2CandidateSchemaManager::install(['projections', 'journals', 'retention']);
++        $this->assertSame('complete', B2CandidateSchemaManager::inspectStructure()['status']);
++        Schema::table('activity_event_projections', function (Blueprint $table) {
++            $table->dropUnique('uq_aep_source');
++        });
++        $this->assertSame('partial', B2CandidateSchemaManager::inspectStructure()['status']);
++    }
+ }

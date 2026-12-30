@@ -127,6 +127,13 @@ return [
             'path' => storage_path('logs/laravel.log'),
         ],
 
+        'audit_fallback' => [
+            'driver' => 'single',
+            'path' => env('AUDIT_FALLBACK_LOG_PATH', storage_path('logs/audit_fallback.log')),
+            'level' => 'warning',
+            'replace_placeholders' => true,
+        ],
+
     ],
 
 ];

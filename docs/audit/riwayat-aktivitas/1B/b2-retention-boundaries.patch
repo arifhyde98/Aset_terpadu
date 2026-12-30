@@ -1,0 +1,37 @@
+--- a/tests/Feature/Phase1bB2/ActivityRetentionFoundationTest.php
++++ b/tests/Feature/Phase1bB2/ActivityRetentionFoundationTest.php
+@@ -283,4 +283,34 @@
+         $this->assertSame('protected', $unknownTable->eligibility_status);
+         $this->assertSame('unknown_source_table', $unknownTable->exclusion_reason);
+     }
++
++    public function test_retention_rejects_ambiguous_identifiers_and_modules(): void
++    {
++        $service = app(ActivityRetentionFoundationService::class);
++        $policy = $service->createPolicyVersion([
++            'policy_code' => 'RET-ALL', 'name' => 'Test', 'module_key' => 'all',
++            'is_active' => true, 'retention_days' => 365,
++        ]);
++        $request = $service->createRequest($policy, 1, ['opd_id' => 10, 'cutoff_at' => '2025-01-01 00:00:00']);
++        $accepted = [];
++        foreach ([
++            'module_unknown' => [41, 'unknown_module', 10],
++            'module_all' => [42, 'all', 10],
++            'source_id' => ['43abc', 'sipat', 10],
++            'opd_id' => [44, 'sipat', '10abc'],
++        ] as $label => [$id, $module, $opd]) {
++            try {
++                $candidate = $service->evaluateCandidate($request, [
++                    'source_table' => 'activities', 'source_id' => $id, 'module_key' => $module,
++                    'opd_id' => $opd, 'source_created_at' => '2020-01-01 00:00:00',
++                ]);
++                if ($candidate->eligibility_status === 'candidate') {
++                    $accepted[] = $label;
++                }
++            } catch (InvalidArgumentException) {
++                // Invalid input may also be rejected before persistence.
++            }
++        }
++        $this->assertSame([], $accepted);
++    }
+ }

@@ -161,6 +161,8 @@ class Phase1bB1ElabelProtectionTest extends TestCase
             Schema::create('elabel_bpkb_deletes', function (Blueprint $table) {
                 $table->increments('id');
                 $table->unsignedInteger('bpkb_id')->nullable();
+                $table->unsignedBigInteger('deleted_by')->nullable();
+                $table->string('reason', 50)->nullable();
                 $table->timestamp('restored_at')->nullable();
             });
         }
@@ -191,6 +193,7 @@ class Phase1bB1ElabelProtectionTest extends TestCase
             Schema::create('elabel_surat_penyerahan_boxes', function (Blueprint $table) {
                 $table->increments('id');
                 $table->string('box_code', 100)->nullable();
+                $table->string('lokasi', 255)->nullable();
                 $table->timestamps();
             });
         }
@@ -364,17 +367,17 @@ class Phase1bB1ElabelProtectionTest extends TestCase
     public function test_import_elabel_command_aborts_before_any_query_and_preserves_all_11_tables(): void
     {
         $tables = [
-            'elabel_boxes' => ['id' => 1, 'box_code' => 'BX-KEEP'],
+            'elabel_boxes' => ['id' => 1, 'created_by' => $this->superadmin->id, 'box_code' => 'BX-KEEP'],
             'elabel_box_years' => ['id' => 1, 'box_id' => 1, 'year' => 2025],
             'elabel_bpkb' => ['id' => 1, 'box_id' => 1, 'plate_number' => 'DN 1 KEEP', 'status' => 'Tersedia'],
-            'elabel_bpkb_deletes' => ['id' => 1, 'bpkb_id' => 1],
-            'elabel_sertifikat_boxes' => ['id' => 1, 'box_code' => 'SB-KEEP'],
+            'elabel_bpkb_deletes' => ['id' => 1, 'bpkb_id' => 1, 'deleted_by' => $this->superadmin->id, 'reason' => 'hapus_uji'],
+            'elabel_sertifikat_boxes' => ['id' => 1, 'box_code' => 'SB-KEEP', 'lokasi' => 'Rak Sertifikat Uji'],
             'elabel_sertifikat_tanah' => ['id' => 1, 'no_sertipikat' => 'SHP-KEEP', 'box_id' => 1],
-            'elabel_surat_penyerahan_boxes' => ['id' => 1, 'box_code' => 'SPB-KEEP'],
+            'elabel_surat_penyerahan_boxes' => ['id' => 1, 'box_code' => 'SPB-KEEP', 'lokasi' => 'Rak Surat Uji'],
             'elabel_surat_penyerahan' => ['id' => 1, 'no_surat' => 'SP-KEEP', 'box_id' => 1],
             'elabel_loans' => ['id' => 1, 'bpkb_id' => 1, 'status' => 'Pending'],
             'elabel_loan_histories' => ['id' => 1, 'loan_id' => 1, 'status' => 'Pending'],
-            'elabel_activity_logs' => ['id' => 1, 'action' => 'create', 'module' => 'BPKB', 'description' => 'LOG-KEEP'],
+            'elabel_activity_logs' => ['id' => 1, 'user_id' => $this->superadmin->id, 'action' => 'create', 'module' => 'BPKB', 'description' => 'LOG-KEEP'],
         ];
 
         foreach ($tables as $table => $row) {
