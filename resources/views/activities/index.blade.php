@@ -28,17 +28,17 @@
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
                 <span class="badge bg-primary-subtle text-primary fw-semibold px-2.5 py-1 rounded-pill small">
-                    <i class="bi bi-shield-check me-1"></i> AUDIT TRAIL TERPADU
+                    <i class="bi bi-shield-check me-1"></i> PENGAWASAN
                 </span>
                 <span class="text-body-secondary small">&bull;</span>
                 <span class="text-body-secondary small">Rekam Jejak Lintas Modul</span>
             </div>
-            <h3 class="fw-bold text-navy mb-1">Log Aktivitas Sistem</h3>
-            <p class="text-body-secondary mb-0 small">Memantau jejak perubahan data, entri baru, dan riwayat operasional E-RANDIS, SIPAT, eLABEL, Pemanfaatan BMD, serta aktivitas lainnya.</p>
+            <h3 class="fw-bold text-navy mb-1">Riwayat Aktivitas Sistem</h3>
+            <p class="text-body-secondary mb-0 small">Pilih aktivitas untuk melihat siapa yang melakukannya, kapan, dan data apa yang berubah.</p>
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-body-tertiary text-body-secondary border rounded-pill px-3 py-2 fw-medium small">
-                <i class="bi bi-lock-fill me-1 text-success"></i> Riwayat Terlindungi (Baca-Saja)
+                <i class="bi bi-lock-fill me-1 text-success"></i> Hanya dapat dilihat
             </span>
         </div>
     </div>
@@ -47,8 +47,8 @@
         <div class="alert alert-info border-0 border-start border-info border-4 shadow-sm rounded-3 py-2.5 px-3 mb-3 d-flex align-items-start gap-2" role="status">
             <i class="bi bi-info-circle-fill text-info mt-0.5 flex-shrink-0"></i>
             <div class="small">
-                <strong>Cakupan Parsial:</strong> Beberapa sumber log opsional saat ini tidak tersedia di database:
-                <span class="font-monospace">{{ implode(', ', $unavailableSources) }}</span>.
+                <strong>Sebagian riwayat belum tersedia.</strong> Riwayat yang belum dapat dimuat
+                <span class="font-monospace">{{ implode(', ', array_intersect_key(\App\Services\ActivityLogService::SOURCE_LABELS, array_flip($unavailableSources))) }}</span>.
                 Daftar menampilkan aktivitas dari sumber yang tersedia.
             </div>
         </div>
@@ -116,9 +116,9 @@
             <table class="table table-hover align-middle mb-0 activity-table">
                 <thead class="bg-body-tertiary text-body-secondary small">
                     <tr>
-                        <th class="py-3 px-3" style="width: 175px;">Modul &amp; Aksi</th>
+                        <th class="py-3 px-3" style="width: 175px;">Modul</th>
                         <th class="py-3 px-3">Aktivitas &amp; Perubahan Data</th>
-                        <th class="py-3 px-3" style="width: 210px;">Pengguna</th>
+                        <th class="py-3 px-3" style="width: 210px;">Dilakukan oleh</th>
                         <th class="py-3 px-3" style="width: 180px;">Waktu</th>
                         <th class="py-3 pe-3 text-end" style="width: 50px;"><span class="visually-hidden">Detail</span></th>
                     </tr>
@@ -185,7 +185,7 @@
                                             'update', 'merge', 'split' => 'bi-pencil-square',
                                             default => 'bi-tag',
                                         };
-                                        $payloadLabel = $activity->payload_label ?? 'Pesan Log';
+                                        $payloadLabel = $activity->payload_label ?? 'Catatan';
                                     @endphp
                                     @if(!empty($actionLabel))
                                         <span class="badge border rounded-pill py-0.5 px-2 {{ $actionBadgeStyle }}" style="font-size: 0.68rem;">
@@ -198,11 +198,11 @@
                                         </span>
                                     @elseif(empty($actionLabel))
                                         <span class="text-body-secondary opacity-75" style="font-size: 0.68rem;">
-                                            <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>Pesan Log
+                                            <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>Catatan
                                         </span>
                                     @endif
                                     <span class="text-body-secondary font-monospace opacity-75" style="font-size: 0.66rem;">
-                                        #{{ $activity->id }} &bull; {{ $activity->source }}
+                                        {{ $activity->source_label }} · No. {{ $activity->id }}
                                     </span>
                                 </div>
                             </td>
@@ -211,8 +211,10 @@
                             <td class="px-3">
                                 <div class="d-flex align-items-center gap-2">
                                     <div class="rounded-circle bg-body-tertiary border d-flex align-items-center justify-content-center text-body-secondary flex-shrink-0" style="width: 28px; height: 28px; font-size: 0.75rem;">
-                                        @if($actorStatus === 'found')
+                                        @if(in_array($actorStatus, ['found', 'historical'], true))
                                             <i class="bi bi-person-fill" aria-hidden="true"></i>
+                                        @elseif($actorStatus === 'system')
+                                            <i class="bi bi-gear" aria-hidden="true"></i>
                                         @elseif($actorStatus === 'deleted')
                                             <i class="bi bi-person-x" aria-hidden="true"></i>
                                         @else
@@ -220,9 +222,10 @@
                                         @endif
                                     </div>
                                     <div class="overflow-hidden" style="max-width: 155px;">
-                                        <div class="small text-truncate {{ $actorStatus === 'found' ? 'fw-semibold text-body' : 'fst-italic text-body-secondary' }}" title="{{ $actorName }}">
+                                        <div class="small text-truncate {{ in_array($actorStatus, ['found', 'historical'], true) ? 'fw-semibold text-body' : 'fst-italic text-body-secondary' }}" title="{{ $actorName }}">
                                             {{ $actorName }}
                                         </div>
+                                        <div class="small text-body-secondary">{{ $activity->actor['note'] }}</div>
                                         @if(!empty($actorEmail))
                                             <div class="text-body-secondary text-truncate font-monospace" style="font-size: 0.7rem;" title="{{ $actorEmail }}">{{ $actorEmail }}</div>
                                         @endif
@@ -300,7 +303,7 @@
                     <div class="spinner-border text-primary mb-3" role="status">
                         <span class="visually-hidden">Memuat detail aktivitas...</span>
                     </div>
-                    <div class="text-body-secondary small fw-medium">Memuat detail aktivitas dari server...</div>
+                    <div class="text-body-secondary small fw-medium">Memuat rincian aktivitas…</div>
                 </div>
 
                 <!-- Error State -->
@@ -337,7 +340,7 @@
                             <small class="text-body-secondary font-monospace d-block text-break" id="activityDetailUserEmail"></small>
                         </div>
                         <div class="col-sm-4">
-                            <small class="text-body-secondary d-block fw-semibold" style="font-size: 0.72rem;">WAKTU OPERASI</small>
+                            <small class="text-body-secondary d-block fw-semibold" style="font-size: 0.72rem;">WAKTU KEJADIAN</small>
                             <span class="fw-bold text-body font-monospace small d-block" id="activityDetailTime">-</span>
                             <small class="text-body-secondary d-block" id="activityDetailTimeHuman"></small>
                         </div>
@@ -346,16 +349,16 @@
                     <!-- Peringatan JSON Rusak (jika ada) -->
                     <div id="activityInvalidJsonWarning" class="alert alert-warning border-0 rounded-3 small py-2 px-3 mb-3 d-none" role="status"></div>
 
-                    <!-- Tabs Mode Tampilan: Tabel Perbandingan vs JSON Mentah -->
+                    <!-- Tabs Mode Tampilan: Perbandingan vs Rincian teknis -->
                     <ul class="nav nav-pills mb-3 p-1 bg-body-tertiary rounded-pill border d-inline-flex" id="payloadTab" role="tablist">
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active rounded-pill px-3 py-1 small fw-medium" id="diff-tab" data-bs-toggle="pill" data-bs-target="#diff-tab-pane" type="button" role="tab" aria-controls="diff-tab-pane" aria-selected="true">
-                                <i class="bi bi-table me-1" aria-hidden="true"></i> Tabel Perbandingan
+                                <i class="bi bi-table me-1" aria-hidden="true"></i> Perbandingan
                             </button>
                         </li>
                         <li class="nav-item" role="presentation">
                             <button class="nav-link rounded-pill px-3 py-1 small fw-medium" id="json-tab" data-bs-toggle="pill" data-bs-target="#json-tab-pane" type="button" role="tab" aria-controls="json-tab-pane" aria-selected="false">
-                                <i class="bi bi-code-slash me-1" aria-hidden="true"></i> JSON Mentah
+                                <i class="bi bi-code-slash me-1" aria-hidden="true"></i> Rincian teknis
                             </button>
                         </li>
                     </ul>
@@ -470,6 +473,29 @@
     let activeHideSeq = null;
 
     const KEY_LABELS = Object.freeze({
+        guard: 'Jalur masuk',
+        merged_opds: 'OPD yang digabung',
+        target_opd: 'OPD tujuan',
+        target_opd_id: 'Nomor OPD tujuan',
+        count: 'Jumlah',
+        affected: 'Jumlah data yang berubah',
+        status: 'Status',
+        remember: 'Ingat saya',
+        ip_address: 'Alamat IP',
+        target_email: 'Email akun yang dituju',
+        target_user_id: 'Nomor akun yang dituju',
+        user_id: 'Nomor pengguna',
+        role: 'Peran pengguna',
+        name: 'Nama',
+        email: 'Email',
+        opd_id: 'Nomor OPD',
+        sub_opd_id: 'Nomor subunit',
+        created_at: 'Waktu dibuat',
+        updated_at: 'Waktu diperbarui',
+        deleted_at: 'Waktu dihapus',
+        no_polisi: 'Nomor polisi',
+        idempotency_key: 'Penanda pencegah pencatatan ganda',
+        correlation_id: 'Nomor penghubung aktivitas',
         nibar: 'NIBAR',
         kode_aset: 'NIBAR (KODE ASET)',
         nama_aset: 'NAMA ASET',
@@ -536,7 +562,7 @@
 
     function formatRawPayload(status, data) {
         if (status === 'invalid_json') {
-            return '(Format JSON historis rusak dan tidak ditampilkan)';
+            return '(Rincian lama tidak dapat dibaca)';
         }
         if (status === 'empty') {
             return '(Tidak ada data)';
@@ -548,7 +574,7 @@
             return String(data);
         }
         if (typeof data === 'string') {
-            return data === '' ? '"" (string kosong)' : data;
+            return data === '' ? '""' : data;
         }
         try {
             return JSON.stringify(data, null, 2);
@@ -557,14 +583,18 @@
         }
     }
 
-    function renderTypedCellContent(container, exists, value, colorClass) {
+    function fieldLabel(key) {
+        return hasOwn(KEY_LABELS, key) ? KEY_LABELS[key] : key.replace(/_/g, ' ');
+    }
+
+    function renderTypedCellContent(container, exists, value, colorClass, depth = 0) {
         if (!exists) {
             container.appendChild(createEl('span', 'text-body-secondary opacity-75 fst-italic', '(Tidak ada)'));
             return;
         }
 
         if (value === null) {
-            container.appendChild(createEl('span', 'badge bg-secondary-subtle text-body-secondary border border-secondary-subtle font-monospace', 'null'));
+            container.appendChild(createEl('span', 'badge bg-secondary-subtle text-body-secondary border border-secondary-subtle font-monospace', 'Belum diisi'));
             return;
         }
 
@@ -572,7 +602,7 @@
             const cls = value
                 ? 'badge bg-success-subtle text-success border border-success-subtle font-monospace'
                 : 'badge bg-danger-subtle text-danger border border-danger-subtle font-monospace';
-            container.appendChild(createEl('span', cls, value ? 'true (boolean)' : 'false (boolean)'));
+            container.appendChild(createEl('span', cls, value ? 'Ya' : 'Tidak'));
             return;
         }
 
@@ -583,7 +613,7 @@
 
         if (typeof value === 'string') {
             if (value === '') {
-                container.appendChild(createEl('span', 'badge bg-secondary-subtle text-body-secondary border border-secondary-subtle font-monospace', '"" (string kosong)'));
+                container.appendChild(createEl('span', 'badge bg-secondary-subtle text-body-secondary border border-secondary-subtle font-monospace', 'Kosong'));
                 return;
             }
             container.appendChild(createEl('span', colorClass || 'text-body', value));
@@ -591,12 +621,20 @@
         }
 
         if (typeof value === 'object') {
-            let formatted = '(Objek tidak dapat diformat)';
-            try {
-                formatted = JSON.stringify(value, null, 2);
-            } catch (e) {}
-            const pre = createEl('pre', 'mb-0 p-2 rounded bg-body-tertiary border activity-nested-value ' + (colorClass || 'text-body'), formatted);
-            container.appendChild(pre);
+            const entries = Object.entries(value);
+            if (!entries.length || depth >= 2 || entries.length > 30) {
+                const summary = entries.length ? entries.length + ' bagian. Buka Rincian teknis untuk melihat semuanya.' : 'Kosong';
+                container.appendChild(createEl('span', 'text-body-secondary', summary));
+                return;
+            }
+            const list = createEl('ul', 'mb-0 ps-3');
+            entries.forEach(([key, child]) => {
+                const item = createEl('li', 'text-break');
+                if (!Array.isArray(value)) item.appendChild(createEl('strong', 'me-2', fieldLabel(key)));
+                renderTypedCellContent(item, true, child, colorClass, depth + 1);
+                list.appendChild(item);
+            });
+            container.appendChild(list);
             return;
         }
 
@@ -628,8 +666,8 @@
             const icon = createEl('i', 'bi bi-chat-square-text fs-2 d-block mb-2 opacity-50');
             icon.setAttribute('aria-hidden', 'true');
             const msg = (beforeStatus === 'invalid_json' || afterStatus === 'invalid_json')
-                ? 'Payload JSON historis pada aktivitas ini rusak sehingga perbandingan kolom tidak dapat ditampilkan.'
-                : 'Aktivitas ini hanya mencatat pesan log status tanpa rekaman perubahan data kolom.';
+                ? 'Data lama tidak dapat dibaca sehingga perubahan tidak bisa dibandingkan.'
+                : 'Tidak ada perubahan data yang tercatat untuk aktivitas ini.';
             box.appendChild(icon);
             box.appendChild(createEl('p', 'mb-0 small fw-medium', msg));
             diffContainer.appendChild(box);
@@ -663,8 +701,8 @@
             return;
         }
 
-        const beforeObj = beforeIsObj ? Object.assign({}, beforeData) : {};
-        const afterObj = afterIsObj ? Object.assign({}, afterData) : {};
+        const beforeObj = beforeIsObj ? beforeData : {};
+        const afterObj = afterIsObj ? afterData : {};
 
         if (hasOwn(beforeObj, 'kode_aset') && !hasOwn(beforeObj, 'nibar')) beforeObj.nibar = beforeObj.kode_aset;
         if (hasOwn(afterObj, 'kode_aset') && !hasOwn(afterObj, 'nibar')) afterObj.nibar = afterObj.kode_aset;
@@ -681,7 +719,7 @@
 
         if (allKeys.length === 0) {
             diffContainer.appendChild(
-                createEl('div', 'p-3 text-center text-body-secondary small', 'Tidak ada atribut terstruktur yang dapat dibandingkan.')
+                createEl('div', 'p-3 text-center text-body-secondary small', 'Tidak ada data yang dapat dibandingkan.')
             );
             return;
         }
@@ -691,7 +729,7 @@
 
         const thead = createEl('thead', 'bg-body-tertiary text-body-secondary');
         const hRow = document.createElement('tr');
-        const thKey = createEl('th', 'ps-3 py-2', 'Atribut / Kolom');
+        const thKey = createEl('th', 'ps-3 py-2', 'Data');
         thKey.style.width = '28%';
         const thBefore = createEl('th', 'py-2 text-danger', 'Nilai Sebelum');
         thBefore.style.width = '36%';
@@ -722,7 +760,7 @@
                 icon.setAttribute('aria-hidden', 'true');
                 tdKey.appendChild(icon);
             }
-            tdKey.appendChild(document.createTextNode(KEY_LABELS[key] || key.replace(/_/g, ' ').toUpperCase()));
+            tdKey.appendChild(document.createTextNode(fieldLabel(key)));
 
             const tdB = createEl('td', 'py-2 text-break font-monospace');
             const colorB = isChanged && hasB ? 'text-danger fw-medium' : (isNibarRow ? 'text-body fw-bold' : 'text-body-secondary');
@@ -747,21 +785,23 @@
         }
 
         const timeLabel = detail.created_at_formatted || 'Waktu tidak tersedia';
-        if (metaEl) metaEl.textContent = `${detail.source} #${detail.id} • ${timeLabel}`;
+        if (metaEl) metaEl.textContent = `${detail.source_label} · No. ${detail.id} • ${timeLabel}`;
         if (descEl) descEl.textContent = detail.description || '-';
         if (modEl) {
-            const baseLabel = detail.raw_module_key && detail.module_key === 'other'
-                ? `${detail.module_label} (${detail.raw_module_key})`
-                : (detail.module_label || '-');
+            const baseLabel = detail.module_label || '-';
             const actionPart = detail.action_label ? ` • ${detail.action_label}` : '';
-            const payloadPart = detail.payload_label ? ` (${detail.payload_label})` : '';
+            const payloadPart = detail.payload_label && (detail.before_status !== 'empty' || detail.after_status !== 'empty') ? ` (${detail.payload_label})` : '';
             modEl.textContent = `${baseLabel}${actionPart}${payloadPart}`;
         }
         if (userEl) {
             userEl.textContent = (detail.actor && detail.actor.name) ? detail.actor.name : 'Pelaku tidak diketahui';
         }
         if (userEmailEl) {
-            userEmailEl.textContent = (detail.actor && detail.actor.email) ? detail.actor.email : '';
+            const actor = detail.actor || {};
+            const note = actor.status === 'found'
+                ? 'Profil saat ini. Nama saat kejadian tidak tersedia.'
+                : actor.note;
+            userEmailEl.textContent = [note, actor.opd, actor.email].filter(Boolean).join(' · ');
         }
         if (timeEl) timeEl.textContent = timeLabel;
         if (timeHumanEl) timeHumanEl.textContent = detail.created_at_human || '';
@@ -771,7 +811,7 @@
         if (detail.after_status === 'invalid_json') invalidParts.push('Data Sesudah');
         if (invalidWarnEl) {
             if (invalidParts.length > 0) {
-                invalidWarnEl.textContent = `Perhatian: Format JSON historis rusak pada ${invalidParts.join(' dan ')}. Isi mentah tidak ditampilkan demi keamanan.`;
+                invalidWarnEl.textContent = `Rincian lama tidak dapat dibaca pada ${invalidParts.join(' dan ')}.`;
                 invalidWarnEl.classList.remove('d-none');
             } else {
                 invalidWarnEl.textContent = '';
@@ -828,7 +868,7 @@
                         ? 'Data aktivitas tidak ditemukan.'
                         : (response.status === 403
                             ? 'Anda tidak memiliki hak akses untuk melihat detail aktivitas ini.'
-                            : 'Gagal memuat detail aktivitas dari server.'));
+                            : 'Rincian aktivitas belum dapat dimuat.'));
                 showError(msg);
                 return;
             }
@@ -863,7 +903,7 @@
                         toast: true,
                         position: 'top-end',
                         icon: 'success',
-                        title: 'JSON disalin ke clipboard',
+                        title: 'Rincian berhasil disalin',
                         showConfirmButton: false,
                         timer: 1500,
                     });

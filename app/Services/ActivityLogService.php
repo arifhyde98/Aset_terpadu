@@ -29,9 +29,9 @@ class ActivityLogService
 
     /** @var array<string, string> */
     public const SOURCE_LABELS = [
-        self::SOURCE_ACTIVITIES => 'Tabel Aktivitas Sistem (activities)',
-        self::SOURCE_AUDIT_LOGS => 'Tabel Audit SIPAT Lama (audit_logs)',
-        self::SOURCE_ELABEL => 'Tabel Log eLABEL (elabel_activity_logs)',
+        self::SOURCE_ACTIVITIES => 'Riwayat utama',
+        self::SOURCE_AUDIT_LOGS => 'Riwayat SIPAT',
+        self::SOURCE_ELABEL => 'Riwayat eLABEL',
     ];
 
     /** @var array<string, string> */
@@ -1336,12 +1336,13 @@ class ActivityLogService
     /**
      * Menentukan representasi pelaku yang jujur tanpa mengarang "Sistem".
      *
-     * @return array{status: string, name: string, email: ?string}
+     * @return array{id: ?int, status: string, name: string, email: ?string}
      */
     private function resolveActor(?int $userId, ?string $userName, ?string $userEmail): array
     {
         if ($userId !== null && $userName !== null && $userName !== '') {
             return [
+                'id' => $userId,
                 'status' => 'found',
                 'name' => $userName,
                 'email' => ($userEmail !== null && $userEmail !== '') ? $userEmail : null,
@@ -1350,6 +1351,7 @@ class ActivityLogService
 
         if ($userId !== null) {
             return [
+                'id' => $userId,
                 'status' => 'deleted',
                 'name' => "Pengguna tidak tersedia (ID #{$userId})",
                 'email' => null,
@@ -1357,6 +1359,7 @@ class ActivityLogService
         }
 
         return [
+            'id' => $userId,
             'status' => 'unknown',
             'name' => 'Pelaku tidak diketahui',
             'email' => null,

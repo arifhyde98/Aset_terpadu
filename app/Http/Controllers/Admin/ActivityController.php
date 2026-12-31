@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ActivityDetailRequest;
 use App\Http\Requests\Admin\ActivityIndexRequest;
+use App\Services\ActivityHistoryPresenter;
 use App\Services\ActivityLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,8 @@ use Illuminate\View\View;
 class ActivityController extends Controller implements HasMiddleware
 {
     public function __construct(
-        private readonly ActivityLogService $activityLogService
+        private readonly ActivityLogService $activityLogService,
+        private readonly ActivityHistoryPresenter $presenter
     ) {}
 
     /**
@@ -60,6 +62,8 @@ class ActivityController extends Controller implements HasMiddleware
             perPage: ActivityLogService::PER_PAGE
         );
 
+        $this->presenter->present($result['activities']->items());
+
         return view('activities.index', [
             'activities' => $result['activities'],
             'modules' => $result['modules'],
@@ -93,8 +97,11 @@ class ActivityController extends Controller implements HasMiddleware
             ], 404, $headers);
         }
 
+        $row = (object) $detail;
+        $this->presenter->present([$row]);
+
         return response()->json([
-            'data' => $detail,
+            'data' => (array) $row,
         ], 200, $headers);
     }
 
