@@ -1045,4 +1045,69 @@ class ActivityLogTest extends TestCase
                 $response->viewData('activities')->pluck('id')->all());
         }
     }
+
+    public function test_history_uses_recorded_identity_across_name_changes_and_rejects_mismatched_records(): void
+    {
+        if (!Schema::hasTable('activity_event_projections')) {
+            if (DB::getDriverName() !== 'sqlite') {
+                $this->markTestSkipped('Memerlukan skema proyeksi B2 di database uji.');
+            }
+            (require database_path('migrations_candidates/phase1b_b2/2026_12_30_000001_create_activity_event_projections_table.php'))->up();
+        }
+
+        $this->actingAs($this->superadmin);
+        app(\App\Listeners\AuthActivityListener::class)->handleLogin(
+            new \Illuminate\Auth\Events\Login('web', $this->opdUserA, false)
+        );
+        $event = DB::table('activities')->where('description', 'like', 'Pengguna berhasil login:%')->latest('id')->first();
+        $url = route('activities.show', ['source' => 'activities', 'id' => $event->id]);
+        $page = route('activities.index', ['search' => 'berhasil login']);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.actor.note', 'Profil saat ini')
+            ->assertJsonPath('data.action_label', 'Login Berhasil');
+
+        app(\App\Services\Phase1bB2\ActivityProjectionService::class)->projectRecord('activities', $event, [
+            'actor_type' => 'user', 'actor_id' => $this->opdUserA->id,
+            'actor_name' => 'Nama <Lama>', 'actor_opd_name' => 'OPD Asal',
+        ]);
+        DB::table('users')->where('id', $this->opdUserA->id)->update(['name' => 'Nama Terkini']);
+        $this->get($page)->assertOk()->assertSee('Login Berhasil')->assertSee('Saat kejadian')
+            ->assertSee('Nama <Lama>')->assertDontSee('Nama Terkini')->assertDontSee('JSON Mentah');
+        $this->getJson($url)->assertOk()->assertJsonPath('data.actor.name', 'Nama <Lama>')
+            ->assertJsonPath('data.actor.opd', 'OPD Asal')->assertJsonPath('data.actor.email', null)
+            ->assertJsonPath('data.actor.status', 'historical');
+        DB::table('activity_event_projections')->where('source_table', 'activities')
+            ->where('source_id', $event->id)->update(['source_created_at' => '2001-01-01 00:00:00']);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.actor.name', 'Nama Terkini')
+            ->assertJsonPath('data.actor.note', 'Profil saat ini');
+    }
+
+    public function test_history_labels_known_b3_events_without_guessing_from_severity_or_target_account(): void
+    {
+        $this->actingAs($this->superadmin);
+        app(\App\Listeners\AuthActivityListener::class)->handleFailed(
+            new \Illuminate\Auth\Events\Failed('web', $this->opdUserA, ['email' => $this->opdUserA->email])
+        );
+        $id = DB::table('activities')->where('description', 'like', 'Percobaan login gagal%')->max('id');
+        $this->getJson(route('activities.show', ['source' => 'activities', 'id' => $id]))
+            ->assertOk()->assertJsonPath('data.action_label', 'Login Gagal')
+            ->assertJsonPath('data.actor.status', 'unknown')->assertJsonPath('data.actor.email', null);
+
+        foreach ([
+            ['erandis', 'success', 'Menambahkan kendaraan baru: DD 1234', 'Penambahan Kendaraan'],
+            ['erandis', 'danger', 'Menghapus data kendaraan: DD 1234', 'Penghapusan Kendaraan'],
+            ['system', 'warning', 'Memperbarui akun pengguna: uji@example.test', 'Perubahan Pengguna'],
+            ['system', 'danger', 'Keterangan lama', null],
+            ['sipat', 'info', 'Pengguna berhasil login: data lama', null],
+        ] as [$module, $type, $description, $label]) {
+            $id = DB::table('activities')->insertGetId([
+                'user_id' => $this->opdUserB->id, 'module_key' => $module, 'module_id' => 1,
+                'description' => $description, 'type' => $type, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->getJson(route('activities.show', ['source' => 'activities', 'id' => $id]))
+                ->assertOk()->assertJsonPath('data.action_label', $label);
+        }
+        $this->get(route('activities.index'))->assertOk()->assertSee('Perubahan Pengguna')
+            ->assertSee('Login Gagal')->assertSee('Penambahan Kendaraan')->assertSee('Penghapusan Kendaraan')
+            ->assertSee('Profil saat ini')->assertSee('Rincian teknis');
+    }
 }
