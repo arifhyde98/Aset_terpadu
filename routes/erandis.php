@@ -26,11 +26,9 @@ Route::prefix('vehicles')->name('vehicles.')->group(function () {
 Route::resource('vehicles', VehicleController::class);
 
 // Pemetaan OPD Terpadu (Telah dipusatkan ke Master OPD Tunggal)
-Route::prefix('master-data/opd-mapping')->name('master.opd-mapping.')->group(function () {
-    Route::get('/', fn() => redirect()->route('opds.index')->with('info', 'Master OPD kini telah disatukan ke dalam satu tabel terpadu.'))->name('index');
-    Route::post('/refresh', fn() => redirect()->route('opds.index'))->name('refresh');
-    Route::delete('/{id}', fn() => redirect()->route('opds.index'))->name('destroy');
-});
+Route::get('master-data/opd-mapping', fn() => redirect()->route('opds.index')
+    ->with('info', 'Master OPD kini telah disatukan ke dalam satu tabel terpadu.'))
+    ->name('master.opd-mapping.index');
 
 // Jenis Kendaraan
 Route::prefix('vehicle-types')->name('vehicle-types.')->group(function () {

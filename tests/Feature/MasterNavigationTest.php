@@ -28,6 +28,22 @@ class MasterNavigationTest extends TestCase
         $this->assertSame([], $missing);
     }
 
+    public function test_legacy_opd_urls_only_redirect_read_requests(): void
+    {
+        $this->actingAs((new User)->forceFill(['id' => 1, 'role' => UserRole::SUPERADMIN]));
+
+        foreach (['opd-mapping', 'opd-sipat', 'opd-sipat-list'] as $path) {
+            $this->get('/master-data/'.$path)->assertRedirect(route('opds.index'));
+        }
+
+        $this->postJson('/master-data/opd-mapping/refresh')->assertNotFound();
+        $this->deleteJson('/master-data/opd-mapping/1')->assertNotFound();
+        $this->postJson('/master-data/opd-sipat')->assertStatus(405);
+        $this->putJson('/master-data/opd-sipat/1')->assertNotFound();
+        $this->patchJson('/master-data/opd-sipat/1')->assertNotFound();
+        $this->deleteJson('/master-data/opd-sipat/1')->assertNotFound();
+    }
+
     public function test_horizontal_menu_and_master_pages_are_accessible(): void
     {
         $this->actingAs(User::factory()->create(['role' => UserRole::SUPERADMIN]));

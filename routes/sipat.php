@@ -92,8 +92,7 @@ Route::prefix('master-data')->group(function () {
     Route::delete('status-proses/kategori/{id}', [\App\Http\Controllers\Master\StatusProsesController::class, 'destroyKategori'])->name('status-proses.kategori.destroy');
     Route::resource('status-proses', \App\Http\Controllers\Master\StatusProsesController::class)
         ->only(['index', 'store', 'update', 'destroy'])->names('status-proses');
-    Route::resource('opd-sipat', \App\Http\Controllers\Master\MasterSipatOpdController::class)
-        ->only(['index', 'store', 'update', 'destroy'])->names('opd-sipat');
+    Route::get('opd-sipat', [\App\Http\Controllers\Master\MasterSipatOpdController::class, 'index'])->name('opd-sipat.index');
     Route::get('opd-sipat-list', [\App\Http\Controllers\Master\MasterSipatOpdController::class, 'index'])->name('master.opd-sipat.index');
 
     // Master Nama Aset Tanah (KIB A)

@@ -14,47 +14,66 @@
 2. **Dependensi frontend.** Tidak ditemukan impor @tailwindcss/vite di konfigurasi Vite maupun sumber frontend. Build berhasil setelah deklarasinya dikeluarkan dari package.json salinan, tetapi node_modules lama masih tersedia. Verifikasi dengan lockfile yang diperbarui dan instalasi bersih sebelum menggabungkan perubahan.
 3. **Logo duplikat.** public/assets/logo.png dan public/images/logo.png memiliki SHA-256 identik. Keduanya dipakai, termasuk oleh label arsip dan laporan. Jika ingin disatukan, pindahkan referensi, periksa konfigurasi kop surat dan uji cetak terlebih dahulu.
 
-## Penyaringan nama rute sebelum P0 dan P1
+## P2A · Pembersihan rute OPD
 
-Ada 38 entri rute bernama yang nama lengkapnya tidak ditemukan sebagai teks literal dalam berkas PHP dan JS di app, resources, dan tests. Daftar ini untuk penelusuran lanjutan. URL langsung, nama dinamis, notifikasi Laravel, dan integrasi eksternal dapat memanggilnya. Contoh terkonfirmasi meliputi [SKPT](../../resources/views/sipat/surat/skpt.blade.php#L304) dan [pemindaian BPKB](../../resources/views/elabel/bpkb/index.blade.php#L1537). Pertahankan juga ActivityRetentionFoundationService yang diuji di ActivityRetentionFoundationTest, halaman errors, dan komponen Blade yang dipanggil melalui tag x-.
+Lima rute tulis lama telah dihapus bersama metode store, update dan destroy pada MasterSipatOpdController. Jumlah rute turun dari 486 menjadi 481. Perbandingan daftar rute mengabaikan lokasi baris kode dan memastikan seluruh nama, metode, URI, domain, aksi serta middleware sisanya sama.
 
-| Metode | URI | Nama |
-|---|---|---|
-| POST | ai/generate-summary | ai.generate-summary |
-| GET/HEAD | api/health-check | api.health-check |
-| GET/HEAD | api/public/stats | landing.api.stats |
-| GET/HEAD | elabel/bpkb-staging/summary | elabel.bpkb.staging.summary |
-| POST | elabel/bpkb-staging/{id}/apply | elabel.bpkb.staging.apply |
-| POST | elabel/bpkb-staging/{id}/reject | elabel.bpkb.staging.reject |
-| GET/HEAD | elabel/bpkb-staging/{id}/review | elabel.bpkb.staging.review |
-| POST | elabel/bpkb/{id}/trigger-scan | elabel.bpkb.trigger-scan |
-| GET/HEAD | elabel/surat-penyerahan/template | elabel.surat-penyerahan.template |
-| PUT/PATCH | master-data/nama-aset/{nama_aset} | master.nama-aset.update |
-| GET/HEAD | master-data/opd-mapping | master.opd-mapping.index |
-| POST | master-data/opd-mapping/refresh | master.opd-mapping.refresh |
-| DELETE | master-data/opd-mapping/{id} | master.opd-mapping.destroy |
-| POST | master-data/opd-sipat | opd-sipat.store |
-| GET/HEAD | master-data/opd-sipat-list | master.opd-sipat.index |
-| PUT/PATCH | master-data/opd-sipat/{opd_sipat} | opd-sipat.update |
-| DELETE | master-data/opd-sipat/{opd_sipat} | opd-sipat.destroy |
-| PUT | master-data/status-proses/kategori/{id} | status-proses.kategori.update |
-| PUT/PATCH | master-data/status-proses/{status_prose} | status-proses.update |
-| GET/HEAD | password/reset/{token} | password.reset |
-| PUT | pemanfaatan/mitra/{mitra} | pemanfaatan.mitra.update |
-| GET/HEAD | settings/backups/status | settings.backups.status |
-| POST | settings/backups/sync-db | settings.backups.sync-db |
-| GET/HEAD | settings/backups/sync-db-status | settings.backups.sync-db-status |
-| GET/HEAD | settings/backups/sync-db-stream | settings.backups.sync-db-stream |
-| GET/HEAD | sipat/laporan/export/csv | sipat.laporan.exportCsv |
-| GET/HEAD | sipat/surat/pernyataan-batas | sipat.surat.pernyataanBatas |
-| POST | sipat/surat/skpt | sipat.surat.storeSkpt |
-| DELETE | sipat/surat/skpt/{skpt} | sipat.surat.deleteSkpt |
-| GET/HEAD | sipat/surat/skpt/{skpt}/pdf | sipat.surat.pdfSkpt |
-| GET/HEAD | sipat/surat/skpt/{skpt}/print | sipat.surat.printSkpt |
-| GET/HEAD | sipat/surat/skpt/{skpt}/word | sipat.surat.exportWordSkpt |
-| GET/HEAD | storage/{path} | storage.local |
-| PUT | storage/{path} | storage.local.upload |
-| GET/HEAD | sub-opds/by-opd/{opdId} | sub-opds.by-opd |
-| PUT/PATCH | sub-opds/{sub_opd} | sub-opds.update |
-| GET/HEAD | vehicles/export | vehicles.export |
-| GET/HEAD | vehicles/rekon-ebmd | vehicles.rekon-ebmd.index |
+Uji regresi MasterNavigationTest dengan SQLite dalam memori memastikan ketiga URL GET lama tetap mengarah ke opds.index untuk superadmin. POST ke /master-data/opd-sipat menghasilkan 405 karena URL masih menerima GET. Lima kombinasi metode dan URL tulis lainnya menghasilkan 404. Klien eksternal yang belum teridentifikasi tidak lagi menerima redirect. Penggunaan produksi belum diverifikasi.
+
+## P2 · Penelusuran 37 rute setelah P0 dan P1
+
+Pada commit `3ecc949`, 486 rute terdaftar. Dari 38 nama yang sebelumnya tidak ditemukan sebagai teks literal dalam app, resources dan tests, Pernyataan Batas sudah dihapus. Semua 37 sisanya cocok dengan nama yang diharapkan saat router Laravel menerima 60 kombinasi metode HTTP dan contoh URL. Uji `MasterNavigationTest::test_app_controller_routes_have_public_actions` lulus dengan SQLite dalam memori. Pencocokan ini tidak menjalankan aksi bisnis.
+
+### Rekomendasi
+
+- **5 rute tulis OPD dihapus pada P2A.** Tabel berikut merekam perilaku sebelum penghapusan.
+- **4 alias GET.** Pertahankan sementara untuk tautan lama. URL CSV perlu keputusan kompatibilitas khusus karena memberikan XLSX.
+- **14 rute UI dan 3 rute Laravel.** Pertahankan. URL dibentuk saat aplikasi berjalan atau oleh framework.
+- **8 rute API, dokumentasi, monitoring dan operasional.** Pertahankan hingga konsumen dan kebutuhan operasional diketahui. Untuk sinkronisasi, periksa alur latar dan SSE secara terpisah.
+- **3 fitur untuk ditinjau.** Unduh template Surat Penyerahan, edit mitra, dan cetak HTML SKPT memiliki implementasi. Tentukan apakah perlu menambahkan akses dari antarmuka atau memensiunkan fiturnya.
+
+### Bukti dan batas pemeriksaan
+
+Sampel agregat berasal dari 15 berkas access.log Nginx lokal bertanggal 18 Desember 2026 sampai 1 Januari 2027. Pemeriksaan mencocokkan metode dan pola URL tanpa parameter kueri, termasuk kemungkinan POST dengan penggantian metode pada formulir. Log tidak memastikan identitas aplikasi atau konsumen produksi. Hanya tiga pola di bawah yang memiliki respons 2xx pada sampel. Ketiadaan catatan tidak membuktikan rute tidak digunakan. Tidak ada endpoint sinkronisasi atau perubahan data yang dijalankan.
+
+Rujukan tampilan relatif terhadap `resources/views` dengan akhiran `.blade.php`. Nomor setelah nama berkas menunjukkan baris. Rujukan framework relatif terhadap `vendor/laravel/framework/src/Illuminate`.
+
+| Metode | URI | Nama | Kategori | Bukti |
+|---|---|---|---|---|
+| POST | ai/generate-summary | ai.generate-summary | Dokumentasi | AI_HANDOVER.md:773 mencantumkan API ringkasan. Widget tidak ditemukan memanggilnya. |
+| GET/HEAD | api/health-check | api.health-check | Monitoring | HealthCheckController:14 dan ArchiveRoleBoundaryTest:117. Satu GET 2xx lokal. |
+| GET/HEAD | api/public/stats | landing.api.stats | API | LandingPageController:134 dan ArchiveRoleBoundaryTest:116. Periksa konsumen statistik publik. |
+| GET/HEAD | elabel/bpkb-staging/summary | elabel.bpkb.staging.summary | Dokumentasi | resources/features/bpkb-ocr-staging/requirements.md:30 menetapkan ringkasan OCR. |
+| POST | elabel/bpkb-staging/{id}/apply | elabel.bpkb.staging.apply | UI | elabel/bpkb/index:1402 menerapkan hasil OCR. |
+| POST | elabel/bpkb-staging/{id}/reject | elabel.bpkb.staging.reject | UI | elabel/bpkb/index:1466 dan 1711 menolak hasil OCR. |
+| GET/HEAD | elabel/bpkb-staging/{id}/review | elabel.bpkb.staging.review | UI | elabel/bpkb/index:1273 membuka tinjauan. |
+| POST | elabel/bpkb/{id}/trigger-scan | elabel.bpkb.trigger-scan | UI | elabel/bpkb/index:1537 memulai pemindaian. |
+| GET/HEAD | elabel/surat-penyerahan/template | elabel.surat-penyerahan.template | Tinjau | ElabelSuratPenyerahanController:301 menghasilkan XLSX. Tidak ditemukan tombol unduh pada halaman surat. |
+| PUT/PATCH | master-data/nama-aset/{nama_aset} | master.nama-aset.update | UI | master/nama_aset/index:406 menetapkan alamat formulir edit. |
+| GET/HEAD | master-data/opd-mapping | master.opd-mapping.index | Alias | routes/erandis.php:30 mengarahkan ke opds.index dengan pesan. |
+| POST | master-data/opd-mapping/refresh | master.opd-mapping.refresh | Dihapus P2A | routes/erandis.php:31 hanya mengarahkan ke opds.index. |
+| DELETE | master-data/opd-mapping/{id} | master.opd-mapping.destroy | Dihapus P2A | routes/erandis.php:32 hanya mengarahkan ke opds.index. |
+| POST | master-data/opd-sipat | opd-sipat.store | Dihapus P2A | MasterSipatOpdController::store hanya mengalihkan. |
+| GET/HEAD | master-data/opd-sipat-list | master.opd-sipat.index | Alias | MasterSipatOpdController::index mengalihkan dengan pesan. |
+| PUT/PATCH | master-data/opd-sipat/{opd_sipat} | opd-sipat.update | Dihapus P2A | MasterSipatOpdController::update hanya mengalihkan. |
+| DELETE | master-data/opd-sipat/{opd_sipat} | opd-sipat.destroy | Dihapus P2A | MasterSipatOpdController::destroy hanya mengalihkan. |
+| PUT | master-data/status-proses/kategori/{id} | status-proses.kategori.update | UI | master/status_proses/index:651 menyusun URL edit kategori. |
+| PUT/PATCH | master-data/status-proses/{status_prose} | status-proses.update | UI | master/status_proses/index:619 menyusun URL edit status. |
+| GET/HEAD | password/reset/{token} | password.reset | Laravel | Auth/Notifications/ResetPassword.php:96 membuat tautan email. |
+| PUT | pemanfaatan/mitra/{mitra} | pemanfaatan.mitra.update | Tinjau | PemanfaatanMitraController:58 mendukung edit. Halaman pemanfaatan/mitra/index:72,94 menyediakan hapus dan tambah. Periksa kebutuhan tombol edit. |
+| GET/HEAD | settings/backups/status | settings.backups.status | UI | settings/backups/index:407 memeriksa progres. Ada 218 GET 2xx lokal. |
+| POST | settings/backups/sync-db | settings.backups.sync-db | Operasional | BackupController:415 menjalankan perintah latar. AuthAndBulkReconciliationRecordingTest:351 menguji pembatalan saat jurnal gagal. |
+| GET/HEAD | settings/backups/sync-db-status | settings.backups.sync-db-status | Operasional | BackupController:254 membaca sync_db_progress yang ditulis RunSyncDbBg:53. |
+| GET/HEAD | settings/backups/sync-db-stream | settings.backups.sync-db-stream | Operasional | BackupController:266 menjalankan sinkronisasi melalui SSE. Jangan panggil untuk sekadar memeriksa status. |
+| GET/HEAD | sipat/laporan/export/csv | sipat.laporan.exportCsv | Alias | Sipat/LaporanController:94 meneruskan permintaan ke exportXlsx. Hasil berupa XLSX. |
+| POST | sipat/surat/skpt | sipat.surat.storeSkpt | UI | sipat/surat/skpt:36 mengirim formulir pembuatan. |
+| DELETE | sipat/surat/skpt/{skpt} | sipat.surat.deleteSkpt | UI | sipat/surat/skpt:307 mengirim formulir penghapusan. |
+| GET/HEAD | sipat/surat/skpt/{skpt}/pdf | sipat.surat.pdfSkpt | UI | sipat/surat/skpt:305 dan 331 menautkan PDF. |
+| GET/HEAD | sipat/surat/skpt/{skpt}/print | sipat.surat.printSkpt | Tinjau | Sipat/SuratController:95 merender skpt_print. Halaman SKPT menautkan PDF dan Word. Periksa kebutuhan cetak HTML. |
+| GET/HEAD | sipat/surat/skpt/{skpt}/word | sipat.surat.exportWordSkpt | UI | sipat/surat/skpt:306 dan 334 menautkan Word. |
+| GET/HEAD | storage/{path} | storage.local | Laravel | Filesystem/FilesystemServiceProvider.php:104 mendaftarkan URL disk lokal. |
+| PUT | storage/{path} | storage.local.upload | Laravel | Filesystem/FilesystemServiceProvider.php:112 mendaftarkan unggahan disk lokal. |
+| GET/HEAD | sub-opds/by-opd/{opdId} | sub-opds.by-opd | UI | vehicles/index:848 dan users/index:435 mengambil sub-OPD. Ada 3 GET 2xx lokal. |
+| PUT/PATCH | sub-opds/{sub_opd} | sub-opds.update | UI | sub_opds/index:328 mengatur alamat formulir edit. |
+| GET/HEAD | vehicles/export | vehicles.export | Dokumentasi | AI_HANDOVER.md:777 dan VehicleController:357 mendukung ekspor XLSX. Selektor data-export-button di vehicles/index:1121 tidak memiliki elemen yang ditemukan. |
+| GET/HEAD | vehicles/rekon-ebmd | vehicles.rekon-ebmd.index | Alias | routes/web.php:69,78 berbagi aksi index. Sidebar:399 memakai rekon-ebmd.index. |

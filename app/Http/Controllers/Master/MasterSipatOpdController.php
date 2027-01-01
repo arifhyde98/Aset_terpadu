@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 
@@ -21,24 +21,9 @@ class MasterSipatOpdController extends Controller implements HasMiddleware
         ];
     }
 
-    public function index(Request $request)
+    public function index(): RedirectResponse
     {
         return redirect()->route('opds.index')
             ->with('info', 'Master Data OPD kini telah terpusat dalam satu pintu untuk seluruh modul aset (Tanah, Bangunan, Kendaraan, dan Arsip).');
-    }
-
-    public function store(Request $request)
-    {
-        return redirect()->route('opds.index');
-    }
-
-    public function update(Request $request, $id)
-    {
-        return redirect()->route('opds.index');
-    }
-
-    public function destroy($id)
-    {
-        return redirect()->route('opds.index');
     }
 }
