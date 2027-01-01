@@ -11,8 +11,13 @@
 ## Sisa kandidat
 
 1. **Kompatibilitas ekspor.** [exportCsv](../../app/Http/Controllers/Sipat/LaporanController.php#L94) langsung meneruskan ke exportXlsx. Periksa log akses untuk URL lama dan konsumen eksternal sebelum menghapus alias. Pertahankan ekspor XLSX.
-2. **Dependensi frontend.** Tidak ditemukan impor @tailwindcss/vite di konfigurasi Vite maupun sumber frontend. Build berhasil setelah deklarasinya dikeluarkan dari package.json salinan, tetapi node_modules lama masih tersedia. Verifikasi dengan lockfile yang diperbarui dan instalasi bersih sebelum menggabungkan perubahan.
-3. **Logo duplikat.** public/assets/logo.png dan public/images/logo.png memiliki SHA-256 identik. Keduanya dipakai, termasuk oleh label arsip dan laporan. Jika ingin disatukan, pindahkan referensi, periksa konfigurasi kop surat dan uji cetak terlebih dahulu.
+
+## P3 · Dependensi frontend dan aset publik
+
+- Tujuh deklarasi dihapus dari package.json. Tailwind CSS dan plugin Vite tidak dipakai. Bootstrap dan Popper tetap dideklarasikan sekali. Tom Select membawa kedua paket @orchidjs. Vite menggunakan sass-embedded untuk SCSS, sedangkan sass masih tercatat sebagai peer di lockfile.
+- Lockfile berkurang 25 entri tanpa mengubah versi paket yang dipertahankan. Instalasi bersih offline pada salinan sementara dan build di proyek menghasilkan 45 berkas yang identik dengan hasil awal. Ukuran CSS dan JS yang diunduh pengguna tetap sama.
+- Tiga label eLABEL dan logo bawaan laporan SIPAT memakai images/logo.png. Pengaturan logo khusus tetap didahulukan. Dua salinan identik diganti dengan tautan simbolis relatif dari assets/logo.png ke ../images/logo.png dan dari favicon.png ke favicon.ico. Berkas favicon.ico berisi gambar PNG. Saat deploy, pertahankan tautan atau salin isi target bila lingkungan tidak mendukung symlink.
+- Kompilasi Blade, 13 uji unit, pemeriksaan isi kedua tautan, pemilihan logo laporan bawaan, dan render tiga label dengan data contoh kosong lulus. Belum diuji melalui server produksi atau printer fisik.
 
 ## P2A · Pembersihan rute OPD
 

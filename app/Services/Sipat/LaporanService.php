@@ -491,9 +491,6 @@ class LaporanService
         if (file_exists(public_path('images/logo.png'))) {
             return public_path('images/logo.png');
         }
-        if (file_exists(public_path('assets/logo.png'))) {
-            return public_path('assets/logo.png');
-        }
 
         return null;
     }

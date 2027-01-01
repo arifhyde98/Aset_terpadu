@@ -158,8 +158,8 @@
 </head>
 <body>
 <?php
-    $logoPath = public_path('assets/logo.png');
-    $logoSrc = asset('assets/logo.png');
+    $logoPath = public_path('images/logo.png');
+    $logoSrc = asset('images/logo.png');
     if (file_exists($logoPath)) {
         $logoData = base64_encode(file_get_contents($logoPath));
         if ($logoData !== '') {
