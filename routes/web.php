@@ -48,7 +48,7 @@ Route::any('storage/elabel/{path?}', function () {
 })->where('path', '.*');
 
 // Otentikasi (Bawaan Laravel UI - Registrasi Publik Dinonaktifkan demi Keamanan)
-Auth::routes(['register' => false, 'reset' => true]);
+Auth::routes(['register' => false, 'verify' => false, 'reset' => true]);
 
 // Rute Dashboard & Internal (Middleware dikelola di Controller)
 Route::get('/home', [HomeController::class, 'index'])->name('home');
@@ -142,7 +142,7 @@ Route::get('maintenance', function () {
 // Monitoring API (Spoke)
 Route::get('api/health-check', [HealthCheckController::class, 'check'])->name('api.health-check');
 
-// Asisten Pintar AI (Ollama Integration)
+// Asisten Pintar AI
 Route::prefix('ai')->name('ai.')->group(function () {
     Route::get('/status', [\App\Http\Controllers\AiAssistantController::class, 'status'])->name('status');
     Route::post('/ask', [\App\Http\Controllers\AiAssistantController::class, 'ask'])->name('ask');

@@ -58,7 +58,7 @@ Dokumen ini merupakan sumber kebenaran tunggal (*Single Source of Truth*) mengen
   - **Unified AI Gateway (`UnifiedAiService`):** Orkestrasi multi-provider AI yang mendukung penyedia OpenAI-Compatible (OpenRouter, 9router, DeepSeek, Groq, OpenAI resmi) dan Google Gemini Cloud dengan deteksi otomatis dan graceful fallback.
   - **OpenAI-Compatible Service (`OpenAiService`):** Menggunakan API model OpenAI-Compatible (seperti OpenRouter / 9router) via `OPENAI_API_KEY`, `OPENAI_BASE_URL`, dan `OPENAI_MODEL` untuk asisten cerdas konsultasi BMD, pembersihan reasoning token `<think>`, dan pembuatan ringkasan data aset.
   - **Google Gemini Cloud AI (`GeminiAiService`):** Menggunakan API model stabil Google Gemini (seperti `gemini-1.5-flash`) via `GEMINI_API_KEY`.
-  - **Ollama Engine (`OllamaService`):** Fallback LLM lokal (seperti model `qwen2.5:7b`) untuk lingkungan tanpa koneksi internet langsung.
+  - Ollama dapat dikonfigurasi melalui endpoint kompatibel OpenAI di `OpenAiService`. Tidak ada fallback otomatis khusus Ollama.
 - **Infrastruktur / Deployment:** Berjalan secara *native* di Linux / server lokal (Nginx + PHP-FPM 8.2+ & MySQL/MariaDB).
 - **CI/CD Automation:** Menggunakan GitHub Actions (`.github/workflows/deploy.yml`) yang memicu eksekusi remote script `deploy.sh` (Git Pull, Composer Install, Artisan Migrate, NPM Build Vite, & Artisan Optimize) via SSH Key saat ada *push* ke branch `main`.
 

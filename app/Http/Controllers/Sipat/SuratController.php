@@ -292,11 +292,4 @@ class SuratController extends Controller implements HasMiddleware
 
         return redirect()->route('sipat.surat.showSkpt', $skpt->id)->with('success', 'Data SKPT tersimpan.');
     }
-
-    public function pernyataanBatas(): View
-    {
-        return view('sipat.surat.pernyataan_batas', [
-            'title' => 'Generate Pernyataan Batas',
-        ]);
-    }
 }

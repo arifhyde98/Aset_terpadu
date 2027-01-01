@@ -556,7 +556,7 @@ document.addEventListener('DOMContentLoaded', function () {
         chatWindow.classList.add('d-none');
     });
 
-    // Check Ollama Status
+    // Cek status penyedia AI aktif
     async function checkAiStatus(force = false) {
         headerStatus.innerText = 'Mengecek...';
         headerDot.className = 'ai-pulse-dot bg-warning';

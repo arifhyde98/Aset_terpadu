@@ -81,7 +81,6 @@ Route::prefix('sipat')->name('sipat.')->group(function () {
         Route::get('/skpt/{skpt}/print', [\App\Http\Controllers\Sipat\SuratController::class, 'printSkpt'])->name('printSkpt');
         Route::get('/skpt/{skpt}/pdf', [\App\Http\Controllers\Sipat\SuratController::class, 'pdfSkpt'])->name('pdfSkpt');
         Route::get('/skpt/{skpt}/word', [\App\Http\Controllers\Sipat\SuratController::class, 'exportWordSkpt'])->name('exportWordSkpt');
-        Route::get('/pernyataan-batas', [\App\Http\Controllers\Sipat\SuratController::class, 'pernyataanBatas'])->name('pernyataanBatas');
     });
 });
 

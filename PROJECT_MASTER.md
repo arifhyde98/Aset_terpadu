@@ -70,7 +70,7 @@ Dokumen ini merupakan ringkasan eksekutif dan arsitektur tingkat tinggi (*High-L
   - **Unified AI Gateway (`UnifiedAiService`):** Orkestrasi multi-provider AI (OpenAI-Compatible / OpenRouter / 9router & Google Gemini) dengan auto-detection dan graceful fallback.
   - **OpenAI-Compatible Service (`OpenAiService`):** Koneksi ke gateway OpenRouter / 9router / DeepSeek / OpenAI via `OPENAI_API_KEY`.
   - **Google Gemini Cloud AI (`GeminiAiService`):** Menggunakan API model stabil Google Gemini (seperti `gemini-1.5-flash`) via `GEMINI_API_KEY`.
-  - **Ollama Engine (`OllamaService`):** Fallback LLM lokal (seperti model `qwen2.5:7b`) untuk lingkungan tanpa koneksi internet langsung.
+  - Ollama dapat dikonfigurasi melalui endpoint kompatibel OpenAI di `OpenAiService`. Tidak ada fallback otomatis khusus Ollama.
 - **Deployment Target:** Server Lokal / VPS Linux (Nginx + PHP-FPM 8.2+ & MySQL/MariaDB).
 - **CI/CD Pipeline:** GitHub Actions (`.github/workflows/deploy.yml`) memicu script `deploy.sh` via remote SSH Key pada branch `main`.
 
@@ -148,7 +148,7 @@ Aset_terpadu/
 │       ├── Elabel/       # Service khusus eLABEL (DynamicArchiveService, ElabelDuplicateService).
 │       ├── Erandis/      # Service khusus E-RANDIS (VehicleService, VehicleImport, VehicleQuery, ReportService, dll).
 │       ├── Sipat/        # Service khusus SIPAT (AsetTanahService, SipatService, LaporanService).
-│       └── ...           # Shared Service (UnifiedAssetSearchService, GeminiAiService, OllamaService).
+│       └── ...           # Shared Service (UnifiedAssetSearchService, GeminiAiService, UnifiedAiService).
 │
 ├── database/
 │   ├── migrations/       # Skema migrasi idempoten (Schema::hasTable).

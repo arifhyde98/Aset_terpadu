@@ -23,6 +23,7 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+/graphify-out/
 # Ignore local staging sync button
 database/samples/*.zip
 resources/views/settings/backups/partials/staging_sync_button.blade.php
