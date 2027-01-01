@@ -37,14 +37,6 @@
     }
 }
 
-.report-icon-btn {
-    width: 42px;
-    height: 42px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-}
-
 /* Gaya Baris Kendaraan Ganda/Identik Ter-highlight */
 tr.dup-highlight td {
     background-color: var(--dup-highlight-bg) !important;

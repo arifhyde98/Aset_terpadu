@@ -60,39 +60,6 @@
         background: rgba(255, 255, 255, 0.08);
     }
 
-    /* Dashboard Link (Separated at Top) */
-    .sidebar-link-main {
-        display: flex;
-        align-items: center;
-        gap: 0.85rem;
-        padding: 0.75rem 1rem;
-        color: rgba(248, 250, 252, 0.75);
-        text-decoration: none;
-        font-weight: 500;
-        font-size: 0.88rem;
-        border-radius: 0.375rem;
-        border-left: 3px solid transparent;
-        transition: all 0.2s ease;
-
-        &:hover {
-            color: #ffffff;
-            background: rgba(255, 255, 255, 0.06);
-        }
-
-        &.active {
-            color: #ffffff;
-            font-weight: 600;
-            background: rgba(59, 130, 246, 0.12);
-            border-left: 3px solid #3b82f6; /* Modern Left Indicator */
-        }
-
-        .link-icon {
-            font-size: 1.1rem;
-            min-width: 20px;
-            text-align: center;
-        }
-    }
-
     /* Module Accordion */
     .module-group {
         margin-bottom: 0.35rem;
@@ -221,16 +188,6 @@
 
                 &:last-child::after {
                     display: none;
-                }
-
-                &.sidebar-menu-divider {
-                    margin: 0.4rem 0.5rem 0.3rem 1.8rem;
-                    border-top: 1px dashed rgba(255, 255, 255, 0.15);
-                    height: 0;
-
-                    &::before, &::after {
-                        display: none !important;
-                    }
                 }
 
                 a {
@@ -393,19 +350,6 @@ html[data-theme="light"] #sidebar {
         background: rgba(0, 0, 0, 0.08);
     }
 
-    .sidebar-link-main {
-        color: #475569;
-        &:hover {
-            color: #0f172a;
-            background: #f1f5f9;
-        }
-        &.active {
-            color: #0f172a;
-            background: rgba(59, 130, 246, 0.1);
-            border-left-color: #2563eb;
-        }
-    }
-
     .module-group {
         .module-header {
             color: #334155;
@@ -519,7 +463,6 @@ html[data-theme="light"] #sidebar {
     .sidebar-brand-text,
     .module-name,
     .chevron-icon,
-    .link-text,
     .logout-text,
     .submenu-list span {
         display: none !important;
@@ -534,7 +477,6 @@ html[data-theme="light"] #sidebar {
         }
     }
 
-    .sidebar-link-main,
     .module-header,
     .submenu-list li a {
         justify-content: center !important;

@@ -110,7 +110,7 @@ class SuratController extends Controller implements HasMiddleware
             return redirect()->route('sipat.surat.showSkpt', $skpt->id)->with('error', 'PDF belum tersedia (library mPDF belum terpasang).');
         }
 
-        $html = view('sipat.surat.skpt_pdf', ['skpt' => $skpt])->render();
+        $html = view('sipat.surat.skpt_document', ['skpt' => $skpt])->render();
         $mpdf = new \Mpdf\Mpdf([
             'mode' => 'utf-8',
             'format' => 'A4',
@@ -133,7 +133,7 @@ class SuratController extends Controller implements HasMiddleware
         $skpt->load(['desa.kecamatan', 'kepalaDesa', 'camat', 'pemohon']);
 
         if (!class_exists(\PhpOffice\PhpWord\PhpWord::class)) {
-            $html = view('sipat.surat.skpt_word', ['skpt' => $skpt])->render();
+            $html = view('sipat.surat.skpt_document', ['skpt' => $skpt])->render();
             $filename = 'SKPT_' . preg_replace('/[^A-Za-z0-9_-]/', '_', $skpt->nomor_surat ?? $skpt->id) . '.doc';
             return response($html)
                 ->header('Content-Type', 'application/msword')

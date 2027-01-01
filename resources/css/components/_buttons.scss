@@ -64,15 +64,6 @@
                 transform: translateY(-1px) scale(1.08);
             }
         }
-
-        &.is-loading {
-            pointer-events: none;
-            opacity: 0.8;
-
-            .btn-action-icon i {
-                animation: pulse 1s infinite;
-            }
-        }
     }
 
     .btn-action-success .btn-action-icon {

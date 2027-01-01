@@ -1117,20 +1117,6 @@
             });
         }
 
-        // Export/Import Scripts
-        const exportButton = document.querySelector('[data-export-button]');
-        if (exportButton) {
-            exportButton.addEventListener('click', function () {
-                const label = exportButton.querySelector('[data-export-label]');
-                exportButton.classList.add('is-loading');
-                if (label) label.textContent = 'Menyiapkan...';
-                setTimeout(() => {
-                    exportButton.classList.remove('is-loading');
-                    if (label) label.textContent = 'Export';
-                }, 2500);
-            });
-        }
-
         // --- AI SMART IMPORT MULTI-STEP LOGIC ---
         const importModalElement = document.getElementById('importModal');
         const importModalDialog = document.getElementById('importModalDialog');

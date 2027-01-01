@@ -12,6 +12,14 @@
 
 1. **Kompatibilitas ekspor.** [exportCsv](../../app/Http/Controllers/Sipat/LaporanController.php#L94) langsung meneruskan ke exportXlsx. Periksa log akses untuk URL lama dan konsumen eksternal sebelum menghapus alias. Pertahankan ekspor XLSX.
 
+## P4 · Pembersihan tampilan
+
+- Hapus aturan SCSS untuk kelas lama sidebar, kartu, ikon laporan dan status pemuatan ekspor beserta animasi pulse yang tidak lagi dirujuk. Kelas yang dibuat pustaka saat berjalan, termasuk Leaflet, tetap dipertahankan.
+- Hapus listener kendaraan untuk data-export-button yang tidak memiliki elemen sasaran dan contoh konfigurasi Echo yang dikomentari. Rute ekspor kendaraan tetap ada. Pertahankan window.axios sebagai API global karena pemanggil di luar repositori belum dapat diverifikasi.
+- Gabungkan dua template identik untuk PDF dan cadangan Word ke `sipat.surat.skpt_document`. Jalur utama PhpWord dan template cetak HTML terpisah tetap dipakai.
+- Build Vite terisolasi menghasilkan CSS 421.827 byte dari 424.159 byte. Setelah mengabaikan aturan yang dihapus, perbandingan PostCSS menunjukkan isi lainnya identik. Berkas JS hasil Vite tetap sama karena listener berada di Blade.
+- Kompilasi Blade, 13 uji unit dan dua uji navigasi lulus. Hasil HTML SKPT untuk data kosong, desa, dan kelurahan identik dengan kedua template asli. Belum ada uji visual di browser atau pencetakan dokumen.
+
 ## P3 · Dependensi frontend dan aset publik
 
 - Tujuh deklarasi dihapus dari package.json. Tailwind CSS dan plugin Vite tidak dipakai. Bootstrap dan Popper tetap dideklarasikan sekali. Tom Select membawa kedua paket @orchidjs. Vite menggunakan sass-embedded untuk SCSS, sedangkan sass masih tercatat sebagai peer di lockfile.
@@ -80,5 +88,5 @@ Rujukan tampilan relatif terhadap `resources/views` dengan akhiran `.blade.php`.
 | PUT | storage/{path} | storage.local.upload | Laravel | Filesystem/FilesystemServiceProvider.php:112 mendaftarkan unggahan disk lokal. |
 | GET/HEAD | sub-opds/by-opd/{opdId} | sub-opds.by-opd | UI | vehicles/index:848 dan users/index:435 mengambil sub-OPD. Ada 3 GET 2xx lokal. |
 | PUT/PATCH | sub-opds/{sub_opd} | sub-opds.update | UI | sub_opds/index:328 mengatur alamat formulir edit. |
-| GET/HEAD | vehicles/export | vehicles.export | Dokumentasi | AI_HANDOVER.md:777 dan VehicleController:357 mendukung ekspor XLSX. Selektor data-export-button di vehicles/index:1121 tidak memiliki elemen yang ditemukan. |
+| GET/HEAD | vehicles/export | vehicles.export | Dokumentasi | AI_HANDOVER.md:777 dan VehicleController:357 mendukung ekspor XLSX. Listener data-export-button tanpa elemen sasaran dihapus pada P4. |
 | GET/HEAD | vehicles/rekon-ebmd | vehicles.rekon-ebmd.index | Alias | routes/web.php:69,78 berbagi aksi index. Sidebar:399 memakai rekon-ebmd.index. |
